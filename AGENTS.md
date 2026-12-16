@@ -1,5 +1,9 @@
 # AI Village
 
+## Commits
+
+Leave changes uncommitted until the owner has reviewed the code and approved the commit. This also applies when a skill says to commit.
+
 ## Agent skills
 
 ### Issue tracker
