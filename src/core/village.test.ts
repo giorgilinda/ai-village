@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createVillage, step, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, step, type VillageConfig, type VillageEvent } from './village';
 
 const config: VillageConfig = {
   labelRange: 50,
@@ -7,6 +7,7 @@ const config: VillageConfig = {
   player: { nameKey: 'player.name', color: 0x000000, width: 30, height: 40, speed: 100, spawn: { x: 500, y: 900 } },
   // Pixels 600-700 x 600-700 and 200-300 x 1200-1300, both clear of the spawn point's row and column.
   buildings: [building('hall', 60, 60), building('post', 20, 120)],
+  follower: { name: 'Aiutante', color: 0, width: 30, height: 40, speed: 125, distance: 60, spawn: { x: 464, y: 948 } },
   defaultLanguage: 'it',
   strings: {
     it: { 'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo' },
@@ -159,6 +160,90 @@ describe('village core', () => {
     });
   });
 
+  describe('follower', () => {
+    it('starts at its spawn point, named by the configuration', () => {
+      expect(run().follower).toEqual({ x: 464, y: 948, name: 'Aiutante' });
+    });
+
+    it('takes a new name from the configuration, in every language', () => {
+      const renamed = { ...config, follower: { ...config.follower, name: 'Rosa' } };
+
+      for (const defaultLanguage of ['it', 'en'] as const) {
+        expect(createVillage({ ...renamed, defaultLanguage }).follower.name).toBe('Rosa');
+      }
+    });
+
+    it('trails the player by the configured distance, however gently the player walks', () => {
+      expect(play(config, right(2)).state.follower).toMatchObject({ x: 640, y: 900 });
+      expect(play(config, walkFor(10, 0.2, 0)).state.follower.x).toBeCloseTo(640);
+    });
+
+    it('keeps up on a diagonal, and stops with the player', () => {
+      const walking = play(config, walkFor(4, 1, 1)).state;
+      const stopped = play(config, [...walkFor(4, 1, 1), ...walkFor(1, 0, 0)]).state;
+
+      expect(Math.hypot(walking.player.x - walking.follower.x, walking.player.y - walking.follower.y)).toBeCloseTo(60, 0);
+      expect(stopped.follower).toEqual(walking.follower);
+    });
+
+    it('takes the way the player took round a turn', () => {
+      const turning = play(config, [...right(2), ...down(0.3)]).state.follower;
+      const after = play(config, [...right(2), ...down(2)]).state.follower;
+
+      expect(turning.y).toBe(900);
+      expect(after.x).toBeCloseTo(700);
+      expect(after.y).toBeCloseTo(1040);
+    });
+
+    it('stops when the player stops', () => {
+      const { state } = play(config, [...right(2), ...walkFor(1, 0, 0)]);
+
+      expect(state.follower).toMatchObject({ x: 640, y: 900 });
+    });
+
+    it('waits, without a detour, when the player turns back', () => {
+      const { state, seen } = play(config, [...right(2), ...left(0.2)]);
+
+      expect(Math.max(...seen.map((follower) => follower.x))).toBeCloseTo(640);
+      expect(state.follower.x).toBeCloseTo(640);
+    });
+
+    it('does nothing when the player bumps into it, and cannot be walked through', () => {
+      const { state, onTop } = play(config, [...right(2), ...left(2)]);
+
+      expect(onTop).toBe(0);
+      expect(state.player.x).toBeCloseTo(670);
+      expect(state.follower).toMatchObject({ x: 640, y: 900 });
+    });
+
+    it('can be walked around', () => {
+      const { state, onTop } = play(config, [...right(2), ...down(0.5), ...left(2)]);
+
+      expect(onTop).toBe(0);
+      expect(state.player.x).toBeCloseTo(500);
+    });
+
+    // Once round the hall: under it, up its left side, over it.
+    const roundTheHall = [...right(1.5), ...up(3), ...left(1), ...up(1.4), ...right(1), ...down(2)];
+
+    it('never enters a building', () => {
+      const { seen } = play(config, roundTheHall);
+
+      expect(seen.filter((follower) => insideAny(config, follower))).toEqual([]);
+    });
+
+    it('follows the player through a narrow gap and catches up', () => {
+      // Two buildings 40 pixels apart, above the spawn point.
+      const narrow = { ...config, buildings: [building('west', 38, 70), building('east', 52, 70)] };
+
+      const { state, seen } = play(narrow, [...up(4), ...right(1), ...walkFor(2, 0, 0)]);
+
+      expect(seen.filter((follower) => insideAny(narrow, follower))).toEqual([]);
+      expect(Math.hypot(state.player.x - state.follower.x, state.player.y - state.follower.y)).toBeLessThan(61);
+      expect(state.follower.y).toBeLessThan(700);
+    });
+  });
+
   describe('camera', () => {
     const viewport: VillageEvent = { type: 'viewport', width: 400, height: 800 };
 
@@ -191,6 +276,40 @@ describe('village core', () => {
     });
   });
 });
+
+/** Walks in frame-sized ticks, keeping every place the follower was. */
+function play(village: VillageConfig, walks: VillageEvent[]) {
+  let state = createVillage(village);
+  const seen = [state.follower];
+  // Frames in which the two bodies overlap.
+  let onTop = 0;
+  for (const event of walks) {
+    const frames = event.type === 'tick' ? Math.round(event.dtMs / 20) : 1;
+    for (let frame = 0; frame < frames; frame++) {
+      state = step(village, state, [event.type === 'tick' ? { type: 'tick', dtMs: 20 } : event]);
+      seen.push(state.follower);
+      const { player, follower } = state;
+      const across = (village.player.width + village.follower.width) / 2 - 1e-6;
+      const down = (village.player.height + village.follower.height) / 2 - 1e-6;
+      if (Math.abs(player.x - follower.x) < across && Math.abs(player.y - follower.y) < down) onTop++;
+    }
+  }
+  return { state, seen, onTop };
+}
+
+function insideAny(village: VillageConfig, { x, y }: { x: number; y: number }) {
+  const { width, height } = village.follower;
+  // A hair of tolerance, for rounding along the walls.
+  return village.buildings.some((candidate) => {
+    const wall = areaRect(village, candidate.area);
+    return (
+      x + width / 2 > wall.x + 1e-6 &&
+      x - width / 2 < wall.x + wall.width - 1e-6 &&
+      y + height / 2 > wall.y + 1e-6 &&
+      y - height / 2 < wall.y + wall.height - 1e-6
+    );
+  });
+}
 
 function run(...events: VillageEvent[]) {
   return step(config, createVillage(config), events);

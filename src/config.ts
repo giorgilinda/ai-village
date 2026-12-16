@@ -48,6 +48,16 @@ export const villageConfig: VillageConfig = {
     spawn: { x: 600, y: 1290 },
     speed: 220,
   },
+  // The chief of staff. To rename him, change the name here.
+  follower: {
+    name: 'Matt',
+    color: 0xe07a1f,
+    width: 40,
+    height: 56,
+    spawn: { x: 520, y: 1290 },
+    speed: 275,
+    distance: 80,
+  },
   defaultLanguage: 'it',
   strings: {
     it: {

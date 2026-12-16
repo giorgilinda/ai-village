@@ -1,5 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
+import { clearBetween, follow } from './follower';
+
 export type Language = 'it' | 'en';
 
 export type TranslationKey = string;
@@ -37,6 +39,18 @@ export interface BuildingConfig {
   labelKey: TranslationKey;
 }
 
+/** No bigger than the player, whose path it walks, or it would clip walls. */
+export interface FollowerConfig extends Size {
+  /** A proper name, the same in every language, so that renaming is one change. */
+  name: string;
+  color: number;
+  spawn: Point;
+  /** In map pixels per second. Faster than the player, to catch up. */
+  speed: number;
+  /** How far behind the player it stays, in map pixels. More than the two bodies' half diagonals. */
+  distance: number;
+}
+
 export interface VillageConfig {
   /** tile is the side of a grid square, in map pixels. Paths and the square are only drawn. */
   map: Size & {
@@ -53,6 +67,7 @@ export interface VillageConfig {
     };
   };
   buildings: BuildingConfig[];
+  follower: FollowerConfig;
   /** How close, in map pixels, the player has to be for a building to show its label. */
   labelRange: number;
   /** speed is in map pixels per second. */
@@ -74,6 +89,9 @@ export interface VillageState {
   /** x and y are the centre of the character, in map pixels. */
   player: Point & { name: string };
   movement: Point;
+  follower: Point & { name: string };
+  /** The places the follower has still to walk through. */
+  trail: readonly Point[];
   /** The building last tapped, until the player gets farther from it than `maxGap`. */
   tapped: { building: string; maxGap: number } | null;
   /** The one building label to show, if any. */
@@ -89,6 +107,8 @@ export function createVillage(config: VillageConfig): VillageState {
     language,
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
+    follower: { ...config.follower.spawn, name: config.follower.name },
+    trail: [{ ...config.player.spawn }],
     tapped: null,
     label: null,
     viewport: { width: 0, height: 0 },
@@ -109,10 +129,8 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
   switch (event.type) {
     case 'move':
       return { ...state, movement: limitToUnit(event) };
-    case 'tick': {
-      const player = walk(config, state, event.dtMs);
-      return { ...state, player, tapped: keepTapped(config, state.tapped, player) };
-    }
+    case 'tick':
+      return tick(config, state, event.dtMs);
     case 'tap':
       return { ...state, tapped: tap(config, state, event.building) };
     case 'viewport':
@@ -120,16 +138,53 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
   }
 }
 
-function walk(config: VillageConfig, state: VillageState, dtMs: number): VillageState['player'] {
+function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
+  const solids = [...config.buildings, ...(config.map.square?.fountain ? [config.map.square.fountain] : [])];
+  const walls = solids.map((solid) => areaRect(config, solid.area));
+  const { player, path } = walk(config, state, walls, dtMs);
+  const { position, trail } = follow(
+    config.follower,
+    { position: state.follower, trail: state.trail },
+    { walls, player, path },
+    dtMs,
+  );
+  return {
+    ...state,
+    player,
+    follower: { ...state.follower, ...position },
+    trail,
+    tapped: keepTapped(config, state.tapped, player),
+  };
+}
+
+/** Moves the player, and reports the path taken so that it can be followed. */
+function walk(
+  config: VillageConfig,
+  state: VillageState,
+  walls: readonly Rect[],
+  dtMs: number,
+): { player: VillageState['player']; path: Point[] } {
   const { player, movement } = state;
   const { map, player: body } = config;
   const distance = (body.speed * dtMs) / 1000;
-  const solids = [...config.buildings, ...(map.square?.fountain ? [map.square.fountain] : [])];
-  const walls = solids.map((solid) => areaRect(config, solid.area));
+  // The follower is solid too: bumping into it does nothing but stop the player.
+  const solid = [...walls, bodyRect(config.follower, state.follower)];
   // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
-  const x = advanceAlong('x', player, movement.x * distance, body, walls, map);
-  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, map);
-  return { ...player, x, y };
+  const x = advanceAlong('x', player, movement.x * distance, body, solid, map);
+  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, solid, map);
+  // The path is the straight line, or goes by the corner between the two moves where that line would
+  // cut a wall. Recording the corner every time would make a diagonal trail longer than the walk.
+  const to = { x, y };
+  const moved = x !== player.x || y !== player.y;
+  const path = !moved ? [] : clearBetween(body, player, to, walls) ? [to] : [{ x, y: player.y }, to];
+  return { player: { ...player, x, y }, path };
+}
+
+/** Bodies closer than this are touching; it absorbs rounding in positions that are not whole. */
+const TOUCHING = 1e-6;
+
+function bodyRect({ width, height }: Size, { x, y }: Point): Rect {
+  return { x: x - width / 2, y: y - height / 2, width, height };
 }
 
 /** Where a body gets to along one axis, stopping at the first wall in the way and at the map edge. */
@@ -148,13 +203,13 @@ function advanceAlong(
   let to = from[axis] + distance;
   for (const wall of walls) {
     const beside =
-      from[across] + acrossHalf <= wall[across] ||
-      from[across] - acrossHalf >= wall[across] + wall[acrossSide];
+      from[across] + acrossHalf <= wall[across] + TOUCHING ||
+      from[across] - acrossHalf >= wall[across] + wall[acrossSide] - TOUCHING;
     if (beside) continue;
     const near = wall[axis];
     const far = near + wall[side];
-    if (distance > 0 && from[axis] + half <= near) to = Math.min(to, near - half);
-    if (distance < 0 && from[axis] - half >= far) to = Math.max(to, far + half);
+    if (distance > 0 && from[axis] + half <= near + TOUCHING) to = Math.min(to, near - half);
+    if (distance < 0 && from[axis] - half >= far - TOUCHING) to = Math.max(to, far + half);
   }
   return clamp(to, half, map[side] - half);
 }

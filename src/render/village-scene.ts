@@ -5,6 +5,7 @@ import {
   findBuilding,
   step,
   type Point,
+  type Size,
   type VillageConfig,
   type VillageEvent,
   translate,
@@ -16,6 +17,12 @@ const GRASS_TILE = 100;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
 
+interface CharacterSprite {
+  container: Phaser.GameObjects.Container;
+  label: Phaser.GameObjects.Text;
+  labelY: number;
+}
+
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
 export class VillageScene extends Phaser.Scene {
   private readonly config: VillageConfig;
@@ -24,9 +31,8 @@ export class VillageScene extends Phaser.Scene {
   /** Taps since the last step. */
   private taps: VillageEvent[] = [];
   private state: VillageState;
-  private playerSprite!: Phaser.GameObjects.Container;
-  private nameLabel!: Phaser.GameObjects.Text;
-  private labelY = 0;
+  private playerSprite!: CharacterSprite;
+  private followerSprite!: CharacterSprite;
 
   constructor(config: VillageConfig, readMove: () => Point, showLabel: ShowLabel) {
     super('village');
@@ -37,17 +43,16 @@ export class VillageScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { map, player } = this.config;
+    const { map, player, follower } = this.config;
     this.add.rectangle(0, 0, map.width, map.height, map.color).setOrigin(0);
     this.shadeGrass();
     this.drawPaths();
     this.drawSquare();
     this.drawBuildings();
 
-    const body = this.add.rectangle(0, 0, player.width, player.height, player.color);
-    this.labelY = -player.height / 2 - 4;
-    this.nameLabel = this.addName(0, this.labelY, this.state.player.name).setOrigin(0.5, 1);
-    this.playerSprite = this.add.container(0, 0, [body, this.nameLabel]);
+    // The player is added last, to be drawn over the follower.
+    this.followerSprite = this.addCharacter(follower, this.state.follower.name);
+    this.playerSprite = this.addCharacter(player, this.state.player.name);
     this.advance([]);
   }
 
@@ -68,6 +73,20 @@ export class VillageScene extends Phaser.Scene {
         shade.fillRect(x, y, GRASS_TILE, GRASS_TILE);
       }
     }
+  }
+
+  /** A rectangle with its name above the head. */
+  private addCharacter(body: Size & { color: number }, name: string): CharacterSprite {
+    const rectangle = this.add.rectangle(0, 0, body.width, body.height, body.color);
+    const labelY = -body.height / 2 - 4;
+    const label = this.addName(0, labelY, name).setOrigin(0.5, 1);
+    return { container: this.add.container(0, 0, [rectangle, label]), label, labelY };
+  }
+
+  private placeCharacter({ container, label, labelY }: CharacterSprite, { x, y }: Point): void {
+    container.setPosition(x, y);
+    // At the top edge the name slides down over the body instead of leaving the map.
+    label.y = Math.max(labelY, label.height - y);
   }
 
   private drawPaths(): void {
@@ -151,9 +170,8 @@ export class VillageScene extends Phaser.Scene {
     this.state = step(this.config, this.state, [viewport, ...events]);
 
     const { player, camera } = this.state;
-    this.playerSprite.setPosition(player.x, player.y);
-    // At the top edge the name slides down over the body instead of leaving the map.
-    this.nameLabel.y = Math.max(this.labelY, this.nameLabel.height - player.y);
+    this.placeCharacter(this.playerSprite, player);
+    this.placeCharacter(this.followerSprite, this.state.follower);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
   }
