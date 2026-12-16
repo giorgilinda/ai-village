@@ -2,6 +2,7 @@
 
 - Status: Accepted (direction), details open
 - Date: 2026-12-16
+- Amended by: 0004
 
 ## Context
 
