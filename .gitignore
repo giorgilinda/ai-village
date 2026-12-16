@@ -1,3 +1,5 @@
 node_modules/
 dist/
 .vercel/
+video transcript as reference.txt
+supabase/.temp/

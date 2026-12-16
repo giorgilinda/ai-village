@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-16
-- Amends: 0001 (no login, no secrets, no agents) and 0002 (the director sets reminders)
+- Amends: 0001 (no login, no secrets, no agents) and 0002 (the director uses the Gmail and Calendar connectors and sets reminders)
 
 ## Context
 
@@ -12,18 +12,22 @@
 
 **Iris**
 - Iris is the director of email and calendar: a character who stands still outside the mail house.
-- Iris runs as a Claude scheduled task at 7:00 in the owner's time zone. A manual run is "Run now" in Claude.
+- Iris runs as a Claude scheduled task with no connectors. A Google script in the owner's account starts it around 7:00 through the task's API trigger.
 - Iris only reads and proposes: no sending, labelling, drafts, reminders or calendar changes.
 - Iris covers one Gmail account and the calendars it can see.
 
-**Enforced rules**
-- Deny rules in `.claude/settings.json` block every write action of the Gmail and Calendar connectors, so read-only does not depend on Iris following instructions.
-- Before real use, a test must show that a harmless write (creating a draft) is blocked during a scheduled run. If it is not, Google access moves to a script with read-only permission, and this ADR is revisited.
+**Read-only by permission**
+- The script holds Google's read-only permissions for Gmail and Calendar, so neither it nor Iris can write, whatever an email says.
+- It passes on only sender, subject and snippet of recent emails, and title, time and calendar of today's events. It removes links, and withholds snippets and numbers from mail that looks like it is about codes or access.
+- Its code is in `google/iris/`, and is copied by hand into Google, where Iris cannot change it.
+
+**Containment**
+- The task's only repo is a second private repo, `iris`, that is not deployed. It holds no instructions, only a rule denying web tools. The Claude GitHub App is installed on that repo alone.
+- The task's network reaches only the store.
 
 **Instructions and notes**
-- The repo becomes private, and the task uses it as its only repo.
-- It holds Iris's instructions, a notes file (what Iris remembers) and the deny rules.
-- Iris suggests notes in the briefing. Only the owner adds them, by editing the file or asking Claude to.
+- Iris's instructions and notes (what Iris remembers) are the task's saved prompt. The instructions are also in `docs/iris-task-prompt.md`, without personal details.
+- Iris suggests notes in the briefing. Only the owner adds them.
 
 **Briefing**
 - It holds the important emails (sender, subject, one line on why) and today's events, never email bodies.
@@ -33,7 +37,6 @@
 **Storage**
 - Briefings are stored in Supabase.
 - The task saves them through one endpoint that can only save a briefing, protected by a secret key held as a network secret of the task's environment.
-- The task has the Gmail and Calendar connectors only. It does not get the Supabase connector.
 
 **Login**
 - Google sign-in comes before the village, and only listed email addresses get in. At first that is the owner's.
@@ -48,17 +51,17 @@
 
 ## Consequences
 
-- Personal notes, senders and topics are not committed until the repo is private. Briefings, keys and allowed addresses are never committed.
-- The deployed site stays public, so nothing personal goes into what the village is built from.
-- The deny rules name actions one by one, so an action added to a connector later is allowed until it is listed. They also apply to Claude Code sessions on this repo.
-- The documentation does not confirm that deny rules cover connector actions, hence the test.
-- A scheduled task may be able to push to the repo. It must not be able to change the branch it reads its instructions, notes and deny rules from; this is to be checked in the same test.
-- Scheduled tasks include every connected connector by default, so the others must be removed from Iris's task.
-- A task that never starts cannot report why.
+- Briefings, keys, tokens, allowed addresses and personal senders and topics are never committed.
+- A malicious email can still try to make Iris write a false or incomplete briefing, or push to `iris`. Nothing there should ever change, so a new commit is a warning sign.
+- Iris judges from snippets, not whole emails, and may miss something important.
+- Removing codes is a best effort, not a guarantee.
+- "Run now" in Claude starts Iris without any mail. A manual refresh is done by running the script in Google's editor.
+- A script or task that never starts cannot report why.
 - Briefings stay in Italian when the interface is in English.
 - A free Supabase project pauses after a week of low activity. The daily run is expected to prevent this.
 - Iris's art is `src/assets/mail-director-walk.png` (3x4 frames of 32x48, see 0003).
-- Scheduled tasks are a research preview, so their behavior and limits may change.
+- Scheduled tasks and their API trigger are a research preview, so their behavior and limits may change.
+- Not yet verified, and checked before real mail is used (see `docs/iris-setup.md`): Google refuses writes, the approval does not expire within days, the run reaches nothing but the store, and it cannot change its own task.
 
 ## Later
 
