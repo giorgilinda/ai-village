@@ -8,4 +8,4 @@ A small top-down village, built as a static site. See `docs/adr/` for the decisi
 - `npm run build` to typecheck and build into `dist/`
 
 Characters, names and translations live in `src/config.ts`. The rules live in `src/core/`, which
-depends on neither Phaser nor the DOM; `src/render/` only draws.
+depends on neither Phaser nor the DOM; `src/render/` draws its state and forwards input to it.

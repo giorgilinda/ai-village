@@ -2,7 +2,10 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
     <title>AI Village</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
@@ -10,15 +13,44 @@
       body {
         margin: 0;
         overflow: hidden;
+        /* No pull-to-refresh, scrolling or pinch-zoom from drags on the village. */
+        overscroll-behavior: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #game {
         width: 100vw;
         height: 100dvh;
       }
+      #joystick {
+        position: fixed;
+        left: calc(24px + env(safe-area-inset-left));
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        background: rgb(0 0 0 / 25%);
+        touch-action: none;
+      }
+      /* Touch control only: a mouse-and-keyboard desktop walks with the keys. */
+      @media not (any-pointer: coarse) {
+        #joystick {
+          display: none;
+        }
+      }
+      #joystick div {
+        position: absolute;
+        inset: 35px;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 70%);
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

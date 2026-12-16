@@ -9,6 +9,7 @@ export const villageConfig: VillageConfig = {
     width: 40,
     height: 56,
     spawn: { x: 600, y: 1200 },
+    speed: 220,
   },
   defaultLanguage: 'it',
   strings: {
