@@ -20,7 +20,7 @@ export interface CharacterConfig extends Size {
 }
 
 export interface VillageConfig {
-  map: Size;
+  map: Size & { color: number };
   player: CharacterConfig & { spawn: Point };
   defaultLanguage: Language;
   strings: Record<Language, Record<TranslationKey, string>>;

@@ -1,13 +1,11 @@
 import Phaser from 'phaser';
 import { createVillage, step, type VillageConfig, type VillageState } from '../core/village';
 
-const GRASS_COLOR = 0x6ab04c;
-
 /** Draws the core's state. Holds no village rules of its own. */
 export class VillageScene extends Phaser.Scene {
   private readonly config: VillageConfig;
   private state: VillageState;
-  private player!: Phaser.GameObjects.Container;
+  private playerSprite!: Phaser.GameObjects.Container;
 
   constructor(config: VillageConfig) {
     super('village');
@@ -17,7 +15,7 @@ export class VillageScene extends Phaser.Scene {
 
   create(): void {
     const { map, player } = this.config;
-    this.add.rectangle(0, 0, map.width, map.height, GRASS_COLOR).setOrigin(0);
+    this.add.rectangle(0, 0, map.width, map.height, map.color).setOrigin(0);
 
     const body = this.add.rectangle(0, 0, player.width, player.height, player.color);
     const label = this.add
@@ -30,7 +28,7 @@ export class VillageScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 1)
       .setResolution(window.devicePixelRatio);
-    this.player = this.add.container(0, 0, [body, label]);
+    this.playerSprite = this.add.container(0, 0, [body, label]);
     this.draw();
   }
 
@@ -41,7 +39,7 @@ export class VillageScene extends Phaser.Scene {
 
   private draw(): void {
     const { x, y } = this.state.player;
-    this.player.setPosition(x, y);
+    this.playerSprite.setPosition(x, y);
     // Recentring every frame also keeps the player in view after a resize or rotation.
     this.cameras.main.centerOn(x, y);
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createVillage, step, type VillageConfig } from './village';
 
 const config: VillageConfig = {
-  map: { width: 1000, height: 2000 },
+  map: { width: 1000, height: 2000, color: 0x000000 },
   player: { nameKey: 'player.name', color: 0x000000, width: 30, height: 40, spawn: { x: 500, y: 900 } },
   defaultLanguage: 'it',
   strings: {
