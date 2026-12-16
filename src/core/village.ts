@@ -1,5 +1,6 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
+import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
 import { clearBetween, follow } from './follower';
 
 export type Language = 'it' | 'en';
@@ -68,6 +69,7 @@ export interface VillageConfig {
   };
   buildings: BuildingConfig[];
   follower: FollowerConfig;
+  chat: ChatConfig;
   /** How close, in map pixels, the player has to be for a building to show its label. */
   labelRange: number;
   /** speed is in map pixels per second. */
@@ -81,6 +83,11 @@ export type VillageEvent =
   | { type: 'move'; x: number; y: number }
   | { type: 'tick'; dtMs: number }
   | { type: 'tap'; building: string }
+  /** Opens the chat. */
+  | { type: 'tapFollower' }
+  | { type: 'closeChat' }
+  /** A prompt chosen in the open chat, by its id. */
+  | { type: 'prompt'; prompt: string }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
@@ -96,6 +103,10 @@ export interface VillageState {
   tapped: { building: string; maxGap: number } | null;
   /** The one building label to show, if any. */
   label: { building: string; name: string; text: string } | null;
+  chatOpen: boolean;
+  history: readonly ChatEntry[];
+  /** The chat panel to show, if it is open. */
+  chat: ChatView | null;
   viewport: Size;
   /** The map point at the centre of the screen, and screen pixels per map pixel. */
   camera: Point & { zoom: number };
@@ -111,6 +122,9 @@ export function createVillage(config: VillageConfig): VillageState {
     trail: [{ ...config.player.spawn }],
     tapped: null,
     label: null,
+    chatOpen: false,
+    history: [],
+    chat: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
   };
@@ -122,7 +136,19 @@ export function step(
   events: readonly VillageEvent[],
 ): VillageState {
   const next = events.reduce((current, event) => apply(config, current, event), state);
-  return { ...next, label: labelFor(config, next), camera: frameCamera(config, next) };
+  return {
+    ...next,
+    label: labelFor(config, next),
+    chat: next.chatOpen
+      ? chatView(config.chat, next.history, {
+          player: next.player.name,
+          follower: next.follower.name,
+          translate: (key) => translate(config, next.language, key),
+          language: next.language,
+        })
+      : null,
+    camera: frameCamera(config, next),
+  };
 }
 
 function apply(config: VillageConfig, state: VillageState, event: VillageEvent): VillageState {
@@ -133,19 +159,27 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return tick(config, state, event.dtMs);
     case 'tap':
       return { ...state, tapped: tap(config, state, event.building) };
+    case 'tapFollower':
+      return { ...state, chatOpen: true };
+    case 'closeChat':
+      return { ...state, chatOpen: false };
+    case 'prompt':
+      return state.chatOpen ? { ...state, history: ask(config.chat, state.history, event.prompt) } : state;
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
 }
 
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
+  // Nothing moves under the chat.
+  if (state.chatOpen) return state;
   const solids = [...config.buildings, ...(config.map.square?.fountain ? [config.map.square.fountain] : [])];
   const walls = solids.map((solid) => areaRect(config, solid.area));
   const { player, path } = walk(config, state, walls, dtMs);
   const { position, trail } = follow(
     config.follower,
     { position: state.follower, trail: state.trail },
-    { walls, player, path },
+    { walls, map: config.map, player: { ...player, width: config.player.width, height: config.player.height }, path },
     dtMs,
   );
   return {
@@ -167,11 +201,9 @@ function walk(
   const { player, movement } = state;
   const { map, player: body } = config;
   const distance = (body.speed * dtMs) / 1000;
-  // The follower is solid too: bumping into it does nothing but stop the player.
-  const solid = [...walls, bodyRect(config.follower, state.follower)];
   // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
-  const x = advanceAlong('x', player, movement.x * distance, body, solid, map);
-  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, solid, map);
+  const x = advanceAlong('x', player, movement.x * distance, body, walls, map);
+  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, map);
   // The path is the straight line, or goes by the corner between the two moves where that line would
   // cut a wall. Recording the corner every time would make a diagonal trail longer than the walk.
   const to = { x, y };
@@ -182,10 +214,6 @@ function walk(
 
 /** Bodies closer than this are touching; it absorbs rounding in positions that are not whole. */
 const TOUCHING = 1e-6;
-
-function bodyRect({ width, height }: Size, { x, y }: Point): Rect {
-  return { x: x - width / 2, y: y - height / 2, width, height };
-}
 
 /** Where a body gets to along one axis, stopping at the first wall in the way and at the map edge. */
 function advanceAlong(

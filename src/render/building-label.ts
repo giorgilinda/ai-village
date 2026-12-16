@@ -1,4 +1,5 @@
 import type { Point, VillageState } from '../core/village';
+import { setText } from './set-text';
 
 export type ShowLabel = (
   label: (NonNullable<VillageState['label']> & Point & { below: boolean }) | null,
@@ -11,9 +12,8 @@ export function createBuildingLabel(element: HTMLElement): ShowLabel {
   return (label) => {
     element.hidden = !label;
     if (!label) return;
-    // Only on a change, so that a screen reader announces it once.
-    if (name.textContent !== label.name) name.textContent = label.name;
-    if (text.textContent !== label.text) text.textContent = label.text;
+    setText(name, label.name);
+    setText(text, label.text);
     const half = element.offsetWidth / 2 + 8;
     element.style.left = `${Math.min(Math.max(label.x, half), window.innerWidth - half)}px`;
     const height = element.offsetHeight;

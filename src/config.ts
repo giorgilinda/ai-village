@@ -1,4 +1,42 @@
+import { mockReplies } from './core/chat';
 import type { VillageConfig } from './core/village';
+
+const strings: VillageConfig['strings'] = {
+  it: {
+    'character.player': 'Tu',
+    'place.square': 'Piazza del villaggio',
+    'building.townHall': 'Municipio',
+    'building.mailHouse': 'Casa di email e calendario',
+    'building.comingSoon': 'Prossimamente',
+    'chat.close': 'Chiudi',
+    'chat.sample': 'Dati di esempio',
+    'prompt.emails': 'Ci sono email importanti?',
+    'prompt.unsubscribe': 'Da cosa posso disiscrivermi?',
+    'prompt.calendar': 'Cosa ho in calendario oggi?',
+    'reply.emails':
+      'Due email sembrano importanti: la bolletta della luce in scadenza venerdì e Mario Rossi che chiede di spostare la riunione.',
+    'reply.unsubscribe':
+      'Tre newsletter che non apri da un mese: Offerte Lampo, Viaggi Sognati e Ricette del Giorno.',
+    'reply.calendar': 'Oggi: 10:00 riunione di squadra, 13:00 pranzo con Giulia, 17:30 dentista.',
+  },
+  en: {
+    'character.player': 'You',
+    'place.square': 'Village Square',
+    'building.townHall': 'Town hall',
+    'building.mailHouse': 'Email and calendar house',
+    'building.comingSoon': 'Coming soon',
+    'chat.close': 'Close',
+    'chat.sample': 'Sample data',
+    'prompt.emails': 'Any important emails?',
+    'prompt.unsubscribe': 'What can I unsubscribe from?',
+    'prompt.calendar': "What's in my calendar today?",
+    'reply.emails':
+      'Two emails look important: the electricity bill due on Friday, and Mario Rossi asking to move the meeting.',
+    'reply.unsubscribe':
+      "Three newsletters you haven't opened in a month: Flash Deals, Dream Trips and Recipe of the Day.",
+    'reply.calendar': 'Today: 10:00 team meeting, 13:00 lunch with Giulia, 17:30 dentist.',
+  },
+};
 
 /** The single source of truth for what is in the village. */
 export const villageConfig: VillageConfig = {
@@ -58,21 +96,15 @@ export const villageConfig: VillageConfig = {
     speed: 275,
     distance: 80,
   },
-  defaultLanguage: 'it',
-  strings: {
-    it: {
-      'character.player': 'Tu',
-      'place.square': 'Piazza del villaggio',
-      'building.townHall': 'Municipio',
-      'building.mailHouse': 'Casa di email e calendario',
-      'building.comingSoon': 'Prossimamente',
-    },
-    en: {
-      'character.player': 'You',
-      'place.square': 'Village Square',
-      'building.townHall': 'Town hall',
-      'building.mailHouse': 'Email and calendar house',
-      'building.comingSoon': 'Coming soon',
-    },
+  chat: {
+    prompts: [
+      { id: 'emails', textKey: 'prompt.emails' },
+      { id: 'unsubscribe', textKey: 'prompt.unsubscribe' },
+      { id: 'calendar', textKey: 'prompt.calendar' },
+    ],
+    // Made-up answers for now. Real ones come from another reply source here.
+    replies: mockReplies(strings),
   },
+  defaultLanguage: 'it',
+  strings,
 };

@@ -10,7 +10,8 @@ export interface Follower {
 
 export interface Surroundings {
   walls: readonly Rect[];
-  player: Point;
+  map: Size;
+  player: Point & Size;
   /** Where the player went during this tick. Empty when standing still. */
   path: readonly Point[];
 }
@@ -34,7 +35,40 @@ export function follow(body: FollowerConfig, from: Follower, around: Surrounding
     remaining -= length;
     if (remaining >= 0) trail.shift();
   }
+  // The player has walked into it: it gives way to the nearest free side, which reads as a push.
+  if (overlapping(position, body, player)) {
+    const spot = spotBeside(body, position, around);
+    if (spot) return { position: spot, trail: [{ x: player.x, y: player.y }] };
+  }
   return { position, trail };
+}
+
+/** The nearest place next to the player that the follower can get straight to. */
+function spotBeside(body: Size, from: Point, { walls, map, player }: Surroundings): Point | undefined {
+  const across = (player.width + body.width) / 2;
+  const down = (player.height + body.height) / 2;
+  return [
+    { x: player.x - across, y: player.y },
+    { x: player.x + across, y: player.y },
+    { x: player.x, y: player.y - down },
+    { x: player.x, y: player.y + down },
+  ]
+    .filter(
+      ({ x, y }) =>
+        x >= body.width / 2 &&
+        x <= map.width - body.width / 2 &&
+        y >= body.height / 2 &&
+        y <= map.height - body.height / 2,
+    )
+    .filter((spot) => clearBetween(body, from, spot, walls))
+    .sort((a, b) => distance(from, a) - distance(from, b))[0];
+}
+
+function overlapping(position: Point, body: Size, player: Point & Size): boolean {
+  return (
+    Math.abs(position.x - player.x) < (body.width + player.width) / 2 &&
+    Math.abs(position.y - player.y) < (body.height + player.height) / 2
+  );
 }
 
 /** Whether a body can go in a straight line from one place to another without entering a wall. */

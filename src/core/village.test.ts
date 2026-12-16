@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { mockReplies } from './chat';
 import { areaRect, createVillage, step, type VillageConfig, type VillageEvent } from './village';
 
+const strings = {
+  it: {
+    'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo',
+    'chat.close': 'Chiudi', 'chat.sample': 'Esempio',
+    'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
+  },
+  en: { 'player.name': 'Test player' },
+};
+
 const config: VillageConfig = {
+  chat: {
+    prompts: [
+      { id: 'mail', textKey: 'prompt.mail' },
+      { id: 'day', textKey: 'prompt.day' },
+    ],
+    replies: mockReplies(strings),
+  },
   labelRange: 50,
   map: { width: 1000, height: 2000, color: 0x000000, tile: 10, paths: [], pathColor: 0x000000 },
   player: { nameKey: 'player.name', color: 0x000000, width: 30, height: 40, speed: 100, spawn: { x: 500, y: 900 } },
@@ -9,10 +26,7 @@ const config: VillageConfig = {
   buildings: [building('hall', 60, 60), building('post', 20, 120)],
   follower: { name: 'Aiutante', color: 0, width: 30, height: 40, speed: 125, distance: 60, spawn: { x: 464, y: 948 } },
   defaultLanguage: 'it',
-  strings: {
-    it: { 'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo' },
-    en: { 'player.name': 'Test player' },
-  },
+  strings,
 };
 
 describe('village core', () => {
@@ -208,19 +222,20 @@ describe('village core', () => {
       expect(state.follower.x).toBeCloseTo(640);
     });
 
-    it('does nothing when the player bumps into it, and cannot be walked through', () => {
+    it('is pushed along, never walked onto, when the player walks into it', () => {
       const { state, onTop } = play(config, [...right(2), ...left(2)]);
 
       expect(onTop).toBe(0);
-      expect(state.player.x).toBeCloseTo(670);
-      expect(state.follower).toMatchObject({ x: 640, y: 900 });
+      expect(state.player.x).toBeCloseTo(500);
+      expect(state.follower).toMatchObject({ x: 470, y: 900 });
     });
 
-    it('can be walked around', () => {
-      const { state, onTop } = play(config, [...right(2), ...down(0.5), ...left(2)]);
+    it('gets out of the way, without stopping the player, when pinned against an edge', () => {
+      const { state, seen, onTop } = play(config, left(6));
 
       expect(onTop).toBe(0);
-      expect(state.player.x).toBeCloseTo(500);
+      expect(state.player.x).toBe(15);
+      expect(seen.every((follower) => follower.x >= 15)).toBe(true);
     });
 
     // Once round the hall: under it, up its left side, over it.
@@ -241,6 +256,75 @@ describe('village core', () => {
       expect(seen.filter((follower) => insideAny(narrow, follower))).toEqual([]);
       expect(Math.hypot(state.player.x - state.follower.x, state.player.y - state.follower.y)).toBeLessThan(61);
       expect(state.follower.y).toBeLessThan(700);
+    });
+  });
+
+  describe('chat', () => {
+    const tapFollower: VillageEvent = { type: 'tapFollower' };
+    const close: VillageEvent = { type: 'closeChat' };
+    const ask = (prompt: string): VillageEvent => ({ type: 'prompt', prompt });
+    const mail = [
+      { from: 'player', author: 'Giocatrice di prova', text: 'Posta?', sampleLabel: null },
+      { from: 'follower', author: 'Aiutante', text: 'Due lettere finte', sampleLabel: 'Esempio' },
+    ];
+
+    it('is closed until the follower is tapped', () => {
+      expect(run().chat).toBeNull();
+      expect(run(tapFollower).chat).toEqual({
+        name: 'Aiutante',
+        close: 'Chiudi',
+        prompts: [
+          { id: 'mail', text: 'Posta?' },
+          { id: 'day', text: 'Oggi?' },
+        ],
+        messages: [],
+      });
+    });
+
+    it('closes, and lets the player walk again', () => {
+      const state = run(tapFollower, close, ...right(1));
+
+      expect(state.chat).toBeNull();
+      expect(state.player.x).toBe(600);
+    });
+
+    it('adds the prompt and a reply marked as sample data', () => {
+      expect(run(tapFollower, ask('mail')).chat?.messages).toEqual(mail);
+    });
+
+    it('accumulates repeated prompts, and keeps them for the next time it opens', () => {
+      const state = run(tapFollower, ask('mail'), ask('day'), ask('mail'), close, tapFollower);
+
+      expect(state.chat?.messages.map((message) => message.text)).toEqual([
+        'Posta?', 'Due lettere finte', 'Oggi?', 'Niente di vero', 'Posta?', 'Due lettere finte',
+      ]);
+    });
+
+    it('takes its replies from whatever reply source is configured', () => {
+      const replies = () => ({ text: { it: 'Risposta vera', en: 'Real answer' }, sample: false });
+      const real = { ...config, chat: { ...config.chat, replies } };
+
+      const state = step(real, createVillage(real), [tapFollower, ask('day')]);
+
+      expect(state.chat?.messages[1]).toMatchObject({ text: 'Risposta vera', sampleLabel: null });
+    });
+
+    it('ignores a prompt that does not exist, or one sent while closed', () => {
+      expect(run(tapFollower, ask('nothing')).chat?.messages).toEqual([]);
+      expect(run(ask('mail'), tapFollower).chat?.messages).toEqual([]);
+    });
+
+    it('freezes the follower and the player while open', () => {
+      // Short of catching up: the follower still has ground to cover.
+      const walking = play(config, right(1)).state;
+      const frozen = step(config, walking, [tapFollower, ...right(1)]);
+
+      expect(frozen.follower).toEqual(walking.follower);
+      expect(frozen.player).toEqual(walking.player);
+    });
+
+    it('does not open when the player only bumps into the follower', () => {
+      expect(play(config, [...right(2), ...left(2)]).state.chat).toBeNull();
     });
   });
 

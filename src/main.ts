@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { villageConfig } from './config';
 import { createBuildingLabel } from './render/building-label';
+import { createChatPanel } from './render/chat-panel';
 import { createMoveInput } from './render/move-input';
 import { VillageScene } from './render/village-scene';
 
 const readMove = createMoveInput(document.getElementById('joystick')!);
 const showLabel = createBuildingLabel(document.getElementById('building-label')!);
+const showChat = createChatPanel(document.getElementById('chat')!, (event) => scene.send(event));
+const scene: VillageScene = new VillageScene(villageConfig, readMove, showLabel, showChat);
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -15,5 +18,5 @@ new Phaser.Game({
   fps: { smoothStep: false },
   // Only the canvas itself takes taps, not the controls and labels laid over it.
   input: { windowEvents: false },
-  scene: new VillageScene(villageConfig, readMove, showLabel),
+  scene,
 });

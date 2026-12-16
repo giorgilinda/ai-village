@@ -49,6 +49,80 @@
       #building-label strong {
         display: block;
       }
+      /* Over the joystick and the building labels, along the bottom of the screen. */
+      #chat {
+        position: fixed;
+        z-index: 1;
+        left: 50%;
+        bottom: env(safe-area-inset-bottom);
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-sizing: border-box;
+        width: min(100%, 480px);
+        max-height: 80dvh;
+        padding: 12px;
+        border-radius: 12px 12px 0 0;
+        background: #fff;
+        box-shadow: 0 -2px 12px rgb(0 0 0 / 35%);
+        font: 15px/1.4 system-ui, sans-serif;
+      }
+      #chat[hidden] {
+        display: none;
+      }
+      #chat header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #chat button {
+        min-height: 44px;
+        padding: 8px 14px;
+        border: 1px solid #c9c9c9;
+        border-radius: 22px;
+        background: #f4f4f4;
+        font: inherit;
+        color: inherit;
+      }
+      #chat ol {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        /* The page itself takes no drags, but the history has to scroll. */
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #chat li {
+        max-width: 85%;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: #fdebd9;
+        align-self: flex-start;
+      }
+      #chat li.player {
+        background: #dce8fb;
+        align-self: flex-end;
+      }
+      #chat li strong,
+      #chat li small {
+        display: block;
+      }
+      #chat li small {
+        color: #8a4b08;
+        font-weight: 600;
+      }
+      #chat nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
       /* Touch control only: a mouse-and-keyboard desktop walks with the keys. */
       @media not (any-pointer: coarse) {
         #joystick {
@@ -67,6 +141,11 @@
   <body>
     <div id="game"></div>
     <div id="building-label" role="status" hidden><strong></strong><span></span></div>
+    <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
+      <header><strong id="chat-name"></strong><button type="button"></button></header>
+      <ol role="log"></ol>
+      <nav></nav>
+    </section>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -12,6 +12,7 @@ import {
   type VillageState,
 } from '../core/village';
 import type { ShowLabel } from './building-label';
+import type { ShowChat } from './chat-panel';
 
 const GRASS_TILE = 100;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
@@ -28,17 +29,19 @@ export class VillageScene extends Phaser.Scene {
   private readonly config: VillageConfig;
   private readonly readMove: () => Point;
   private readonly showLabel: ShowLabel;
-  /** Taps since the last step. */
-  private taps: VillageEvent[] = [];
+  /** Taps and chat input since the last step. */
+  private pending: VillageEvent[] = [];
+  private readonly showChat: ShowChat;
   private state: VillageState;
   private playerSprite!: CharacterSprite;
   private followerSprite!: CharacterSprite;
 
-  constructor(config: VillageConfig, readMove: () => Point, showLabel: ShowLabel) {
+  constructor(config: VillageConfig, readMove: () => Point, showLabel: ShowLabel, showChat: ShowChat) {
     super('village');
     this.config = config;
     this.readMove = readMove;
     this.showLabel = showLabel;
+    this.showChat = showChat;
     this.state = createVillage(config);
   }
 
@@ -53,12 +56,21 @@ export class VillageScene extends Phaser.Scene {
     // The player is added last, to be drawn over the follower.
     this.followerSprite = this.addCharacter(follower, this.state.follower.name);
     this.playerSprite = this.addCharacter(player, this.state.player.name);
+    // The name is tappable too, to give a finger more to hit.
+    for (const part of this.followerSprite.container.list) {
+      part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
+    }
     this.advance([]);
+  }
+
+  /** Queues input from outside the canvas for the next step. */
+  send(event: VillageEvent): void {
+    this.pending.push(event);
   }
 
   update(_time: number, deltaMs: number): void {
     this.advance([
-      ...this.taps.splice(0),
+      ...this.pending.splice(0),
       { type: 'move', ...this.readMove() },
       { type: 'tick', dtMs: Math.min(deltaMs, MAX_TICK_MS) },
     ]);
@@ -125,7 +137,7 @@ export class VillageScene extends Phaser.Scene {
         .rectangle(x, y, width, height, building.color)
         .setOrigin(0)
         .setInteractive()
-        .on('pointerdown', () => this.taps.push({ type: 'tap', building: building.id }));
+        .on('pointerdown', () => this.send({ type: 'tap', building: building.id }));
       this.addName(x + width / 2, y + height / 2, translate(this.config, this.state.language, building.nameKey))
         .setOrigin(0.5)
         .setAlign('center')
@@ -174,5 +186,6 @@ export class VillageScene extends Phaser.Scene {
     this.placeCharacter(this.followerSprite, this.state.follower);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
+    this.showChat(this.state.chat);
   }
 }
