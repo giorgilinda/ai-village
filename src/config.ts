@@ -45,35 +45,41 @@ export const villageConfig: VillageConfig = {
   map: {
     width: 960,
     height: 1920,
-    color: 0x6ab04c,
     tile: 32,
+    ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
     // From the town hall's door to the email and calendar house.
     paths: [{ column: 14, row: 24, columns: 2, rows: 12 }],
-    pathColor: 0xd9c08c,
     // Halfway between the two buildings.
     square: {
       area: { column: 11, row: 27, columns: 8, rows: 6 },
-      color: 0xb9b2a3,
+      image: 'village-square.png',
       nameKey: 'place.square',
       fountain: {
         area: { column: 14, row: 29, columns: 2, rows: 2 },
-        color: 0x7f776a,
-        water: 0x4fb3d9,
+        image: 'fountain.png',
       },
+    },
+    // Either side of the square.
+    trees: {
+      image: 'tree.png',
+      at: [
+        { column: 10, row: 26 },
+        { column: 19, row: 32 },
+      ],
     },
   },
   buildings: [
     {
       id: 'town-hall',
       area: { column: 11, row: 18, columns: 8, rows: 6 },
-      color: 0xb5523b,
+      image: 'town-hall.png',
       nameKey: 'building.townHall',
       labelKey: 'building.comingSoon',
     },
     {
       id: 'mail-house',
       area: { column: 12, row: 36, columns: 6, rows: 5 },
-      color: 0x7d5ba6,
+      image: 'mail-house.png',
       nameKey: 'building.mailHouse',
       labelKey: 'building.comingSoon',
     },
@@ -81,7 +87,7 @@ export const villageConfig: VillageConfig = {
   labelRange: 48,
   player: {
     nameKey: 'character.player',
-    color: 0x2f6fdb,
+    sheet: 'player-walk.png',
     width: 32,
     height: 48,
     // In the square, just below the fountain.
@@ -91,7 +97,7 @@ export const villageConfig: VillageConfig = {
   // The chief of staff. To rename him, change the name here.
   follower: {
     name: 'Matt',
-    color: 0xe07a1f,
+    sheet: 'follower-walk.png',
     width: 32,
     height: 48,
     spawn: { x: 416, y: 1032 },

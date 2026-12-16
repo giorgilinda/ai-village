@@ -21,10 +21,17 @@ export interface Size {
 
 export type Rect = Point & Size;
 
+/** A file in src/assets. */
+export type ImageName = string;
+
 export interface CharacterConfig extends Size {
   nameKey: TranslationKey;
-  color: number;
+  /** Walk frames the size of the body: a row each facing down, left, right and up, standing in the middle. */
+  sheet: ImageName;
 }
+
+/** A tile of the map's grid. */
+export type Tile = Pick<TileArea, 'column' | 'row'>;
 
 /** A block of whole tiles of the map's grid, counted from the top left. */
 export interface TileArea {
@@ -37,7 +44,8 @@ export interface TileArea {
 export interface BuildingConfig {
   id: string;
   area: TileArea;
-  color: number;
+  /** Covers the area exactly. */
+  image: ImageName;
   nameKey: TranslationKey;
   labelKey: TranslationKey;
 }
@@ -46,7 +54,8 @@ export interface BuildingConfig {
 export interface FollowerConfig extends Size {
   /** A proper name, the same in every language, so that renaming is one change. */
   name: string;
-  color: number;
+  /** As the player's sheet. */
+  sheet: ImageName;
   spawn: Point;
   /** In map pixels per second. Faster than the player, to catch up. */
   speed: number;
@@ -55,19 +64,21 @@ export interface FollowerConfig extends Size {
 }
 
 export interface VillageConfig {
-  /** tile is the side of a grid square, in map pixels. Paths and the square are only drawn. */
+  /** tile is the side of a grid square, in map pixels. Ground, paths and the square are only drawn. */
   map: Size & {
-    color: number;
     tile: number;
+    /** A strip of tiles, and which of them, by position from 0, to lay where. */
+    ground: { image: ImageName; grass: number[]; flowers: number[]; path: number[] };
     paths: TileArea[];
-    pathColor: number;
     square?: {
       area: TileArea;
-      color: number;
+      image: ImageName;
       nameKey: TranslationKey;
-      /** Solid, unlike the square around it. */
-      fountain?: { area: TileArea; color: number; water: number };
+      /** Solid, unlike the square around it. Its image is a strip of frames the size of the area. */
+      fountain?: { area: TileArea; image: ImageName };
     };
+    /** Each stands on one tile, which is solid; the image may rise above it. */
+    trees?: { image: ImageName; at: Tile[] };
   };
   buildings: BuildingConfig[];
   follower: FollowerConfig;
@@ -202,8 +213,7 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
   // Nothing moves under the chat.
   if (state.chatOpen) return state;
-  const solids = [...config.buildings, ...(config.map.square?.fountain ? [config.map.square.fountain] : [])];
-  const walls = solids.map((solid) => areaRect(config, solid.area));
+  const walls = solidAreas(config).map((area) => areaRect(config, area));
   const { player, path } = walk(config, state, walls, dtMs);
   const { position, trail } = follow(
     config.follower,
@@ -218,6 +228,20 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
     trail,
     tapped: keepTapped(config, state.tapped, player),
   };
+}
+
+/** Everything that cannot be walked through. */
+function solidAreas({ buildings, map }: VillageConfig): TileArea[] {
+  const fountain = map.square?.fountain;
+  return [
+    ...buildings.map((building) => building.area),
+    ...(fountain ? [fountain.area] : []),
+    ...(map.trees?.at.map(treeArea) ?? []),
+  ];
+}
+
+export function treeArea(tile: Tile): TileArea {
+  return { ...tile, columns: 1, rows: 1 };
 }
 
 /** Moves the player, and reports the path taken so that it can be followed. */

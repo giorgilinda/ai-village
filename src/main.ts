@@ -25,6 +25,8 @@ const scene: VillageScene = new VillageScene(villageConfig, createVillage(villag
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
+  // Whole pixels, so that the art does not shimmer as the camera moves.
+  render: { roundPixels: true },
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
   // Phaser's smoothing caps frames at 16ms at times, which walks in slow motion on a slow device.
   fps: { smoothStep: false },

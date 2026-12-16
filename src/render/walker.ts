@@ -1,0 +1,62 @@
+import type Phaser from 'phaser';
+import type { Point } from '../core/village';
+
+/** The rows of a walk sheet, in order; each has a step, the standing pose and the other step. */
+const FACINGS = ['down', 'left', 'right', 'up'] as const;
+type Facing = (typeof FACINGS)[number];
+
+const FRAMES_PER_SECOND = 8;
+const FRAMES_PER_ROW = 3;
+/** A character stands still this long after it last moved, so that one still frame does not restart the walk. */
+const SETTLE_MS = 80;
+
+/** Turns a sprite the way it is moved, and animates it while it moves. */
+export class Walker {
+  private readonly sheet: string;
+  readonly sprite: Phaser.GameObjects.Sprite;
+  private facing: Facing = 'down';
+  private last: Point | null = null;
+  private stillMs = 0;
+
+  constructor(scene: Phaser.Scene, sheet: string) {
+    this.sheet = sheet;
+    FACINGS.forEach((facing, row) => {
+      scene.anims.create({
+        key: `${sheet}:${facing}`,
+        frames: scene.anims.generateFrameNumbers(sheet, { frames: [0, 1, 2, 1].map((column) => row * FRAMES_PER_ROW + column) }),
+        frameRate: FRAMES_PER_SECOND,
+        repeat: -1,
+      });
+    });
+    this.sprite = scene.add.sprite(0, 0, sheet, standing('down'));
+  }
+
+  moveTo({ x, y }: Point, deltaMs: number): void {
+    const dx = x - (this.last?.x ?? x);
+    const dy = y - (this.last?.y ?? y);
+    this.last = { x, y };
+    // Lower on the map is nearer the viewer.
+    this.sprite.setPosition(x, y).setDepth(y + this.sprite.height / 2);
+
+    if (Math.hypot(dx, dy) > 0.01) {
+      this.stillMs = 0;
+      this.facing = facingFor(dx, dy, this.facing);
+      this.sprite.play(`${this.sheet}:${this.facing}`, true);
+    } else if ((this.stillMs += deltaMs) >= SETTLE_MS) {
+      this.sprite.stop().setFrame(standing(this.facing));
+    }
+  }
+}
+
+function standing(facing: Facing): number {
+  return FACINGS.indexOf(facing) * FRAMES_PER_ROW + 1;
+}
+
+/** The way of the longer part of a move; on an even diagonal, the way already faced if it is one of the two. */
+function facingFor(dx: number, dy: number, current: Facing): Facing {
+  const across: Facing = dx < 0 ? 'left' : 'right';
+  const along: Facing = dy < 0 ? 'up' : 'down';
+  const lean = Math.abs(dx) - Math.abs(dy);
+  if (Math.abs(lean) > 0.01) return lean > 0 ? across : along;
+  return current === along ? along : across;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
-import { areaRect, createVillage, step, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, step, treeArea, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
   it: {
@@ -27,11 +27,17 @@ const config: VillageConfig = {
     replies: mockReplies(strings),
   },
   labelRange: 50,
-  map: { width: 1000, height: 2000, color: 0x000000, tile: 10, paths: [], pathColor: 0x000000 },
-  player: { nameKey: 'player.name', color: 0x000000, width: 30, height: 40, speed: 100, spawn: { x: 500, y: 900 } },
+  map: {
+    width: 1000,
+    height: 2000,
+    tile: 10,
+    ground: { image: 'ground.png', grass: [0], flowers: [], path: [0] },
+    paths: [],
+  },
+  player: { nameKey: 'player.name', sheet: 'player.png', width: 30, height: 40, speed: 100, spawn: { x: 500, y: 900 } },
   // Pixels 600-700 x 600-700 and 200-300 x 1200-1300, both clear of the spawn point's row and column.
   buildings: [building('hall', 60, 60), building('post', 20, 120)],
-  follower: { name: 'Aiutante', color: 0, width: 30, height: 40, speed: 125, distance: 60, spawn: { x: 464, y: 948 } },
+  follower: { name: 'Aiutante', sheet: 'follower.png', width: 30, height: 40, speed: 125, distance: 60, spawn: { x: 464, y: 948 } },
   defaultLanguage: 'it',
   strings,
 };
@@ -103,13 +109,22 @@ describe('village core', () => {
     it('stops the player at the fountain in the village square', () => {
       // The fountain spans 450-550 x 700-800, right above the spawn point.
       const area = { column: 45, row: 70, columns: 10, rows: 10 };
-      const square = { area, color: 0x000000, nameKey: 'square.name', fountain: { area, color: 0, water: 0 } };
+      const square = { area, image: 'square.png', nameKey: 'square.name', fountain: { area, image: 'fountain.png' } };
       const withSquare = { ...config, map: { ...config.map, square } };
 
       const state = step(withSquare, createVillage(withSquare), up(60));
 
       expect(state.player).toMatchObject({ x: 500, y: 820 });
       expect(state.label).toBeNull();
+    });
+
+    it('stops the player at a tree', () => {
+      // The tile spans 500-510 x 700-710, right above the spawn point.
+      const planted = withTrees({ column: 50, row: 70 });
+
+      const state = step(planted, createVillage(planted), up(60));
+
+      expect(state.player).toMatchObject({ x: 500, y: 730 });
     });
 
     it('slides the player along a wall pushed at an angle', () => {
@@ -254,6 +269,16 @@ describe('village core', () => {
       expect(seen.filter((follower) => insideAny(config, follower))).toEqual([]);
     });
 
+    it('never enters a tree', () => {
+      const planted = withTrees({ column: 49, row: 70 }, { column: 52, row: 68 });
+
+      // Up past the first tree, over it and back down on its other side.
+      const { seen } = play(planted, [...right(0.3), ...up(2.6), ...left(0.6), ...down(1.5)]);
+      const trees = planted.map.trees!.at.map((tile) => areaRect(planted, treeArea(tile)));
+
+      expect(seen.filter((follower) => overlapsAny(planted, follower, trees))).toEqual([]);
+    });
+
     it('follows the player through a narrow gap and catches up', () => {
       // Two buildings 40 pixels apart, above the spawn point.
       const narrow = { ...config, buildings: [building('west', 38, 70), building('east', 52, 70)] };
@@ -339,7 +364,7 @@ describe('village core', () => {
     const english: VillageEvent = { type: 'setLanguage', language: 'en' };
     const withSquare: VillageConfig = {
       ...config,
-      map: { ...config.map, square: { area: { column: 0, row: 0, columns: 5, rows: 5 }, color: 0, nameKey: 'square.name' } },
+      map: { ...config.map, square: { area: { column: 0, row: 0, columns: 5, rows: 5 }, image: 'square.png', nameKey: 'square.name' } },
     };
 
     it('starts with the painted names in Italian', () => {
@@ -480,11 +505,15 @@ function play(village: VillageConfig, walks: VillageEvent[]) {
   return { state, seen, onTop };
 }
 
-function insideAny(village: VillageConfig, { x, y }: { x: number; y: number }) {
+function insideAny(village: VillageConfig, follower: { x: number; y: number }) {
+  const walls = village.buildings.map((candidate) => areaRect(village, candidate.area));
+  return overlapsAny(village, follower, walls);
+}
+
+function overlapsAny(village: VillageConfig, { x, y }: { x: number; y: number }, walls: ReturnType<typeof areaRect>[]) {
   const { width, height } = village.follower;
   // A hair of tolerance, for rounding along the walls.
-  return village.buildings.some((candidate) => {
-    const wall = areaRect(village, candidate.area);
+  return walls.some((wall) => {
     return (
       x + width / 2 > wall.x + 1e-6 &&
       x - width / 2 < wall.x + wall.width - 1e-6 &&
@@ -510,9 +539,13 @@ function run(...events: VillageEvent[]) {
   return step(config, createVillage(config), events);
 }
 
+function withTrees(...at: { column: number; row: number }[]): VillageConfig {
+  return { ...config, map: { ...config.map, trees: { image: 'tree.png', at } } };
+}
+
 function building(id: string, column: number, row: number) {
   const area = { column, row, columns: 10, rows: 10 };
-  return { id, area, color: 0x000000, nameKey: `${id}.name`, labelKey: 'soon' };
+  return { id, area, image: `${id}.png`, nameKey: `${id}.name`, labelKey: 'soon' };
 }
 
 function walkFor(seconds: number, x: number, y: number): VillageEvent[] {

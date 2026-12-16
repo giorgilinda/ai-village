@@ -3,22 +3,28 @@ import {
   areaRect,
   findBuilding,
   step,
+  treeArea,
+  type ImageName,
   type Point,
-  type Size,
   type VillageConfig,
   type VillageEvent,
   type VillageState,
 } from '../core/village';
 import type { ShowLabel } from './building-label';
+import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
+import { drawGround } from './ground';
 import type { ShowLanguage } from './language-toggle';
+import { Walker } from './walker';
 
-const GRASS_TILE = 100;
+/** Over everything that is sorted by how far down the map it is. */
+const NAME_DEPTH = 1_000_000;
+const FOUNTAIN_FRAMES_PER_SECOND = 6;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
 
-interface CharacterSprite {
-  container: Phaser.GameObjects.Container;
+interface Character {
+  walker: Walker;
   label: Phaser.GameObjects.Text;
   labelY: number;
 }
@@ -38,8 +44,8 @@ export class VillageScene extends Phaser.Scene {
   /** Taps and chat input since the last step. */
   private pending: VillageEvent[] = [];
   private state: VillageState;
-  private playerSprite!: CharacterSprite;
-  private followerSprite!: CharacterSprite;
+  private playerSprite!: Character;
+  private followerSprite!: Character;
   private squareName?: Phaser.GameObjects.Text;
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
@@ -52,22 +58,43 @@ export class VillageScene extends Phaser.Scene {
     this.state = initial;
   }
 
+  preload(): void {
+    const { map, buildings, player, follower } = this.config;
+    const { square, trees, ground } = map;
+    const stills = [ground.image, square?.image, trees?.image, ...buildings.map((building) => building.image)];
+    for (const name of stills) {
+      if (name) this.load.image(name, assetUrl(name));
+    }
+    const sheet = (name: ImageName, frameWidth: number, frameHeight: number): void => {
+      this.load.spritesheet(name, assetUrl(name), { frameWidth, frameHeight });
+    };
+    sheet(player.sheet, player.width, player.height);
+    sheet(follower.sheet, follower.width, follower.height);
+    if (square?.fountain) {
+      const { width, height } = areaRect(this.config, square.fountain.area);
+      sheet(square.fountain.image, width, height);
+    }
+  }
+
   create(): void {
-    const { map, player, follower } = this.config;
-    this.add.rectangle(0, 0, map.width, map.height, map.color).setOrigin(0);
-    this.shadeGrass();
-    this.drawPaths();
+    const { player, follower } = this.config;
+    // The art, all loaded by now, is stretched without smoothing; the lettering drawn later is not.
+    for (const key of this.textures.getTextureKeys()) {
+      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    drawGround(this, this.config);
     this.drawSquare();
     this.drawBuildings();
+    this.drawTrees();
 
-    // The player is added last, to be drawn over the follower.
+    // The player is added last, to be drawn over the follower when they are level.
     this.followerSprite = this.addCharacter(follower, this.state.follower.name);
     this.playerSprite = this.addCharacter(player, this.state.player.name);
     // The name is tappable too, to give a finger more to hit.
-    for (const part of this.followerSprite.container.list) {
+    for (const part of [this.followerSprite.walker.sprite, this.followerSprite.label]) {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
     }
-    this.advance([]);
+    this.advance([], 0);
   }
 
   /** Queues input from outside the canvas for the next step. */
@@ -76,79 +103,70 @@ export class VillageScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number): void {
-    this.advance([
-      ...this.pending.splice(0),
-      { type: 'move', ...this.readMove() },
-      { type: 'tick', dtMs: Math.min(deltaMs, MAX_TICK_MS) },
-    ]);
+    const dtMs = Math.min(deltaMs, MAX_TICK_MS);
+    this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
   }
 
-  /** A faint checkerboard, so that walking across open grass is visible. */
-  private shadeGrass(): void {
-    const { map } = this.config;
-    const shade = this.add.graphics().fillStyle(0x000000, 0.05);
-    for (let y = 0; y < map.height; y += GRASS_TILE) {
-      for (let x = (y / GRASS_TILE) % 2 ? GRASS_TILE : 0; x < map.width; x += 2 * GRASS_TILE) {
-        shade.fillRect(x, y, GRASS_TILE, GRASS_TILE);
-      }
-    }
-  }
-
-  /** A rectangle with its name above the head. */
-  private addCharacter(body: Size & { color: number }, name: string): CharacterSprite {
-    const rectangle = this.add.rectangle(0, 0, body.width, body.height, body.color);
+  /** A walking figure with its name above the head. */
+  private addCharacter(body: { sheet: ImageName; height: number }, name: string): Character {
+    const walker = new Walker(this, body.sheet);
     const labelY = -body.height / 2 - 4;
-    const label = this.addName(0, labelY, name).setOrigin(0.5, 1);
-    return { container: this.add.container(0, 0, [rectangle, label]), label, labelY };
+    const label = this.addName(0, 0, name).setOrigin(0.5, 1);
+    return { walker, label, labelY };
   }
 
-  private placeCharacter({ container, label, labelY }: CharacterSprite, { x, y }: Point): void {
-    container.setPosition(x, y);
+  private placeCharacter({ walker, label, labelY }: Character, at: Point, deltaMs: number): void {
+    walker.moveTo(at, deltaMs);
     // At the top edge the name slides down over the body instead of leaving the map.
-    label.y = Math.max(labelY, label.height - y);
-  }
-
-  private drawPaths(): void {
-    const { map } = this.config;
-    for (const path of map.paths) {
-      const { x, y, width, height } = areaRect(this.config, path);
-      this.add.rectangle(x, y, width, height, map.pathColor).setOrigin(0);
-    }
+    label.setPosition(at.x, Math.max(at.y + labelY, label.height));
   }
 
   private drawSquare(): void {
     const { square } = this.config.map;
     if (!square) return;
-    const { x, y, width, height } = areaRect(this.config, square.area);
-    this.add.rectangle(x, y, width, height, square.color).setOrigin(0);
+    const { x, y, width } = areaRect(this.config, square.area);
+    this.add.image(x, y, square.image).setOrigin(0);
     // Named near its top edge, clear of a player standing in the middle.
     this.squareName = this.addName(x + width / 2, y + 8, this.state.captions.square!).setOrigin(0.5, 0);
     this.drawFountain();
   }
 
-  /** A stone basin of water with a spout in the middle. */
   private drawFountain(): void {
     const fountain = this.config.map.square?.fountain;
     if (!fountain) return;
-    const { x, y, width, height } = areaRect(this.config, fountain.area);
-    this.add.rectangle(x, y, width, height, fountain.color).setOrigin(0);
-    this.add.rectangle(x + width / 2, y + height / 2, width - 16, height - 16, fountain.water);
-    this.add.rectangle(x + width / 2, y + height / 2, width / 5, height / 5, fountain.color);
+    const { x, y } = areaRect(this.config, fountain.area);
+    this.anims.create({
+      key: fountain.image,
+      frames: this.anims.generateFrameNumbers(fountain.image, {}),
+      frameRate: FOUNTAIN_FRAMES_PER_SECOND,
+      repeat: -1,
+    });
+    this.add.sprite(x, y, fountain.image).setOrigin(0).play(fountain.image);
   }
 
   private drawBuildings(): void {
     for (const building of this.config.buildings) {
       const { x, y, width, height } = areaRect(this.config, building.area);
       this.add
-        .rectangle(x, y, width, height, building.color)
+        .image(x, y, building.image)
         .setOrigin(0)
         .setInteractive()
         .on('pointerdown', () => this.send({ type: 'tap', building: building.id }));
-      const name = this.addName(x + width / 2, y + height / 2, this.state.captions.buildings[building.id]!)
-        .setOrigin(0.5)
+      // Under the building, to leave its front in view.
+      const name = this.addName(x + width / 2, y + height, this.state.captions.buildings[building.id]!)
+        .setOrigin(0.5, 0)
         .setAlign('center')
         .setWordWrapWidth(width - 16);
       this.buildingNames.set(building.id, name);
+    }
+  }
+
+  /** Each stands in the middle of its tile and rises above it, partly hiding whoever is behind. */
+  private drawTrees(): void {
+    const { trees } = this.config.map;
+    for (const tile of trees?.at ?? []) {
+      const { x, y, width, height } = areaRect(this.config, treeArea(tile));
+      this.add.image(x + width / 2, y + height / 2, trees!.image).setOrigin(0.5, 1).setDepth(y + height / 2);
     }
   }
 
@@ -161,7 +179,8 @@ export class VillageScene extends Phaser.Scene {
         stroke: '#000000',
         strokeThickness: 3,
       })
-      .setResolution(window.devicePixelRatio);
+      .setResolution(window.devicePixelRatio)
+      .setDepth(NAME_DEPTH);
   }
 
   /** Puts the label above its building, or below it when the player is above and would be covered. */
@@ -188,7 +207,7 @@ export class VillageScene extends Phaser.Scene {
     this.overlays.showLanguage(language, captions.languageToggle);
   }
 
-  private advance(events: VillageEvent[]): void {
+  private advance(events: VillageEvent[], deltaMs: number): void {
     // Sent every time, so that resizing and rotating need no handling of their own.
     const viewport: VillageEvent = {
       type: 'viewport',
@@ -198,8 +217,8 @@ export class VillageScene extends Phaser.Scene {
     this.state = step(this.config, this.state, [viewport, ...events]);
 
     const { player, camera } = this.state;
-    this.placeCharacter(this.playerSprite, player);
-    this.placeCharacter(this.followerSprite, this.state.follower);
+    this.placeCharacter(this.playerSprite, player, deltaMs);
+    this.placeCharacter(this.followerSprite, this.state.follower, deltaMs);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
     this.showLanguageText();
