@@ -8,6 +8,8 @@
     />
     <title>AI Village</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- For Android bookmarks and home screen shortcuts, which want a bitmap. -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <style>
       html,
       body {
@@ -122,6 +124,14 @@
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
+      }
+      /* A phone held sideways: use the width, so the prompts fit one row and the history gets room. */
+      @media (max-height: 500px) {
+        #chat {
+          width: min(100%, 720px);
+          max-height: calc(100dvh - 8px);
+          padding: 8px 12px;
+        }
       }
       /* Touch control only: a mouse-and-keyboard desktop walks with the keys. */
       @media not (any-pointer: coarse) {

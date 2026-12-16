@@ -12,6 +12,11 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
   const prompts = element.querySelector('nav')!;
 
   onPress(close, () => send({ type: 'closeChat' }));
+  const showNewest = (): void => {
+    history.scrollTop = history.scrollHeight;
+  };
+  // Rotating the screen resizes the history, which would leave the newest message cut off.
+  new ResizeObserver(showNewest).observe(history);
 
   return (chat) => {
     const opening = element.hidden && chat !== null;
@@ -46,7 +51,7 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
       sample.hidden = !message.sampleLabel;
     });
     // The newest message, both when it arrives and when the panel comes back.
-    if (added || opening) history.scrollTop = history.scrollHeight;
+    if (added || opening) showNewest();
   };
 }
 

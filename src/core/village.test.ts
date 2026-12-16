@@ -352,6 +352,16 @@ describe('village core', () => {
       expect(state.camera).toMatchObject(stop);
     });
 
+    it('keeps everyone where they are when the screen is rotated', () => {
+      const before = run(viewport, ...right(1));
+
+      const after = step(config, before, [{ type: 'viewport', width: 800, height: 400 }]);
+
+      expect(after.player).toEqual(before.player);
+      expect(after.follower).toEqual(before.follower);
+      expect(after.camera).toEqual({ x: 600, y: 900, zoom: 1 });
+    });
+
     it('zooms in rather than show beyond the map on a screen larger than it', () => {
       const state = run({ type: 'viewport', width: 1500, height: 800 });
 
