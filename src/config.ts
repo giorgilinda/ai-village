@@ -41,10 +41,10 @@ const strings: VillageConfig['strings'] = {
 /** The single source of truth for what is in the village. */
 export const villageConfig: VillageConfig = {
   map: {
-    width: 1200,
-    height: 2400,
+    width: 960,
+    height: 1920,
     color: 0x6ab04c,
-    tile: 40,
+    tile: 32,
     // From the town hall's door to the email and calendar house.
     paths: [{ column: 14, row: 24, columns: 2, rows: 12 }],
     pathColor: 0xd9c08c,
@@ -76,25 +76,25 @@ export const villageConfig: VillageConfig = {
       labelKey: 'building.comingSoon',
     },
   ],
-  labelRange: 60,
+  labelRange: 48,
   player: {
     nameKey: 'character.player',
     color: 0x2f6fdb,
-    width: 40,
-    height: 56,
+    width: 32,
+    height: 48,
     // In the square, just below the fountain.
-    spawn: { x: 600, y: 1290 },
-    speed: 220,
+    spawn: { x: 480, y: 1032 },
+    speed: 176,
   },
   // The chief of staff. To rename him, change the name here.
   follower: {
     name: 'Matt',
     color: 0xe07a1f,
-    width: 40,
-    height: 56,
-    spawn: { x: 520, y: 1290 },
-    speed: 275,
-    distance: 80,
+    width: 32,
+    height: 48,
+    spawn: { x: 416, y: 1032 },
+    speed: 220,
+    distance: 64,
   },
   chat: {
     prompts: [
