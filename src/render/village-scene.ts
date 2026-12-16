@@ -41,6 +41,7 @@ export class VillageScene extends Phaser.Scene {
     this.add.rectangle(0, 0, map.width, map.height, map.color).setOrigin(0);
     this.shadeGrass();
     this.drawPaths();
+    this.drawSquare();
     this.drawBuildings();
 
     const body = this.add.rectangle(0, 0, player.width, player.height, player.color);
@@ -75,6 +76,27 @@ export class VillageScene extends Phaser.Scene {
       const { x, y, width, height } = areaRect(this.config, path);
       this.add.rectangle(x, y, width, height, map.pathColor).setOrigin(0);
     }
+  }
+
+  private drawSquare(): void {
+    const { square } = this.config.map;
+    if (!square) return;
+    const { x, y, width, height } = areaRect(this.config, square.area);
+    this.add.rectangle(x, y, width, height, square.color).setOrigin(0);
+    // Named near its top edge, clear of a player standing in the middle.
+    const name = translate(this.config, this.state.language, square.nameKey);
+    this.addName(x + width / 2, y + 8, name).setOrigin(0.5, 0);
+    this.drawFountain();
+  }
+
+  /** A stone basin of water with a spout in the middle. */
+  private drawFountain(): void {
+    const fountain = this.config.map.square?.fountain;
+    if (!fountain) return;
+    const { x, y, width, height } = areaRect(this.config, fountain.area);
+    this.add.rectangle(x, y, width, height, fountain.color).setOrigin(0);
+    this.add.rectangle(x + width / 2, y + height / 2, width - 16, height - 16, fountain.water);
+    this.add.rectangle(x + width / 2, y + height / 2, width / 5, height / 5, fountain.color);
   }
 
   private drawBuildings(): void {

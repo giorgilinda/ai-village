@@ -38,8 +38,20 @@ export interface BuildingConfig {
 }
 
 export interface VillageConfig {
-  /** tile is the side of a grid square, in map pixels. Paths are only drawn. */
-  map: Size & { color: number; tile: number; paths: TileArea[]; pathColor: number };
+  /** tile is the side of a grid square, in map pixels. Paths and the square are only drawn. */
+  map: Size & {
+    color: number;
+    tile: number;
+    paths: TileArea[];
+    pathColor: number;
+    square?: {
+      area: TileArea;
+      color: number;
+      nameKey: TranslationKey;
+      /** Solid, unlike the square around it. */
+      fountain?: { area: TileArea; color: number; water: number };
+    };
+  };
   buildings: BuildingConfig[];
   /** How close, in map pixels, the player has to be for a building to show its label. */
   labelRange: number;
@@ -112,7 +124,8 @@ function walk(config: VillageConfig, state: VillageState, dtMs: number): Village
   const { player, movement } = state;
   const { map, player: body } = config;
   const distance = (body.speed * dtMs) / 1000;
-  const walls = config.buildings.map((building) => areaRect(config, building.area));
+  const solids = [...config.buildings, ...(map.square?.fountain ? [map.square.fountain] : [])];
+  const walls = solids.map((solid) => areaRect(config, solid.area));
   // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
   const x = advanceAlong('x', player, movement.x * distance, body, walls, map);
   const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, map);

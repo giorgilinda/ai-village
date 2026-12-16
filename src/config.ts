@@ -10,6 +10,17 @@ export const villageConfig: VillageConfig = {
     // From the town hall's door to the email and calendar house.
     paths: [{ column: 14, row: 24, columns: 2, rows: 12 }],
     pathColor: 0xd9c08c,
+    // Halfway between the two buildings.
+    square: {
+      area: { column: 11, row: 27, columns: 8, rows: 6 },
+      color: 0xb9b2a3,
+      nameKey: 'place.square',
+      fountain: {
+        area: { column: 14, row: 29, columns: 2, rows: 2 },
+        color: 0x7f776a,
+        water: 0x4fb3d9,
+      },
+    },
   },
   buildings: [
     {
@@ -33,19 +44,22 @@ export const villageConfig: VillageConfig = {
     color: 0x2f6fdb,
     width: 40,
     height: 56,
-    spawn: { x: 600, y: 1200 },
+    // In the square, just below the fountain.
+    spawn: { x: 600, y: 1290 },
     speed: 220,
   },
   defaultLanguage: 'it',
   strings: {
     it: {
       'character.player': 'Tu',
+      'place.square': 'Piazza del villaggio',
       'building.townHall': 'Municipio',
       'building.mailHouse': 'Casa di email e calendario',
       'building.comingSoon': 'Prossimamente',
     },
     en: {
       'character.player': 'You',
+      'place.square': 'Village Square',
       'building.townHall': 'Town hall',
       'building.mailHouse': 'Email and calendar house',
       'building.comingSoon': 'Coming soon',

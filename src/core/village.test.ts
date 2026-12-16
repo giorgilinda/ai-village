@@ -78,6 +78,18 @@ describe('village core', () => {
       expect(state.player).toMatchObject(stop);
     });
 
+    it('stops the player at the fountain in the village square', () => {
+      // The fountain spans 450-550 x 700-800, right above the spawn point.
+      const area = { column: 45, row: 70, columns: 10, rows: 10 };
+      const square = { area, color: 0x000000, nameKey: 'square.name', fountain: { area, color: 0, water: 0 } };
+      const withSquare = { ...config, map: { ...config.map, square } };
+
+      const state = step(withSquare, createVillage(withSquare), up(60));
+
+      expect(state.player).toMatchObject({ x: 500, y: 820 });
+      expect(state.label).toBeNull();
+    });
+
     it('slides the player along a wall pushed at an angle', () => {
       const state = run(...up(2.5), ...right(60), ...walkFor(1, 1, -1));
 
