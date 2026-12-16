@@ -1,0 +1,11 @@
+# AI Village
+
+A small top-down village, built as a static site. See `docs/adr/` for the decisions.
+
+- `npm install` once
+- `npm run dev` to work locally
+- `npm test` to run the tests
+- `npm run build` to typecheck and build into `dist/`
+
+Characters, names and translations live in `src/config.ts`. The rules live in `src/core/`, which
+depends on neither Phaser nor the DOM; `src/render/` only draws.
