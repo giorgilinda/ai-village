@@ -33,6 +33,22 @@
         background: rgb(0 0 0 / 25%);
         touch-action: none;
       }
+      #building-label {
+        position: fixed;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 80vw;
+        padding: 6px 12px;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        font: 14px/1.35 system-ui, sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
+      #building-label strong {
+        display: block;
+      }
       /* Touch control only: a mouse-and-keyboard desktop walks with the keys. */
       @media not (any-pointer: coarse) {
         #joystick {
@@ -50,6 +66,7 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="building-label" role="status" hidden><strong></strong><span></span></div>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

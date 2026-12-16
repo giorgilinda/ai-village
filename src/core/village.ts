@@ -14,13 +14,35 @@ export interface Size {
   height: number;
 }
 
+export type Rect = Point & Size;
+
 export interface CharacterConfig extends Size {
   nameKey: TranslationKey;
   color: number;
 }
 
+/** A block of whole tiles of the map's grid, counted from the top left. */
+export interface TileArea {
+  column: number;
+  row: number;
+  columns: number;
+  rows: number;
+}
+
+export interface BuildingConfig {
+  id: string;
+  area: TileArea;
+  color: number;
+  nameKey: TranslationKey;
+  labelKey: TranslationKey;
+}
+
 export interface VillageConfig {
-  map: Size & { color: number };
+  /** tile is the side of a grid square, in map pixels. Paths are only drawn. */
+  map: Size & { color: number; tile: number; paths: TileArea[]; pathColor: number };
+  buildings: BuildingConfig[];
+  /** How close, in map pixels, the player has to be for a building to show its label. */
+  labelRange: number;
   /** speed is in map pixels per second. */
   player: CharacterConfig & { spawn: Point; speed: number };
   defaultLanguage: Language;
@@ -31,6 +53,7 @@ export type VillageEvent =
   /** Where the player is steering, each axis from -1 to 1. Holds until the next move. */
   | { type: 'move'; x: number; y: number }
   | { type: 'tick'; dtMs: number }
+  | { type: 'tap'; building: string }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
@@ -39,6 +62,10 @@ export interface VillageState {
   /** x and y are the centre of the character, in map pixels. */
   player: Point & { name: string };
   movement: Point;
+  /** The building last tapped, until the player gets farther from it than `maxGap`. */
+  tapped: { building: string; maxGap: number } | null;
+  /** The one building label to show, if any. */
+  label: { building: string; name: string; text: string } | null;
   viewport: Size;
   /** The map point at the centre of the screen, and screen pixels per map pixel. */
   camera: Point & { zoom: number };
@@ -50,6 +77,8 @@ export function createVillage(config: VillageConfig): VillageState {
     language,
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
+    tapped: null,
+    label: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
   };
@@ -61,15 +90,19 @@ export function step(
   events: readonly VillageEvent[],
 ): VillageState {
   const next = events.reduce((current, event) => apply(config, current, event), state);
-  return { ...next, camera: frameCamera(config, next) };
+  return { ...next, label: labelFor(config, next), camera: frameCamera(config, next) };
 }
 
 function apply(config: VillageConfig, state: VillageState, event: VillageEvent): VillageState {
   switch (event.type) {
     case 'move':
       return { ...state, movement: limitToUnit(event) };
-    case 'tick':
-      return { ...state, player: walk(config, state, event.dtMs) };
+    case 'tick': {
+      const player = walk(config, state, event.dtMs);
+      return { ...state, player, tapped: keepTapped(config, state.tapped, player) };
+    }
+    case 'tap':
+      return { ...state, tapped: tap(config, state, event.building) };
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -79,11 +112,97 @@ function walk(config: VillageConfig, state: VillageState, dtMs: number): Village
   const { player, movement } = state;
   const { map, player: body } = config;
   const distance = (body.speed * dtMs) / 1000;
+  const walls = config.buildings.map((building) => areaRect(config, building.area));
+  // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
+  const x = advanceAlong('x', player, movement.x * distance, body, walls, map);
+  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, map);
+  return { ...player, x, y };
+}
+
+/** Where a body gets to along one axis, stopping at the first wall in the way and at the map edge. */
+function advanceAlong(
+  axis: 'x' | 'y',
+  from: Point,
+  distance: number,
+  body: Size,
+  walls: readonly Rect[],
+  map: Size,
+): number {
+  const [side, across, acrossSide] =
+    axis === 'x' ? (['width', 'y', 'height'] as const) : (['height', 'x', 'width'] as const);
+  const half = body[side] / 2;
+  const acrossHalf = body[acrossSide] / 2;
+  let to = from[axis] + distance;
+  for (const wall of walls) {
+    const beside =
+      from[across] + acrossHalf <= wall[across] ||
+      from[across] - acrossHalf >= wall[across] + wall[acrossSide];
+    if (beside) continue;
+    const near = wall[axis];
+    const far = near + wall[side];
+    if (distance > 0 && from[axis] + half <= near) to = Math.min(to, near - half);
+    if (distance < 0 && from[axis] - half >= far) to = Math.max(to, far + half);
+  }
+  return clamp(to, half, map[side] - half);
+}
+
+/** The map pixels a tile area covers; x and y are its top left corner. */
+export function areaRect({ map }: VillageConfig, area: TileArea): Rect {
   return {
-    ...player,
-    x: clamp(player.x + movement.x * distance, body.width / 2, map.width - body.width / 2),
-    y: clamp(player.y + movement.y * distance, body.height / 2, map.height - body.height / 2),
+    x: area.column * map.tile,
+    y: area.row * map.tile,
+    width: area.columns * map.tile,
+    height: area.rows * map.tile,
   };
+}
+
+export function findBuilding({ buildings }: VillageConfig, id: string | undefined): BuildingConfig | undefined {
+  return buildings.find((building) => building.id === id);
+}
+
+function tap(config: VillageConfig, state: VillageState, id: string): VillageState['tapped'] {
+  const building = findBuilding(config, id);
+  if (!building) return state.tapped;
+  return { building: id, maxGap: gapTo(config, building, state.player) + config.labelRange };
+}
+
+/** A tapped label lasts until the player walks a label range away from the closest point reached. */
+function keepTapped(
+  config: VillageConfig,
+  tapped: VillageState['tapped'],
+  player: Point,
+): VillageState['tapped'] {
+  const building = findBuilding(config, tapped?.building);
+  if (!tapped || !building) return null;
+  const gap = gapTo(config, building, player);
+  if (gap > tapped.maxGap) return null;
+  return { ...tapped, maxGap: Math.min(tapped.maxGap, gap + config.labelRange) };
+}
+
+/** The tapped building, or else the nearest one within range. */
+function labelFor(config: VillageConfig, { language, player, tapped }: VillageState): VillageState['label'] {
+  const [nearest] = config.buildings
+    .map((building) => ({ building, gap: gapTo(config, building, player) }))
+    .filter(({ gap }) => gap <= config.labelRange)
+    .sort((a, b) => a.gap - b.gap);
+  const building = tapped
+    ? findBuilding(config, tapped.building)
+    : nearest?.building;
+  if (!building) return null;
+  return {
+    building: building.id,
+    name: translate(config, language, building.nameKey),
+    text: translate(config, language, building.labelKey),
+  };
+}
+
+/** The distance from the edge of the player's body to the edge of a building. */
+function gapTo(config: VillageConfig, building: BuildingConfig, player: Point): number {
+  const wall = areaRect(config, building.area);
+  const { width, height } = config.player;
+  const x = Math.max(0, wall.x - (player.x + width / 2), player.x - width / 2 - (wall.x + wall.width));
+  const y = Math.max(0, wall.y - (player.y + height / 2), player.y - height / 2 - (wall.y + wall.height));
+  return Math.hypot(x, y);
 }
 
 /** Follows the player without ever showing space beyond the map. */
@@ -109,6 +228,6 @@ export function limitToUnit({ x, y }: Point): Point {
   return { x: x / length, y: y / length };
 }
 
-function translate(config: VillageConfig, language: Language, key: TranslationKey): string {
+export function translate(config: VillageConfig, language: Language, key: TranslationKey): string {
   return config.strings[language][key] ?? key;
 }

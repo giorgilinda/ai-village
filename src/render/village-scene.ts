@@ -1,12 +1,16 @@
 import Phaser from 'phaser';
 import {
+  areaRect,
   createVillage,
+  findBuilding,
   step,
   type Point,
   type VillageConfig,
   type VillageEvent,
+  translate,
   type VillageState,
 } from '../core/village';
+import type { ShowLabel } from './building-label';
 
 const GRASS_TILE = 100;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
@@ -16,15 +20,19 @@ const MAX_TICK_MS = 100;
 export class VillageScene extends Phaser.Scene {
   private readonly config: VillageConfig;
   private readonly readMove: () => Point;
+  private readonly showLabel: ShowLabel;
+  /** Taps since the last step. */
+  private taps: VillageEvent[] = [];
   private state: VillageState;
   private playerSprite!: Phaser.GameObjects.Container;
   private nameLabel!: Phaser.GameObjects.Text;
   private labelY = 0;
 
-  constructor(config: VillageConfig, readMove: () => Point) {
+  constructor(config: VillageConfig, readMove: () => Point, showLabel: ShowLabel) {
     super('village');
     this.config = config;
     this.readMove = readMove;
+    this.showLabel = showLabel;
     this.state = createVillage(config);
   }
 
@@ -32,25 +40,19 @@ export class VillageScene extends Phaser.Scene {
     const { map, player } = this.config;
     this.add.rectangle(0, 0, map.width, map.height, map.color).setOrigin(0);
     this.shadeGrass();
+    this.drawPaths();
+    this.drawBuildings();
 
     const body = this.add.rectangle(0, 0, player.width, player.height, player.color);
     this.labelY = -player.height / 2 - 4;
-    this.nameLabel = this.add
-      .text(0, this.labelY, this.state.player.name, {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '16px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5, 1)
-      .setResolution(window.devicePixelRatio);
+    this.nameLabel = this.addName(0, this.labelY, this.state.player.name).setOrigin(0.5, 1);
     this.playerSprite = this.add.container(0, 0, [body, this.nameLabel]);
     this.advance([]);
   }
 
   update(_time: number, deltaMs: number): void {
     this.advance([
+      ...this.taps.splice(0),
       { type: 'move', ...this.readMove() },
       { type: 'tick', dtMs: Math.min(deltaMs, MAX_TICK_MS) },
     ]);
@@ -67,6 +69,56 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  private drawPaths(): void {
+    const { map } = this.config;
+    for (const path of map.paths) {
+      const { x, y, width, height } = areaRect(this.config, path);
+      this.add.rectangle(x, y, width, height, map.pathColor).setOrigin(0);
+    }
+  }
+
+  private drawBuildings(): void {
+    for (const building of this.config.buildings) {
+      const { x, y, width, height } = areaRect(this.config, building.area);
+      this.add
+        .rectangle(x, y, width, height, building.color)
+        .setOrigin(0)
+        .setInteractive()
+        .on('pointerdown', () => this.taps.push({ type: 'tap', building: building.id }));
+      this.addName(x + width / 2, y + height / 2, translate(this.config, this.state.language, building.nameKey))
+        .setOrigin(0.5)
+        .setAlign('center')
+        .setWordWrapWidth(width - 16);
+    }
+  }
+
+  private addName(x: number, y: number, name: string): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, name, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '16px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setResolution(window.devicePixelRatio);
+  }
+
+  /** Puts the label above its building, or below it when the player is above and would be covered. */
+  private placeLabel(): void {
+    const { label, camera, player } = this.state;
+    const building = findBuilding(this.config, label?.building);
+    if (!label || !building) return this.showLabel(null);
+    const { x, y, width, height } = areaRect(this.config, building.area);
+    const below = player.y < y;
+    this.showLabel({
+      ...label,
+      x: (x + width / 2 - camera.x) * camera.zoom + this.scale.width / 2,
+      y: ((below ? y + height : y) - camera.y) * camera.zoom + this.scale.height / 2,
+      below,
+    });
+  }
+
   private advance(events: VillageEvent[]): void {
     // Sent every time, so that resizing and rotating need no handling of their own.
     const viewport: VillageEvent = {
@@ -81,5 +133,6 @@ export class VillageScene extends Phaser.Scene {
     // At the top edge the name slides down over the body instead of leaving the map.
     this.nameLabel.y = Math.max(this.labelY, this.nameLabel.height - player.y);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
+    this.placeLabel();
   }
 }

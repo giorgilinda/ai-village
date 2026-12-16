@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createVillage, step, type VillageConfig, type VillageEvent } from './village';
 
 const config: VillageConfig = {
-  map: { width: 1000, height: 2000, color: 0x000000 },
+  labelRange: 50,
+  map: { width: 1000, height: 2000, color: 0x000000, tile: 10, paths: [], pathColor: 0x000000 },
   player: { nameKey: 'player.name', color: 0x000000, width: 30, height: 40, speed: 100, spawn: { x: 500, y: 900 } },
+  // Pixels 600-700 x 600-700 and 200-300 x 1200-1300, both clear of the spawn point's row and column.
+  buildings: [building('hall', 60, 60), building('post', 20, 120)],
   defaultLanguage: 'it',
   strings: {
-    it: { 'player.name': 'Giocatrice di prova' },
+    it: { 'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo' },
     en: { 'player.name': 'Test player' },
   },
 };
@@ -62,6 +65,88 @@ describe('village core', () => {
     });
   });
 
+  describe('buildings', () => {
+    // The hall spans 600-700 on both axes, and the player is 30 x 40.
+    it.each([
+      ['left', [up(2.5), right(60)], { x: 585, y: 650 }],
+      ['right', [right(2.5), up(2.5), left(60)], { x: 715, y: 650 }],
+      ['top', [up(4), right(1.5), down(60)], { x: 650, y: 580 }],
+      ['bottom', [right(1.5), up(60)], { x: 650, y: 720 }],
+    ])('stops the player at the %s wall', (_wall, walks, stop) => {
+      const state = run(...walks.flat());
+
+      expect(state.player).toMatchObject(stop);
+    });
+
+    it('slides the player along a wall pushed at an angle', () => {
+      const state = run(...up(2.5), ...right(60), ...walkFor(1, 1, -1));
+
+      expect(state.player.x).toBe(585);
+      expect(state.player.y).toBeCloseTo(650 - 100 / Math.SQRT2);
+    });
+
+    it('slides sideways along a wall the player is pushed up into', () => {
+      const state = run(...right(1.5), ...up(60), ...walkFor(0.5, 1, -1));
+
+      expect(state.player.x).toBeCloseTo(650 + 50 / Math.SQRT2);
+      expect(state.player.y).toBe(720);
+    });
+  });
+
+  describe('building labels', () => {
+    // Walking right 1.5s and then up leaves the player under the hall, whose bottom wall is at 700.
+    const hallLabel = { building: 'hall', name: 'Municipio', text: 'In arrivo' };
+    const tapHall: VillageEvent = { type: 'tap', building: 'hall' };
+
+    it('shows none away from the buildings', () => {
+      expect(run(...right(1.5)).label).toBeNull();
+    });
+
+    it('shows a building its name and text when the player comes close', () => {
+      // At y = 760 there are 40 pixels between the player's head and the wall.
+      const state = run(...right(1.5), ...up(1.4));
+
+      expect(state.label).toEqual(hallLabel);
+    });
+
+    it('hides it when the player walks away', () => {
+      const state = run(...right(1.5), ...up(1.4), ...down(0.2));
+
+      expect(state.label).toBeNull();
+    });
+
+    it('shows it for a building tapped from afar, and keeps it while the player approaches', () => {
+      expect(run(tapHall).label).toEqual(hallLabel);
+      expect(run(tapHall, ...right(1.5), ...up(0.5)).label).toEqual(hallLabel);
+    });
+
+    it('hides a tapped label once the player walks away from the closest point reached', () => {
+      expect(run(tapHall, ...left(0.4)).label).toEqual(hallLabel);
+      expect(run(tapHall, ...left(1)).label).toBeNull();
+      expect(run(tapHall, ...right(1.5), ...up(1.4), ...down(0.6)).label).toBeNull();
+    });
+
+    it('shows the tapped building rather than the one the player is next to', () => {
+      const state = run(...right(1.5), ...up(1.4), { type: 'tap', building: 'post' });
+
+      expect(state.label?.building).toBe('post');
+    });
+
+    it('ignores a tap on something that is not a building', () => {
+      expect(run({ type: 'tap', building: 'nowhere' }).label).toBeNull();
+    });
+
+    it('makes a building added to the configuration solid and labeled', () => {
+      const grown = { ...config, buildings: [...config.buildings, building('barn', 45, 70)] };
+
+      // The barn spans 450-550 x 700-800, right above the spawn point.
+      const state = step(grown, createVillage(grown), up(60));
+
+      expect(state.player).toMatchObject({ x: 500, y: 820 });
+      expect(state.label?.building).toBe('barn');
+    });
+  });
+
   describe('camera', () => {
     const viewport: VillageEvent = { type: 'viewport', width: 400, height: 800 };
 
@@ -97,4 +182,32 @@ describe('village core', () => {
 
 function run(...events: VillageEvent[]) {
   return step(config, createVillage(config), events);
+}
+
+function building(id: string, column: number, row: number) {
+  const area = { column, row, columns: 10, rows: 10 };
+  return { id, area, color: 0x000000, nameKey: `${id}.name`, labelKey: 'soon' };
+}
+
+function walkFor(seconds: number, x: number, y: number): VillageEvent[] {
+  return [
+    { type: 'move', x, y },
+    { type: 'tick', dtMs: seconds * 1000 },
+  ];
+}
+
+function left(seconds: number) {
+  return walkFor(seconds, -1, 0);
+}
+
+function right(seconds: number) {
+  return walkFor(seconds, 1, 0);
+}
+
+function up(seconds: number) {
+  return walkFor(seconds, 0, -1);
+}
+
+function down(seconds: number) {
+  return walkFor(seconds, 0, 1);
 }
