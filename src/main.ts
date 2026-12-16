@@ -1,14 +1,26 @@
 import Phaser from 'phaser';
 import { villageConfig } from './config';
+import { languageStore } from './core/language';
+import { createVillage } from './core/village';
 import { createBuildingLabel } from './render/building-label';
 import { createChatPanel } from './render/chat-panel';
+import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
 import { VillageScene } from './render/village-scene';
 
 const readMove = createMoveInput(document.getElementById('joystick')!);
 const showLabel = createBuildingLabel(document.getElementById('building-label')!);
 const showChat = createChatPanel(document.getElementById('chat')!, (event) => scene.send(event));
-const scene: VillageScene = new VillageScene(villageConfig, readMove, showLabel, showChat);
+const languages = languageStore(() => window.localStorage);
+const showLanguage = createLanguageToggle(document.getElementById('language')!, (language) => {
+  languages.save(language);
+  scene.send({ type: 'setLanguage', language });
+});
+const scene: VillageScene = new VillageScene(villageConfig, createVillage(villageConfig, languages.load()), readMove, {
+  showLabel,
+  showChat,
+  showLanguage,
+});
 
 new Phaser.Game({
   type: Phaser.AUTO,

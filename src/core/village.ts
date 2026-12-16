@@ -3,7 +3,9 @@
 import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
 import { clearBetween, follow } from './follower';
 
-export type Language = 'it' | 'en';
+export const LANGUAGES = ['it', 'en'] as const;
+
+export type Language = (typeof LANGUAGES)[number];
 
 export type TranslationKey = string;
 
@@ -86,13 +88,23 @@ export type VillageEvent =
   /** Opens the chat. */
   | { type: 'tapFollower' }
   | { type: 'closeChat' }
+  | { type: 'setLanguage'; language: Language }
   /** A prompt chosen in the open chat, by its id. */
   | { type: 'prompt'; prompt: string }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
+/** The text that is always on screen, in the active language. */
+export interface Captions {
+  square: string | null;
+  /** By building id. */
+  buildings: Record<string, string>;
+  languageToggle: string;
+}
+
 export interface VillageState {
   language: Language;
+  captions: Captions;
   /** x and y are the centre of the character, in map pixels. */
   player: Point & { name: string };
   movement: Point;
@@ -112,10 +124,10 @@ export interface VillageState {
   camera: Point & { zoom: number };
 }
 
-export function createVillage(config: VillageConfig): VillageState {
-  const language = config.defaultLanguage;
+export function createVillage(config: VillageConfig, language = config.defaultLanguage): VillageState {
   return {
     language,
+    captions: captionsIn(config, language),
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
     follower: { ...config.follower.spawn, name: config.follower.name },
@@ -163,11 +175,28 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return { ...state, chatOpen: true };
     case 'closeChat':
       return { ...state, chatOpen: false };
+    case 'setLanguage':
+      return {
+        ...state,
+        language: event.language,
+        captions: captionsIn(config, event.language),
+        player: { ...state.player, name: translate(config, event.language, config.player.nameKey) },
+      };
     case 'prompt':
       return state.chatOpen ? { ...state, history: ask(config.chat, state.history, event.prompt) } : state;
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
+}
+
+function captionsIn(config: VillageConfig, language: Language): Captions {
+  const word = (key: TranslationKey): string => translate(config, language, key);
+  const { square } = config.map;
+  return {
+    square: square ? word(square.nameKey) : null,
+    buildings: Object.fromEntries(config.buildings.map(({ id, nameKey }) => [id, word(nameKey)])),
+    languageToggle: word('language.label'),
+  };
 }
 
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {

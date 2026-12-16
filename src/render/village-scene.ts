@@ -1,18 +1,17 @@
 import Phaser from 'phaser';
 import {
   areaRect,
-  createVillage,
   findBuilding,
   step,
   type Point,
   type Size,
   type VillageConfig,
   type VillageEvent,
-  translate,
   type VillageState,
 } from '../core/village';
 import type { ShowLabel } from './building-label';
 import type { ShowChat } from './chat-panel';
+import type { ShowLanguage } from './language-toggle';
 
 const GRASS_TILE = 100;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
@@ -24,25 +23,33 @@ interface CharacterSprite {
   labelY: number;
 }
 
+/** The HTML laid over the canvas. */
+export interface Overlays {
+  showLabel: ShowLabel;
+  showChat: ShowChat;
+  showLanguage: ShowLanguage;
+}
+
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
 export class VillageScene extends Phaser.Scene {
   private readonly config: VillageConfig;
   private readonly readMove: () => Point;
-  private readonly showLabel: ShowLabel;
+  private readonly overlays: Overlays;
   /** Taps and chat input since the last step. */
   private pending: VillageEvent[] = [];
-  private readonly showChat: ShowChat;
   private state: VillageState;
   private playerSprite!: CharacterSprite;
   private followerSprite!: CharacterSprite;
+  private squareName?: Phaser.GameObjects.Text;
+  /** By building id. */
+  private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
 
-  constructor(config: VillageConfig, readMove: () => Point, showLabel: ShowLabel, showChat: ShowChat) {
+  constructor(config: VillageConfig, initial: VillageState, readMove: () => Point, overlays: Overlays) {
     super('village');
     this.config = config;
     this.readMove = readMove;
-    this.showLabel = showLabel;
-    this.showChat = showChat;
-    this.state = createVillage(config);
+    this.overlays = overlays;
+    this.state = initial;
   }
 
   create(): void {
@@ -115,8 +122,7 @@ export class VillageScene extends Phaser.Scene {
     const { x, y, width, height } = areaRect(this.config, square.area);
     this.add.rectangle(x, y, width, height, square.color).setOrigin(0);
     // Named near its top edge, clear of a player standing in the middle.
-    const name = translate(this.config, this.state.language, square.nameKey);
-    this.addName(x + width / 2, y + 8, name).setOrigin(0.5, 0);
+    this.squareName = this.addName(x + width / 2, y + 8, this.state.captions.square!).setOrigin(0.5, 0);
     this.drawFountain();
   }
 
@@ -138,10 +144,11 @@ export class VillageScene extends Phaser.Scene {
         .setOrigin(0)
         .setInteractive()
         .on('pointerdown', () => this.send({ type: 'tap', building: building.id }));
-      this.addName(x + width / 2, y + height / 2, translate(this.config, this.state.language, building.nameKey))
+      const name = this.addName(x + width / 2, y + height / 2, this.state.captions.buildings[building.id]!)
         .setOrigin(0.5)
         .setAlign('center')
         .setWordWrapWidth(width - 16);
+      this.buildingNames.set(building.id, name);
     }
   }
 
@@ -161,15 +168,24 @@ export class VillageScene extends Phaser.Scene {
   private placeLabel(): void {
     const { label, camera, player } = this.state;
     const building = findBuilding(this.config, label?.building);
-    if (!label || !building) return this.showLabel(null);
+    if (!label || !building) return this.overlays.showLabel(null);
     const { x, y, width, height } = areaRect(this.config, building.area);
     const below = player.y < y;
-    this.showLabel({
+    this.overlays.showLabel({
       ...label,
       x: (x + width / 2 - camera.x) * camera.zoom + this.scale.width / 2,
       y: ((below ? y + height : y) - camera.y) * camera.zoom + this.scale.height / 2,
       below,
     });
+  }
+
+  /** Rewrites the painted text, which Phaser redraws only when it changes. */
+  private showLanguageText(): void {
+    const { captions, language, player } = this.state;
+    this.playerSprite.label.setText(player.name);
+    this.squareName?.setText(captions.square ?? '');
+    for (const [id, name] of this.buildingNames) name.setText(captions.buildings[id]!);
+    this.overlays.showLanguage(language, captions.languageToggle);
   }
 
   private advance(events: VillageEvent[]): void {
@@ -186,6 +202,7 @@ export class VillageScene extends Phaser.Scene {
     this.placeCharacter(this.followerSprite, this.state.follower);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
-    this.showChat(this.state.chat);
+    this.showLanguageText();
+    this.overlays.showChat(this.state.chat);
   }
 }

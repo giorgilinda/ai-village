@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
+import { languageStore, type KeyValueStorage } from './language';
 import { areaRect, createVillage, step, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
@@ -7,8 +8,14 @@ const strings = {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo',
     'chat.close': 'Chiudi', 'chat.sample': 'Esempio',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
+    'square.name': 'Piazza', 'language.label': 'Lingua',
   },
-  en: { 'player.name': 'Test player' },
+  en: {
+    'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office', soon: 'Coming soon',
+    'chat.close': 'Close', 'chat.sample': 'Sample',
+    'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
+    'square.name': 'Square', 'language.label': 'Language',
+  },
 };
 
 const config: VillageConfig = {
@@ -328,6 +335,88 @@ describe('village core', () => {
     });
   });
 
+  describe('language', () => {
+    const english: VillageEvent = { type: 'setLanguage', language: 'en' };
+    const withSquare: VillageConfig = {
+      ...config,
+      map: { ...config.map, square: { area: { column: 0, row: 0, columns: 5, rows: 5 }, color: 0, nameKey: 'square.name' } },
+    };
+
+    it('starts with the painted names in Italian', () => {
+      const state = createVillage(withSquare);
+
+      expect(state.captions).toEqual({
+        square: 'Piazza',
+        buildings: { hall: 'Municipio', post: 'Posta' },
+        languageToggle: 'Lingua',
+      });
+    });
+
+    it('switches every visible string, and back again', () => {
+      const italian = step(withSquare, createVillage(withSquare), [
+        { type: 'tap', building: 'hall' },
+        { type: 'tapFollower' },
+        { type: 'prompt', prompt: 'mail' },
+      ]);
+
+      const state = step(withSquare, italian, [english]);
+
+      expect(state.language).toBe('en');
+      expect(state.player.name).toBe('Test player');
+      expect(state.captions).toEqual({
+        square: 'Square',
+        buildings: { hall: 'Town hall', post: 'Post office' },
+        languageToggle: 'Language',
+      });
+      expect(state.label).toMatchObject({ name: 'Town hall', text: 'Coming soon' });
+      expect(state.chat).toEqual({
+        name: 'Aiutante',
+        close: 'Close',
+        prompts: [{ id: 'mail', text: 'Mail?' }, { id: 'day', text: 'Today?' }],
+        messages: [
+          { from: 'player', author: 'Test player', text: 'Mail?', sampleLabel: null },
+          { from: 'follower', author: 'Aiutante', text: 'Two made-up letters', sampleLabel: 'Sample' },
+        ],
+      });
+      expect(step(withSquare, state, [{ type: 'setLanguage', language: 'it' }])).toEqual(italian);
+    });
+
+    it('moves nobody and leaves the chat as it was', () => {
+      const before = run(...right(1), { type: 'tapFollower' });
+
+      const after = step(config, before, [english]);
+
+      expect(after.player).toMatchObject({ x: before.player.x, y: before.player.y });
+      expect(after.follower).toEqual(before.follower);
+      expect(after.camera).toEqual(before.camera);
+      expect(after.chatOpen).toBe(true);
+    });
+
+    it('restores the saved choice', () => {
+      const storage = memoryStorage();
+      languageStore(() => storage).save('en');
+
+      const state = createVillage(config, languageStore(() => storage).load());
+
+      expect(state.language).toBe('en');
+      expect(state.player.name).toBe('Test player');
+    });
+
+    it.each([
+      ['nothing is saved', () => memoryStorage()],
+      ['the saved value is not a language', () => memoryStorage('fr')],
+      ['there is no storage', () => null],
+      // As Chrome does when the site is not allowed to store data.
+      ['reaching storage throws', () => fail()],
+      ['reading it throws', () => ({ getItem: fail, setItem: fail })],
+    ])('falls back to the default when %s', (_case, storage: () => KeyValueStorage | null) => {
+      const store = languageStore(storage);
+
+      expect(createVillage(config, store.load()).language).toBe('it');
+      expect(() => store.save('en')).not.toThrow();
+    });
+  });
+
   describe('camera', () => {
     const viewport: VillageEvent = { type: 'viewport', width: 400, height: 800 };
 
@@ -403,6 +492,18 @@ function insideAny(village: VillageConfig, { x, y }: { x: number; y: number }) {
       y - height / 2 < wall.y + wall.height - 1e-6
     );
   });
+}
+
+function memoryStorage(saved?: string): KeyValueStorage {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key) => saved ?? items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, value),
+  };
+}
+
+function fail(): never {
+  throw new Error('storage is blocked');
 }
 
 function run(...events: VillageEvent[]) {
