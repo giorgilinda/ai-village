@@ -24,6 +24,7 @@
 **Containment**
 - The task's only repo is a second private repo, `iris`, that is not deployed. It holds no instructions, only a rule denying web tools. The Claude GitHub App is installed on that repo alone.
 - The task's network reaches only the store.
+- Before sending anything, the script checks with a read-only token that `iris` is still at the approved commit, and otherwise sends nothing.
 
 **Instructions and notes**
 - Iris's instructions and notes (what Iris remembers) are the task's saved prompt. The instructions are also in `docs/iris-task-prompt.md`, without personal details.
@@ -52,7 +53,7 @@
 ## Consequences
 
 - Briefings, keys, tokens, allowed addresses and personal senders and topics are never committed.
-- A malicious email can still try to make Iris write a false or incomplete briefing, or push to `iris`. Nothing there should ever change, so a new commit is a warning sign.
+- A malicious email can still try to make Iris write a false or incomplete briefing, or push to `iris`. A push there stops later mail from being sent, but cannot undo what the tricked run itself did.
 - Iris judges from snippets, not whole emails, and may miss something important.
 - Removing codes is a best effort, not a guarantee.
 - "Run now" in Claude starts Iris without any mail. A manual refresh is done by running the script in Google's editor.

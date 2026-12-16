@@ -39,6 +39,9 @@ Iris must not reach this repo, because pushing to it publishes the website.
 
 2. Connect GitHub to Claude through the **Claude GitHub App, installed on `iris` only**. Do not use `/web-setup`, which shares your own token and every repo it reaches. If you already did, or the app covers other repos, remove that access first.
 
+3. On GitHub, create a **fine-grained token** for `iris` only, with **Contents: Read-only** and nothing else. The script uses it in step 4 to check that `iris` has not changed. Note when it expires.
+4. Note the ID of the repo's one commit: the long code shown by `gh api repos/<your user>/iris/commits --jq ".[0].sha"`.
+
 ## 3. The scheduled task
 
 At claude.ai/code:
@@ -52,7 +55,7 @@ At claude.ai/code:
 
 1. At script.google.com, create a project `Iris`.
 2. In Project Settings, show `appsscript.json`. Replace `Code.gs` with `google/iris/Code.js`, and the manifest with `google/iris/appsscript.json`, setting your time zone.
-3. In Project Settings, add the script properties `TRIGGER_URL` and `TRIGGER_TOKEN`.
+3. In Project Settings, add the script properties `TRIGGER_URL`, `TRIGGER_TOKEN`, `IRIS_REPO` (`<your user>/iris`), `IRIS_COMMIT` (from step 2.4) and `GITHUB_TOKEN` (from step 2.3).
 4. Run `proveReadOnly` and approve. The consent screen must ask only to **view** mail and calendars, and to connect to an external service. It warns that the app is unverified, because it is your own.
 
 Add the daily trigger only after the checks pass, in #11: function `sendToIris`, time-driven, day timer, 7:00 to 8:00, with failure emails on.
@@ -65,6 +68,7 @@ Add the daily trigger only after the checks pass, in #11: function `sendToIris`,
 | Sample path | run `sendSample` | a row marked `sample` is in the `briefings` table |
 | Without the key | both commands below | both print 401 |
 | What Iris can reach | run the prompt below | see under it |
+| A changed repo stops the mail | change `IRIS_COMMIT` by one character, run `sendSample`, then restore it | the run fails with "Nothing sent" and the task does not start |
 | Still works later | run `sendSample` again after 8 days | no new approval is asked for |
 
 ```powershell
@@ -88,4 +92,6 @@ Write the result of each check in a comment on #16.
 
 ## What stays possible
 
-A malicious email can still try to make Iris write a false or incomplete briefing, or push to `iris`. Nothing in `iris` should ever change, so **a second commit there is a warning sign**: delete the task and look.
+A malicious email can still try to make Iris write a false or incomplete briefing, or push to `iris`. Nothing in `iris` should ever change. If it does, the script stops sending mail and Google emails you the failure: delete the task and look. Only put the new commit in `IRIS_COMMIT` once you know where it came from.
+
+The check cannot help during the run that is tricked. That relies on the web tools being denied and the network limit, which "What Iris can reach" tests.

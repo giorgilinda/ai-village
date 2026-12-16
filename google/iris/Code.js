@@ -84,6 +84,24 @@ function withoutSecrets(from, subject, snippet) {
   return { from: from, subject: withoutLinks(subject).replace(/\d[\d -]{2,}\d/g, '[number]'), snippet: '' };
 }
 
+/**
+ * Iris can push to their own repo, and what is there shapes the next run. Nothing should ever
+ * change in it, so anything but the approved commit stops the mail from leaving.
+ */
+function checkIrisRepo(properties) {
+  const url = 'https://api.github.com/repos/' + properties.getProperty('IRIS_REPO') + '/commits?per_page=1';
+  const response = UrlFetchApp.fetch(url, {
+    headers: { Authorization: 'Bearer ' + properties.getProperty('GITHUB_TOKEN') },
+    muteHttpExceptions: true,
+  });
+  if (response.getResponseCode() !== 200) {
+    throw new Error('Nothing sent: the iris repo could not be checked: ' + response.getResponseCode());
+  }
+  if (JSON.parse(response.getContentText())[0].sha !== properties.getProperty('IRIS_COMMIT')) {
+    throw new Error('Nothing sent: the iris repo has changed. Look before approving its new commit.');
+  }
+}
+
 function send(digest) {
   let omitted = 0;
   let text = JSON.stringify(digest);
@@ -94,6 +112,7 @@ function send(digest) {
     text = JSON.stringify(digest);
   }
   const properties = PropertiesService.getScriptProperties();
+  checkIrisRepo(properties);
   const response = UrlFetchApp.fetch(properties.getProperty('TRIGGER_URL'), {
     method: 'post',
     contentType: 'application/json',

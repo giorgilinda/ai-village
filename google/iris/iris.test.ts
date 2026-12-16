@@ -10,9 +10,10 @@ interface Email {
 }
 
 /** Loads the script as Apps Script does, with Google's services faked. */
-function load(options: { emails?: Email[]; status?: number; writable?: boolean } = {}) {
-  const { emails = [], status = 200, writable = false } = options;
+function load(options: { emails?: Email[]; status?: number; writable?: boolean; head?: string; github?: number } = {}) {
+  const { emails = [], status = 200, writable = false, head = 'approved', github = 200 } = options;
   const sent: { url: string; headers: Record<string, string>; text: string }[] = [];
+  const guard = { IRIS_REPO: 'me/iris', IRIS_COMMIT: 'approved', GITHUB_TOKEN: 'github-token' };
   const write = () => {
     if (!writable) throw new Error('Request had insufficient authentication scopes.');
   };
@@ -42,13 +43,17 @@ function load(options: { emails?: Email[]; status?: number; writable?: boolean }
     },
     UrlFetchApp: {
       fetch: (url: string, request: { headers: Record<string, string>; payload: string }) => {
+        if (url === 'https://api.github.com/repos/me/iris/commits?per_page=1') {
+          expect(request.headers.Authorization).toBe('Bearer github-token');
+          return { getResponseCode: () => github, getContentText: () => JSON.stringify([{ sha: head }]) };
+        }
         sent.push({ url, headers: request.headers, text: JSON.parse(request.payload).text });
         return { getResponseCode: () => status };
       },
     },
     PropertiesService: {
       getScriptProperties: () => ({
-        getProperty: (name: string) => ({ TRIGGER_URL: 'https://fire.test', TRIGGER_TOKEN: 'token' })[name],
+        getProperty: (name: string) => ({ TRIGGER_URL: 'https://fire.test', TRIGGER_TOKEN: 'token', ...guard })[name],
       }),
     },
     console: { log: () => {} },
@@ -99,6 +104,15 @@ describe('the script that feeds Iris', () => {
   it('fails loudly when the trigger refuses, without showing the token', () => {
     expect(() => load({ status: 401 }).sendToIris()).toThrow(/401/);
     expect(() => load({ status: 401 }).sendToIris()).not.toThrow(/token/);
+  });
+
+  it.each([
+    ['has changed', { head: 'pushed' }, /changed/],
+    ['cannot be checked', { github: 401 }, /401/],
+  ])('sends nothing when the iris repo %s', (_, options, reason) => {
+    const script = load({ emails: [email], ...options });
+    expect(() => script.sendToIris()).toThrow(reason);
+    expect(script.sent).toEqual([]);
   });
 
   it('can send made-up data, reading nothing', () => {
