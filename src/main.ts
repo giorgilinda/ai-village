@@ -7,19 +7,49 @@ import { createBuildingLabel } from './render/building-label';
 import { createChatPanel } from './render/chat-panel';
 import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
+import { createSettingsPanel } from './render/settings-panel';
 import { VillageScene } from './render/village-scene';
 
-const readMove = createMoveInput(document.getElementById('joystick')!);
+const joystick = document.getElementById('joystick')!;
+const readMove = createMoveInput(joystick);
 const showLabel = createBuildingLabel(document.getElementById('building-label')!);
 const showChat = createChatPanel(document.getElementById('chat')!, (event) => scene.send(event));
 const languages = languageStore(() => window.localStorage);
 // Saved settings over the defaults; broken or missing data leaves the defaults.
-const villageConfig = villageConfigFrom(settingsStore(() => window.localStorage, defaultSettings).load());
-const showLanguage = createLanguageToggle(document.getElementById('language')!, (language) => {
+const settings = settingsStore(() => window.localStorage, defaultSettings);
+const saved = settings.load();
+const villageConfig = villageConfigFrom(saved);
+joystick.dataset.side = saved.joystick;
+
+const showToggle = createLanguageToggle(document.getElementById('language')!, (language) => {
   languages.save(language);
   scene.send({ type: 'setLanguage', language });
 });
-const scene: VillageScene = new VillageScene(villageConfig, createVillage(villageConfig, languages.load()), readMove, {
+const initial = createVillage(villageConfig, languages.load());
+let language = initial.language;
+// Changes show after a restart, which is the explicit apply.
+const setSettingsLanguage = createSettingsPanel({
+  panel: document.getElementById('settings')!,
+  opener: document.getElementById('settings-open')!,
+  saved,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  apply: (next) => {
+    settings.save(next);
+    languages.save(next.language);
+    window.location.reload();
+  },
+  reset: () => {
+    settings.reset();
+    languages.save(defaultSettings.language);
+    window.location.reload();
+  },
+});
+const showLanguage: typeof showToggle = (next, label) => {
+  language = next;
+  showToggle(next, label);
+  setSettingsLanguage(next);
+};
+const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showLabel,
   showChat,
   showLanguage,

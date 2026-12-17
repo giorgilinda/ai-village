@@ -6,7 +6,7 @@ const defaults: VillageSettings = {
   language: 'it',
   player: { sheet: 'player.png' },
   follower: { name: 'Matt', sheet: 'matt.png' },
-  directors: [{ id: 'sky', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } }],
+  directors: [{ id: 2, name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } }],
   houses: [
     {
       id: 'hall',
@@ -18,6 +18,7 @@ const defaults: VillageSettings = {
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
+  joystick: 'right',
   coldBelowC: 10,
 };
 
@@ -54,6 +55,7 @@ describe('parseSettings', () => {
       player: { sheet: 'me.png', name: 'Lia' },
       follower: { name: 'Rosa', sheet: 'rosa.png' },
       weather: { city: 'Oslo', service: 'open-meteo' },
+      joystick: 'left',
       coldBelowC: 5,
     };
 
@@ -68,6 +70,7 @@ describe('parseSettings', () => {
         follower: { name: '', sheet: 'rosa.png' },
         weather: { city: 'Oslo', service: 'unknown-service' },
         coldBelowC: 'cold',
+        joystick: 'middle',
         houses: 'many',
         directors: [{ id: 'x' }],
       },
@@ -78,8 +81,8 @@ describe('parseSettings', () => {
   });
 
   it('accepts a list of houses and directors only when every entry is valid', () => {
-    const house = { ...defaults.houses[0]!, id: 'radio', purpose: 'radio', directorId: 'sky' };
-    const director = { ...defaults.directors[0]!, id: 'dj', position: { x: 5, y: 6 } };
+    const house = { ...defaults.houses[0]!, id: 'radio', purpose: 'radio', directorId: 2 };
+    const director = { ...defaults.directors[0]!, id: 3, position: { x: 5, y: 6 } };
 
     expect(parseSettings({ houses: [house], directors: [director] }, defaults)).toMatchObject({
       houses: [house],
@@ -146,7 +149,7 @@ describe('applySettings', () => {
     expect(config.follower).toEqual({ ...base.follower, name: 'Matt', sheet: 'matt.png' });
     expect(config.player).toEqual({ ...base.player, sheet: 'player.png' });
     expect(config.directors).toEqual([
-      { id: 'sky', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
+      { id: '2', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
     ]);
     expect(config.strings).toEqual(base.strings);
   });
@@ -172,5 +175,17 @@ describe('applySettings', () => {
     expect(config.strings.it['player.name']).toBe('Lia');
     expect(config.strings.en['player.name']).toBe('Lia');
     expect(base.strings.it['player.name']).toBe('Tu');
+  });
+});
+
+describe('settingsStore reset', () => {
+  it('goes back to the defaults after changes were saved', () => {
+    const storage = storageWith();
+    const store = settingsStore(() => storage, defaults);
+    store.save({ ...defaults, coldBelowC: 1, joystick: 'left' });
+
+    store.reset();
+
+    expect(store.load()).toEqual(defaults);
   });
 });

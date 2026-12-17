@@ -22,9 +22,16 @@ export const WEATHER_SERVICES = ['met-norway', 'open-meteo'] as const;
 
 export type WeatherService = (typeof WEATHER_SERVICES)[number];
 
+export const JOYSTICK_SIDES = ['left', 'right'] as const;
+
+export type JoystickSide = (typeof JOYSTICK_SIDES)[number];
+
 export const HOUSE_PURPOSES = ['coming-soon', 'weather', 'radio'] as const;
 
 export type HousePurpose = (typeof HOUSE_PURPOSES)[number];
+
+/** The chief of staff's id in the village's small table of characters; directors are numbered from 2. */
+export const FOLLOWER_ID = 1;
 
 /** A house: where it is, what it looks like, and what it is for. */
 export interface HouseSettings {
@@ -35,12 +42,13 @@ export interface HouseSettings {
   labelKey: TranslationKey;
   /** What the house does. */
   purpose: HousePurpose;
-  /** The director who uses the house, if any. */
-  directorId?: string;
+  /** Who looks after the house: the chief of staff (FOLLOWER_ID) or a director's id. */
+  directorId?: number;
 }
 
 export interface DirectorSettings extends Size {
-  id: string;
+  /** A whole number from 2, unique among directors. */
+  id: number;
   name: string;
   sheet: ImageName;
   position: Point;
@@ -55,6 +63,8 @@ export interface VillageSettings {
   directors: DirectorSettings[];
   houses: HouseSettings[];
   weather: { city: string; service: WeatherService };
+  /** Which side of the screen the joystick sits on. */
+  joystick: JoystickSide;
   /** Below this temperature, in degrees Celsius, characters wear a hat and scarf. */
   coldBelowC: number;
 }
@@ -81,7 +91,7 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
     buildings: settings.houses.map(({ id, area, image, nameKey, labelKey }): BuildingConfig => ({ id, area, image, nameKey, labelKey })),
-    directors: settings.directors.map((director): DirectorConfig => ({ ...director, chat: base.chat })),
+    directors: settings.directors.map((director): DirectorConfig => ({ ...director, id: String(director.id), chat: base.chat })),
   };
 }
 
@@ -116,19 +126,19 @@ function readHouse(raw: unknown): HouseSettings | undefined {
   const area = readArea(raw.area);
   if (!text(id) || !area || !text(image) || !text(nameKey) || !text(labelKey) || !purpose) return undefined;
   if (directorId === undefined) return { id, area, image, nameKey, labelKey, purpose };
-  return text(directorId) ? { id, area, image, nameKey, labelKey, purpose, directorId } : undefined;
+  return whole(directorId, FOLLOWER_ID) ? { id, area, image, nameKey, labelKey, purpose, directorId } : undefined;
 }
 
 function readDirector(raw: unknown): DirectorSettings | undefined {
   if (!isRecord(raw) || !isRecord(raw.position)) return undefined;
   const { id, name, sheet, width, height } = raw;
   const { x, y } = raw.position;
-  if (!text(id) || !text(name) || !text(sheet) || !whole(width, 1) || !whole(height, 1) || !finite(x) || !finite(y)) return undefined;
+  if (!whole(id, FOLLOWER_ID + 1) || !text(name) || !text(sheet) || !whole(width, 1) || !whole(height, 1) || !finite(x) || !finite(y)) return undefined;
   return { id, name, sheet, width, height, position: { x, y } };
 }
 
 /** All or nothing, and no id twice: a list with one bad entry is a broken list. */
-function readList<T extends { id: string }>(raw: unknown, read: (entry: unknown) => T | undefined): T[] | undefined {
+function readList<T extends { id: string | number }>(raw: unknown, read: (entry: unknown) => T | undefined): T[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const entries = raw.map(read);
   if (entries.some((entry) => entry === undefined)) return undefined;
@@ -162,6 +172,7 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     directors: readList(raw.directors, readDirector) ?? defaults.directors,
     houses: readList(raw.houses, readHouse) ?? defaults.houses,
     weather,
+    joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
     coldBelowC: finite(raw.coldBelowC) ? raw.coldBelowC : defaults.coldBelowC,
   };
 }
@@ -169,6 +180,8 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
 export interface SettingsStore {
   load(): VillageSettings;
   save(settings: VillageSettings): void;
+  /** Back to the defaults. */
+  reset(): void;
 }
 
 /**
@@ -176,7 +189,7 @@ export interface SettingsStore {
  * the defaults.
  */
 export function settingsStore(storage: () => KeyValueStorage | null, defaults: VillageSettings): SettingsStore {
-  return {
+  const store: SettingsStore = {
     load() {
       try {
         const saved = storage()?.getItem(KEY);
@@ -192,5 +205,9 @@ export function settingsStore(storage: () => KeyValueStorage | null, defaults: V
         // Not remembered; the village runs on.
       }
     },
+    reset() {
+      store.save(defaults);
+    },
   };
+  return store;
 }

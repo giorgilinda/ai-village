@@ -8,7 +8,7 @@ A small free-to-use village the player walks around, with a chief of staff and h
 The owner of the village, and the character they walk around as.
 
 **Chief of staff**:
-The character who follows the player everywhere and chats with them. Currently Matt.
+The character who follows the player everywhere and chats with them. Currently Matt, who is also the mayor and so the director of the town hall.
 
 **Director**:
 A character who stands in a house and looks after one subject, such as weather or radio. None exist yet.

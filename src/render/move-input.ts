@@ -55,6 +55,8 @@ export function createMoveInput(joystick: HTMLElement): () => Point {
   joystick.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
+    // Typing in a field is not walking.
+    if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return;
     // Leave browser shortcuts such as Ctrl+W alone.
     if (event.ctrlKey || event.metaKey || event.altKey || !(event.code in KEY_DIRECTIONS)) return;
     event.preventDefault();
