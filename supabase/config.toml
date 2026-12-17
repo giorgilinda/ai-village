@@ -1,5 +1,0 @@
-project_id = "ai-village"
-
-# The task has no Supabase account: the function checks its own key.
-[functions.save-briefing]
-verify_jwt = false

@@ -1,6 +1,6 @@
 # 0004 - First director: Iris, read-only briefings behind a login
 
-- Status: Accepted
+- Status: Superseded by 0005
 - Date: 2026-12-16
 - Amends: 0001 (no login, no secrets, no agents) and 0002 (the director uses the Gmail and Calendar connectors and sets reminders)
 

@@ -1,6 +1,6 @@
 # 0002 - Real agents run as Claude scheduled tasks on Pro
 
-- Status: Accepted (direction), details open
+- Status: Superseded by 0005
 - Date: 2026-12-16
 - Amended by: 0004
 

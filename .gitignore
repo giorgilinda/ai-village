@@ -3,3 +3,7 @@ dist/
 .vercel/
 video transcript as reference.txt
 supabase/.temp/
+
+DO_NOT_COMMIT/
+.env.local
+.env.*
