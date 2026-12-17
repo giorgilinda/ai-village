@@ -43,22 +43,6 @@
         right: auto;
         left: calc(24px + env(safe-area-inset-left));
       }
-      #building-label {
-        position: fixed;
-        transform: translateX(-50%);
-        width: max-content;
-        max-width: 80vw;
-        padding: 6px 12px;
-        border-radius: 8px;
-        background: #fff;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-        font: 14px/1.35 system-ui, sans-serif;
-        text-align: center;
-        pointer-events: none;
-      }
-      #building-label strong {
-        display: block;
-      }
       :root {
         /* The height left under the language toggle, which the chat must not cover. */
         --below-toggle: calc(100dvh - 60px - env(safe-area-inset-top));
@@ -164,7 +148,7 @@
         gap: 8px;
         margin-top: 16px;
       }
-      /* Over the joystick and the building labels, along the bottom of the screen. */
+      /* Over the joystick, along the bottom of the screen. */
       #chat {
         position: fixed;
         z-index: 1;
@@ -263,7 +247,6 @@
       <button type="button" lang="en">EN</button>
     </div>
     <button type="button" id="settings-open">⚙</button>
-    <div id="building-label" role="status" hidden><strong></strong><span></span></div>
     <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
       <header><strong id="chat-name"></strong><button type="button"></button></header>
       <ol role="log"></ol>

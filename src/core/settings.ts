@@ -44,7 +44,6 @@ export interface HouseSettings {
   area: TileArea;
   image: ImageName;
   nameKey: TranslationKey;
-  labelKey: TranslationKey;
   decor?: BuildingDecor;
   interior?: InteriorConfig;
   shown: boolean;
@@ -95,12 +94,11 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, labelKey, decor, interior }): BuildingConfig => ({
+    buildings: shown.map(({ id, area, image, nameKey, decor, interior }): BuildingConfig => ({
       id,
       area,
       image,
       nameKey,
-      labelKey,
       ...(decor ? { decor } : {}),
       ...(interior ? { interior } : {}),
     })),

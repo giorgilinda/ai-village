@@ -6,16 +6,16 @@ import { areaRect, createVillage, step, tileArea, type VillageConfig, type Villa
 
 const strings = {
   it: {
-    'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo',
+    'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta',
     'chat.close': 'Chiudi',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
-    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'square.name': 'Piazza', 'language.label': 'Lingua',
+    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'language.label': 'Lingua',
   },
   en: {
-    'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office', soon: 'Coming soon',
+    'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office',
     'chat.close': 'Close',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
-    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'square.name': 'Square', 'language.label': 'Language',
+    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'language.label': 'Language',
   },
 };
 
@@ -27,7 +27,6 @@ const config: VillageConfig = {
     ],
     replies: mockReplies(strings),
   },
-  labelRange: 50,
   nameMs: 3000,
   map: {
     width: 1000,
@@ -193,13 +192,12 @@ describe('village core', () => {
     it('stops the player at the fountain in the village square', () => {
       // The fountain spans 450-550 x 700-800, right above the spawn point.
       const area = { column: 45, row: 70, columns: 10, rows: 10 };
-      const square = { area, image: 'square.png', nameKey: 'square.name', fountain: { area, image: 'fountain-6f.png' } };
+      const square = { area, image: 'square.png', fountain: { area, image: 'fountain-6f.png' } };
       const withSquare = { ...config, map: { ...config.map, square } };
 
       const state = step(withSquare, createVillage(withSquare), up(60));
 
       expect(state.player).toMatchObject({ x: 500, y: 820 });
-      expect(state.label).toBeNull();
     });
 
     it('stops the player at a tree', () => {
@@ -226,57 +224,14 @@ describe('village core', () => {
     });
   });
 
-  describe('building labels', () => {
-    // Walking right 1.5s and then up leaves the player under the hall, whose bottom wall is at 700.
-    const hallLabel = { building: 'hall', name: 'Municipio', text: 'In arrivo' };
-    const tapHall: VillageEvent = { type: 'tap', building: 'hall' };
-
-    it('shows none away from the buildings', () => {
-      expect(run(...right(1.5)).label).toBeNull();
-    });
-
-    it('shows a building its name and text when the player comes close', () => {
-      // At y = 760 there are 40 pixels between the player's head and the wall.
-      const state = run(...right(1.5), ...up(1.4));
-
-      expect(state.label).toEqual(hallLabel);
-    });
-
-    it('hides it when the player walks away', () => {
-      const state = run(...right(1.5), ...up(1.4), ...down(0.2));
-
-      expect(state.label).toBeNull();
-    });
-
-    it('shows it for a building tapped from afar, and keeps it while the player approaches', () => {
-      expect(run(tapHall).label).toEqual(hallLabel);
-      expect(run(tapHall, ...right(1.5), ...up(0.5)).label).toEqual(hallLabel);
-    });
-
-    it('hides a tapped label once the player walks away from the closest point reached', () => {
-      expect(run(tapHall, ...left(0.4)).label).toEqual(hallLabel);
-      expect(run(tapHall, ...left(1)).label).toBeNull();
-      expect(run(tapHall, ...right(1.5), ...up(1.4), ...down(0.6)).label).toBeNull();
-    });
-
-    it('shows the tapped building rather than the one the player is next to', () => {
-      const state = run(...right(1.5), ...up(1.4), { type: 'tap', building: 'post' });
-
-      expect(state.label?.building).toBe('post');
-    });
-
-    it('ignores a tap on something that is not a building', () => {
-      expect(run({ type: 'tap', building: 'nowhere' }).label).toBeNull();
-    });
-
-    it('makes a building added to the configuration solid and labeled', () => {
+  describe('buildings added to the configuration', () => {
+    it('are solid', () => {
       const grown = { ...config, buildings: [...config.buildings, building('barn', 45, 70)] };
 
       // The barn spans 450-550 x 700-800, right above the spawn point.
       const state = step(grown, createVillage(grown), up(60));
 
       expect(state.player).toMatchObject({ x: 500, y: 820 });
-      expect(state.label?.building).toBe('barn');
     });
   });
 
@@ -446,38 +401,31 @@ describe('village core', () => {
 
   describe('language', () => {
     const english: VillageEvent = { type: 'setLanguage', language: 'en' };
-    const withSquare: VillageConfig = {
-      ...config,
-      map: { ...config.map, square: { area: { column: 0, row: 0, columns: 5, rows: 5 }, image: 'square.png', nameKey: 'square.name' } },
-    };
 
     it('starts with the painted names in Italian', () => {
-      const state = createVillage(withSquare);
+      const state = createVillage(config);
 
       expect(state.captions).toEqual({
-        square: 'Piazza',
         buildings: { hall: 'Municipio', post: 'Posta' },
         languageToggle: 'Lingua',
       });
     });
 
     it('switches every visible string, and back again', () => {
-      const italian = step(withSquare, createVillage(withSquare), [
+      const italian = step(config, createVillage(config), [
         { type: 'tap', building: 'hall' },
         { type: 'tapFollower' },
         { type: 'prompt', prompt: 'mail' },
       ]);
 
-      const state = step(withSquare, italian, [english]);
+      const state = step(config, italian, [english]);
 
       expect(state.language).toBe('en');
       expect(state.player.name).toBe('Test player');
       expect(state.captions).toEqual({
-        square: 'Square',
         buildings: { hall: 'Town hall', post: 'Post office' },
         languageToggle: 'Language',
       });
-      expect(state.label).toMatchObject({ name: 'Town hall', text: 'Coming soon' });
       expect(state.chat).toEqual({
         name: 'Aiutante',
         close: 'Close',
@@ -487,7 +435,7 @@ describe('village core', () => {
           { from: 'follower', author: 'Aiutante', text: 'Two made-up letters' },
         ],
       });
-      expect(step(withSquare, state, [{ type: 'setLanguage', language: 'it' }])).toEqual(italian);
+      expect(step(config, state, [{ type: 'setLanguage', language: 'it' }])).toEqual(italian);
     });
 
     it('moves nobody and leaves the chat as it was', () => {
@@ -683,6 +631,10 @@ describe('names shown by a tap', () => {
     expect(step(config, state, [tick(600)]).named).toEqual({ follower: 1900 });
   });
 
+  it('ignores a tap on something that is not a building', () => {
+    expect(run({ type: 'tap', building: 'nowhere' }).named).toEqual({});
+  });
+
   it('starts the time over when the same one is tapped again', () => {
     expect(run({ type: 'tap', building: 'hall' }, tick(2000), { type: 'tap', building: 'hall' }).named).toEqual({ hall: 3000 });
   });
@@ -752,10 +704,6 @@ describe('a room behind a door', () => {
     expect(walk(up(2), beside).place).toBeNull();
   });
 
-  it('does not show a building label inside', () => {
-    expect(inside().label).toBeNull();
-  });
-
   it('keeps the player in the room, and out of the table and the walls', () => {
     expect(walk(left(10), inside()).player.x).toBe(15);
     expect(walk(up(10), inside()).player.y).toBeGreaterThanOrEqual(120);
@@ -809,7 +757,7 @@ function withTrees(...at: { column: number; row: number }[]): VillageConfig {
 
 function building(id: string, column: number, row: number) {
   const area = { column, row, columns: 10, rows: 10 };
-  return { id, area, image: `${id}.png`, nameKey: `${id}.name`, labelKey: 'soon' };
+  return { id, area, image: `${id}.png`, nameKey: `${id}.name` };
 }
 
 function walkFor(seconds: number, x: number, y: number): VillageEvent[] {

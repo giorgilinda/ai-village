@@ -6,9 +6,7 @@ import type { VillageConfig } from './core/village';
 const strings: VillageConfig['strings'] = {
   it: {
     'character.player': 'Tu',
-    'place.square': 'Piazza del villaggio',
     'building.townHall': 'Municipio',
-    'building.comingSoon': 'Prossimamente',
     'language.label': 'Lingua',
     'chat.close': 'Chiudi',
     'settings.open': 'Impostazioni',
@@ -52,9 +50,7 @@ const strings: VillageConfig['strings'] = {
   },
   en: {
     'character.player': 'You',
-    'place.square': 'Village Square',
     'building.townHall': 'Town hall',
-    'building.comingSoon': 'Coming soon',
     'language.label': 'Language',
     'chat.close': 'Close',
     'settings.open': 'Settings',
@@ -115,7 +111,6 @@ const base: VillageBase = {
     square: {
       area: { column: 11, row: 27, columns: 8, rows: 6 },
       image: 'village-square.png',
-      nameKey: 'place.square',
       fountain: {
         area: { column: 14, row: 29, columns: 2, rows: 2 },
         image: 'fountain-6f.png',
@@ -160,7 +155,6 @@ const base: VillageBase = {
       openImage: 'villa-gate-open.png',
     },
   },
-  labelRange: 48,
   nameMs: 3000,
   player: {
     nameKey: 'character.player',
@@ -272,7 +266,6 @@ export const defaultSettings: VillageSettings = {
       area: { column: 11, row: 18, columns: 8, rows: 6 },
       image: 'town-hall.png',
       nameKey: 'building.townHall',
-      labelKey: 'building.comingSoon',
       // The chimney is on the right of the roof; the pole stands on the lawn beside the building.
       interior: townHallRoom,
       decor: { chimney: { x: 205, y: 26 }, flagpole: { column: 19, row: 23 } },

@@ -5,11 +5,10 @@ import { parseSettings } from './core/settings';
 const villageConfig = villageConfigFrom(defaultSettings);
 
 describe('the village configuration', () => {
-  it('labels every building in both languages', () => {
-    for (const { nameKey, labelKey } of villageConfig.buildings) {
+  it('names every building in both languages', () => {
+    for (const { nameKey } of villageConfig.buildings) {
       for (const language of ['it', 'en'] as const) {
         expect(villageConfig.strings[language][nameKey]).toBeTruthy();
-        expect(villageConfig.strings[language][labelKey]).toBeTruthy();
       }
     }
   });

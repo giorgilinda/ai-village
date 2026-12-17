@@ -71,7 +71,6 @@ export interface BuildingConfig {
   /** Covers the area exactly. */
   image: ImageName;
   nameKey: TranslationKey;
-  labelKey: TranslationKey;
   decor?: BuildingDecor;
   /** The room behind the door. */
   interior?: InteriorConfig;
@@ -115,7 +114,6 @@ export interface VillageConfig {
     square?: {
       area: TileArea;
       image: ImageName;
-      nameKey: TranslationKey;
       /** Solid, unlike the square around it. Its image is a strip of frames the size of the area. */
       fountain?: { area: TileArea; image: ImageName };
     };
@@ -134,8 +132,6 @@ export interface VillageConfig {
   directors: DirectorConfig[];
   follower: FollowerConfig;
   chat: ChatConfig;
-  /** How close, in map pixels, the player has to be for a building to show its label. */
-  labelRange: number;
   /** How long, in milliseconds, a tapped name stays on screen. 0 shows no names. */
   nameMs: number;
   /** speed is in map pixels per second. */
@@ -164,7 +160,6 @@ export type VillageEvent =
 
 /** The text that is always on screen, in the active language. */
 export interface Captions {
-  square: string | null;
   /** By building id. */
   buildings: Record<string, string>;
   languageToggle: string;
@@ -181,12 +176,8 @@ export interface VillageState {
   directors: readonly (Point & { id: string; name: string; facing: Facing })[];
   /** The places the follower has still to walk through. */
   trail: readonly Point[];
-  /** The building last tapped, until the player gets farther from it than `maxGap`. */
-  tapped: { building: string; maxGap: number } | null;
   /** The names on show, by building id, director id or FOLLOWER, with the milliseconds each has left. */
   named: Readonly<Record<string, number>>;
-  /** The one building label to show, if any. */
-  label: { building: string; name: string; text: string } | null;
   chatOpen: boolean;
   gateOpen: boolean;
   /** The building whose room the player is in, or none out in the village. Positions are in the room's own pixels while inside. */
@@ -211,9 +202,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     follower: { ...config.follower.spawn, name: config.follower.name },
     directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position, facing: 'down' as const })),
     trail: [{ ...config.player.spawn }],
-    tapped: null,
     named: {},
-    label: null,
     chatOpen: false,
     gateOpen: false,
     place: null,
@@ -233,7 +222,6 @@ export function step(
   const next = events.reduce((current, event) => apply(config, current, event), state);
   return {
     ...next,
-    label: labelFor(config, next),
     directors: next.directors.map((director) => ({ ...director, facing: facingOf(next, director) })),
     chat: next.chatOpen
       ? chatView(chatOf(config, next.talkingTo), currentHistory(next), {
@@ -254,7 +242,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'tick':
       return tick(config, fadeNames(state, event.dtMs), event.dtMs);
     case 'tap':
-      return { ...state, tapped: tap(config, state, event.building), named: nameShown(config, state, event.building) };
+      return findBuilding(config, event.building) ? { ...state, named: nameShown(config, state, event.building) } : state;
     case 'tapFollower':
       return { ...state, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
     case 'tapDirector':
@@ -296,9 +284,7 @@ function touches(a: Rect, b: Rect): boolean {
 
 function captionsIn(config: VillageConfig, language: Language): Captions {
   const word = (key: TranslationKey): string => translate(config, language, key);
-  const { square } = config.map;
   return {
-    square: square ? word(square.nameKey) : null,
     buildings: Object.fromEntries(config.buildings.map(({ id, nameKey }) => [id, word(nameKey)])),
     languageToggle: word('language.label'),
   };
@@ -328,7 +314,6 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
     player,
     follower: { ...state.follower, ...position },
     trail,
-    tapped: room ? null : keepTapped(config, state.tapped, player),
   });
 }
 
@@ -388,7 +373,6 @@ function arriveAt(state: VillageState, place: string | null, player: Point, foll
     player: { ...state.player, ...player },
     follower: { ...state.follower, ...follower },
     trail: [{ ...player }],
-    tapped: null,
   };
 }
 
@@ -478,52 +462,6 @@ export function areaRect({ map }: VillageConfig, area: TileArea): Rect {
 
 export function findBuilding({ buildings }: VillageConfig, id: string | undefined): BuildingConfig | undefined {
   return buildings.find((building) => building.id === id);
-}
-
-function tap(config: VillageConfig, state: VillageState, id: string): VillageState['tapped'] {
-  const building = findBuilding(config, id);
-  if (!building) return state.tapped;
-  return { building: id, maxGap: gapTo(config, building, state.player) + config.labelRange };
-}
-
-/** A tapped label lasts until the player walks a label range away from the closest point reached. */
-function keepTapped(
-  config: VillageConfig,
-  tapped: VillageState['tapped'],
-  player: Point,
-): VillageState['tapped'] {
-  const building = findBuilding(config, tapped?.building);
-  if (!tapped || !building) return null;
-  const gap = gapTo(config, building, player);
-  if (gap > tapped.maxGap) return null;
-  return { ...tapped, maxGap: Math.min(tapped.maxGap, gap + config.labelRange) };
-}
-
-/** The tapped building, or else the nearest one within range. */
-function labelFor(config: VillageConfig, { language, player, tapped, place }: VillageState): VillageState['label'] {
-  if (place) return null;
-  const [nearest] = config.buildings
-    .map((building) => ({ building, gap: gapTo(config, building, player) }))
-    .filter(({ gap }) => gap <= config.labelRange)
-    .sort((a, b) => a.gap - b.gap);
-  const building = tapped
-    ? findBuilding(config, tapped.building)
-    : nearest?.building;
-  if (!building) return null;
-  return {
-    building: building.id,
-    name: translate(config, language, building.nameKey),
-    text: translate(config, language, building.labelKey),
-  };
-}
-
-/** The distance from the edge of the player's body to the edge of a building. */
-function gapTo(config: VillageConfig, building: BuildingConfig, player: Point): number {
-  const wall = areaRect(config, building.area);
-  const { width, height } = config.player;
-  const x = Math.max(0, wall.x - (player.x + width / 2), player.x - width / 2 - (wall.x + wall.width));
-  const y = Math.max(0, wall.y - (player.y + height / 2), player.y - height / 2 - (wall.y + wall.height));
-  return Math.hypot(x, y);
 }
 
 /** Follows the player without ever showing space beyond the map. */

@@ -3,7 +3,6 @@ import { defaultSettings, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
-import { createBuildingLabel } from './render/building-label';
 import { createChatPanel } from './render/chat-panel';
 import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
@@ -12,7 +11,6 @@ import { VillageScene } from './render/village-scene';
 
 const joystick = document.getElementById('joystick')!;
 const readMove = createMoveInput(joystick);
-const showLabel = createBuildingLabel(document.getElementById('building-label')!);
 const showChat = createChatPanel(document.getElementById('chat')!, (event) => scene.send(event));
 const languages = languageStore(() => window.localStorage);
 // Saved settings over the defaults; broken or missing data leaves the defaults.
@@ -50,7 +48,6 @@ const showLanguage: typeof showToggle = (next, label) => {
   setSettingsLanguage(next);
 };
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
-  showLabel,
   showChat,
   showLanguage,
 });

@@ -12,7 +12,6 @@ const defaults: VillageSettings = {
       area: { column: 1, row: 2, columns: 3, rows: 4 },
       image: 'hall.png',
       nameKey: 'hall.name',
-      labelKey: 'soon',
       shown: true,
       alwaysShown: true,
     },
@@ -21,7 +20,6 @@ const defaults: VillageSettings = {
       area: { column: 6, row: 2, columns: 3, rows: 4 },
       image: 'post.png',
       nameKey: 'post.name',
-      labelKey: 'soon',
       shown: true,
       director: { name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } },
     },
@@ -34,7 +32,6 @@ const defaults: VillageSettings = {
 
 const base: VillageBase = {
   map: { width: 1000, height: 2000, tile: 10, ground: { image: 'g.png', grass: [0], flowers: [], path: [0] }, paths: [] },
-  labelRange: 48,
   nameMs: 3000,
   player: { nameKey: 'player.name', width: 32, height: 48, spawn: { x: 1, y: 2 }, speed: 100 },
   follower: { width: 32, height: 48, spawn: { x: 3, y: 4 }, speed: 120, distance: 64 },
