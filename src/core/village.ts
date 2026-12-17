@@ -19,6 +19,8 @@ import {
   type WanderConfig,
 } from './directors';
 import type { BirdsConfig } from './birds';
+import type { FirefliesConfig } from './fireflies';
+import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { meeting, type InteriorConfig } from './interior';
 import { clearBetween, follow } from './follower';
@@ -95,6 +97,8 @@ export interface BuildingConfig {
   decor?: BuildingDecor;
   /** The glass of the windows on the outside, as seen on the building's picture, which light up at night. */
   litWindows?: Rect[];
+  /** Where creatures sit on the roof, in map pixels from the top left of the building. */
+  perches?: PerchSpot[];
   /** The room behind the door. */
   interior?: InteriorConfig;
 }
@@ -158,7 +162,12 @@ export interface VillageConfig {
       fountain?: { area: TileArea; image: ImageName };
     };
     /** Each stands on one tile, which is solid; the image may rise above it. */
-    trees?: { image: ImageName; at: Tile[] };
+    trees?: {
+      image: ImageName;
+      at: Tile[];
+      /** Where creatures sit in each, in map pixels from the foot of the tree (the middle of the bottom of its tile): up is negative. */
+      perches?: PerchSpot[];
+    };
     /** Drawn over the rest, more and more opaque as snow settles. */
     snow?: SnowArt;
     /** Solid all along. */
@@ -167,10 +176,19 @@ export interface VillageConfig {
     gate?: GateConfig;
     /** Flying over everything, and never in the way. */
     birds?: BirdsConfig;
+    /** Flying over everything while it is dark, in place of the birds. */
+    nightBirds?: BirdsConfig[];
+    /** Who sits on the perches of the trees and roofs: birds by day, owls and bats at night. */
+    perching?: { birds: Resting; owls: Resting; bats: Resting };
+    /** Drifting over the lawns on warm, dry nights. */
+    fireflies?: FirefliesConfig;
     /** What buildings with a chimney or a flagpole show. */
     ambient?: { smoke: Animation; flag: Animation; pole: ImageName };
-    /** Lamp posts, each at the middle of its foot, which light up at night. */
-    lamps?: Point[];
+    /**
+     * Lamp posts, each at the middle of its foot, which light up at night. The picture has four frames: off, on,
+     * and the same two with snow. The lantern is at `lantern`, in map pixels from the top left of a frame.
+     */
+    lamps?: { image: ImageName; frame: Size; lantern: Point; at: Point[] };
   };
   buildings: BuildingConfig[];
   directors: DirectorConfig[];
@@ -484,6 +502,12 @@ function inside({ column, row }: Tile, area: TileArea): boolean {
 /** Whether the tile is one of the paths. */
 export function onPath({ map }: VillageConfig, tile: Tile): boolean {
   return map.paths.some((area) => inside(tile, area));
+}
+
+/** Whether a point of the map is on grass that is free: not on a path, in the square, or under a building, tree or fence. */
+export function lawnAt(config: VillageConfig, at: Point): boolean {
+  const tile = tileAt(config, at);
+  return !isPaved(config, tile) && !solidAreas(config).some((area) => inside(tile, area));
 }
 
 /** The tile a point of the map is on. */

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   areaRect,
   isPaved,
+  lawnAt,
   step,
   tileArea,
   tileAt,
@@ -13,7 +14,8 @@ import {
   type VillageEvent,
   type VillageState,
 } from '../core/village';
-import { birdAt } from '../core/birds';
+import type { BirdsConfig } from '../core/birds';
+import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting } from '../core/interior';
 import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
@@ -37,6 +39,9 @@ import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import { drawGround } from './ground';
+import { Fireflies } from './fireflies';
+import { Flock } from './flock';
+import { Perches } from './perches';
 import { Walker } from './walker';
 import { NightLights } from './night-lights';
 import { WeatherLayer } from './weather-layer';
@@ -141,7 +146,15 @@ export class VillageScene extends Phaser.Scene {
   private readonly bare: VillageConfig;
   private readonly season = seasonOf(new Date());
   private gateSprite?: Phaser.GameObjects.Image;
-  private birds: Phaser.GameObjects.Sprite[] = [];
+  /** The birds of the day and the owls and bats of the night, crossing the sky. */
+  private flocks: { flock: Flock; night: boolean }[] = [];
+  private perches?: Perches;
+  private fireflies?: Fireflies;
+  /** How many fireflies are out, from 0 to 1. */
+  private fireflyLevel = 0;
+  /** Seconds since the start, as of the last frame. */
+  private seconds = 0;
+  private lastDeltaMs = 0;
   /** Different each visit, so the birds do not repeat. */
   private readonly birdSeed = Math.floor(Math.random() * 2 ** 31);
   /** By building id. */
@@ -206,7 +219,9 @@ export class VillageScene extends Phaser.Scene {
     if (snow) {
       for (const { image, frame } of [snow.snowmen, snow.piles, snow.footprints]) sheet(image, frame.width, frame.height);
     }
-    if (map.birds) sheet(map.birds.image, map.birds.frame.width, map.birds.frame.height);
+    for (const { image, frame } of [...(map.birds ? [map.birds] : []), ...(map.nightBirds ?? [])]) sheet(image, frame.width, frame.height);
+    for (const { image, frame } of map.perching ? Object.values(map.perching) : []) sheet(image, frame.width, frame.height);
+    if (map.lamps) sheet(map.lamps.image, map.lamps.frame.width, map.lamps.frame.height);
     if (square?.fountain) {
       const { width, height } = areaRect(this.config, square.fountain.area);
       sheet(square.fountain.image, width, height);
@@ -225,6 +240,7 @@ export class VillageScene extends Phaser.Scene {
     this.drawBuildings();
     this.drawRooms();
     this.drawTrees();
+    this.drawPerches();
     this.drawFence();
     this.drawSnow();
 
@@ -246,9 +262,10 @@ export class VillageScene extends Phaser.Scene {
     this.drawWindowWeather();
     this.nightLights = new NightLights(
       this,
-      this.config.map.lamps ?? [],
+      this.config.map.lamps,
       this.config.buildings.flatMap(({ area, litWindows = [] }) => litWindows.map((window) => ({ ...window, x: window.x + area.column * this.config.map.tile, y: window.y + area.row * this.config.map.tile }))),
     );
+    this.drawFireflies();
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
     this.advance([], 0);
   }
@@ -320,7 +337,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   update(time: number, deltaMs: number): void {
-    this.flyBirds(time / 1000);
+    this.seconds = time / 1000;
     const dtMs = Math.min(deltaMs, MAX_TICK_MS);
     this.turnInstruments(dtMs);
     this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
@@ -417,37 +434,45 @@ export class VillageScene extends Phaser.Scene {
     this.drawFountain();
   }
 
-  /** One sprite for each bird slot, hidden until its bird is in the sky. */
+  /** The birds of the day, and the owls and bats of the night, each a flock of its own. */
   private drawBirds(): void {
-    const { birds } = this.config.map;
-    if (!birds) return;
-    const perRow = Math.floor(this.textures.get(birds.image).getSourceImage().width / birds.frame.width);
-    for (let kind = 0; kind < birds.kinds; kind++) {
-      this.anims.create({
-        key: this.birdKey(kind),
-        frames: this.anims.generateFrameNumbers(birds.image, { start: kind * perRow, end: kind * perRow + perRow - 1 }),
-        frameRate: birds.framesPerSecond,
-        repeat: -1,
-      });
+    const { birds, nightBirds, width } = this.config.map;
+    const made = (config: BirdsConfig, night: boolean, index: number) => ({ flock: new Flock(this, config, width, this.birdSeed + index * 15485863, BIRD_DEPTH), night });
+    this.flocks = [...(birds ? [made(birds, false, 0)] : []), ...(nightBirds ?? []).map((config, index) => made(config, true, index + 1))];
+  }
+
+  /** On the trees and the roofs: the birds on them by day, and the owls and bats by night. */
+  private drawPerches(): void {
+    const { perching, trees } = this.config.map;
+    if (!perching) return;
+    const perches = new Perches(this, { bird: perching.birds, owl: perching.owls, bat: perching.bats }, this.birdSeed);
+    for (const at of trees?.at ?? []) {
+      const { x, y, width, height } = areaRect(this.config, tileArea(at));
+      const foot = { x: x + width / 2, y: y + height / 2 };
+      for (const spot of trees?.perches ?? []) perches.add({ ...spot, x: foot.x + spot.x, y: foot.y + spot.y }, foot.y + 2 * OVER);
     }
-    this.birds = Array.from({ length: birds.slots }, () => this.add.sprite(0, 0, birds.image).setDepth(BIRD_DEPTH).setVisible(false));
+    for (const { area, perches: spots = [] } of this.config.buildings) {
+      const { x, y } = areaRect(this.config, area);
+      for (const spot of spots) perches.add({ ...spot, x: x + spot.x, y: y + spot.y }, 3 * OVER);
+    }
+    this.perches = perches;
   }
 
-  private birdKey(kind: number): string {
-    return `${this.config.map.birds?.image}:${kind}`;
+  private drawFireflies(): void {
+    const { fireflies, width, height } = this.config.map;
+    if (!fireflies) return;
+    this.fireflies = new Fireflies(this, fireflies, { width, height }, this.birdSeed, (at) => lawnAt(this.config, at));
   }
 
-  private flyBirds(seconds: number): void {
-    const { birds, width } = this.config.map;
-    if (!birds) return;
-    this.birds.forEach((sprite, slot) => {
-      const bird = birdAt(birds, width, slot, this.birdSeed, seconds);
-      sprite.setVisible(bird !== null);
-      if (!bird) return;
-      sprite.setPosition(bird.x, bird.y).setFlipX(bird.flipped);
-      const key = this.birdKey(bird.kind);
-      if (sprite.anims.currentAnim?.key !== key) sprite.play({ key, startFrame: slot });
-    });
+  /** The creatures of the sky, of the roofs and of the lawns, as the day or the night wants them. */
+  private showCreatures(outdoors: boolean): void {
+    for (const { flock, night } of this.flocks) flock.fly(this.seconds, outdoors ? (night ? this.dark : 1 - this.dark) : 0);
+    this.perches?.show(this.seconds, this.dark, outdoors);
+    const { fireflies } = this.config.map;
+    if (this.fireflies && fireflies) {
+      this.fireflyLevel = firefliesAfter(this.fireflyLevel, firefliesWanted(this.conditions, this.dark, fireflies), this.lastDeltaMs);
+      this.fireflies.show(this.seconds, outdoors ? this.fireflyLevel : 0);
+    }
   }
 
   private drawFountain(): void {
@@ -656,7 +681,9 @@ export class VillageScene extends Phaser.Scene {
     this.dark = darknessAfter(this.dark, target, deltaMs);
     for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.setDark(this.dark);
     // Outdoors only: the rooms have lights of their own.
-    this.nightLights.show(place === null ? lightAt(this.dark) : 0);
+    this.nightLights.show(place === null ? lightAt(this.dark) : 0, this.cover >= 0.5);
+    this.lastDeltaMs = deltaMs;
+    this.showCreatures(place === null);
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);

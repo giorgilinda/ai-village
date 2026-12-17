@@ -3,6 +3,7 @@
 
 import type { ChatConfig } from './chat';
 import type { InteriorConfig } from './interior';
+import type { PerchSpot } from './perching';
 import type { KeyValueStorage } from './language';
 import {
   LANGUAGES,
@@ -48,6 +49,7 @@ export interface HouseSettings {
   nameKey: TranslationKey;
   decor?: BuildingDecor;
   litWindows?: Rect[];
+  perches?: PerchSpot[];
   interior?: InteriorConfig;
   shown: boolean;
   /** A house that cannot be hidden. */
@@ -97,13 +99,14 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, decor, litWindows, interior }): BuildingConfig => ({
+    buildings: shown.map(({ id, area, image, nameKey, decor, litWindows, perches, interior }): BuildingConfig => ({
       id,
       area,
       image,
       nameKey,
       ...(decor ? { decor } : {}),
       ...(litWindows ? { litWindows } : {}),
+      ...(perches ? { perches } : {}),
       ...(interior ? { interior } : {}),
     })),
     directors: [

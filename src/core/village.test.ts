@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
 import type { TableKit } from './interior';
-import { areaRect, createVillage, isPaved, step, tileArea, tileAt, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
   it: {
@@ -843,5 +843,22 @@ describe('snow', () => {
     expect(at).toEqual({ column: 3, row: 4 });
     expect(isPaved(paved, at)).toBe(true);
     expect(isPaved(paved, { column: 4, row: 4 })).toBe(false);
+  });
+});
+
+describe('lawnAt', () => {
+  const lawn: VillageConfig = {
+    ...config,
+    map: { ...config.map, paths: [{ column: 3, row: 4, columns: 1, rows: 2 }], trees: { image: 't.png', at: [{ column: 8, row: 8 }] } },
+  };
+
+  it('is grass that is free', () => {
+    expect(lawnAt(lawn, { x: 150, y: 150 })).toBe(true);
+  });
+
+  it('is not a path, a tree or a building', () => {
+    expect(lawnAt(lawn, { x: 35, y: 45 })).toBe(false);
+    expect(lawnAt(lawn, { x: 85, y: 85 })).toBe(false);
+    expect(lawnAt(lawn, { x: 650, y: 650 })).toBe(false);
   });
 });

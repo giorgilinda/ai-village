@@ -138,13 +138,26 @@ const base: VillageBase = {
       },
     },
     // Along the path from the town hall to the gate, a pair at a time, just off its edges.
-    lamps: [800, 1120, 1312, 1504, 1696].flatMap((y) => [{ x: 436, y }, { x: 524, y }]),
+    lamps: {
+      image: 'street-lamp.png',
+      frame: { width: 32, height: 80 },
+      // The middle of the glass.
+      lantern: { x: 16, y: 17 },
+      at: [800, 1120, 1312, 1504, 1696].flatMap((y) => [{ x: 436, y }, { x: 524, y }]),
+    },
     // Either side of the square.
     trees: {
       image: 'tree.png',
       at: [
         { column: 10, row: 26 },
         { column: 19, row: 32 },
+      ],
+      // Two on top of the crown, and two bats under its edge.
+      perches: [
+        { x: -5, y: -42 },
+        { x: 8, y: -40 },
+        { x: -9, y: -19, hang: true },
+        { x: 9, y: -19, hang: true },
       ],
     },
     // Around the whole map, from the third row so that the fence's top is not cut off by the map's edge.
@@ -190,6 +203,18 @@ const base: VillageBase = {
       wait: { min: 0, max: 90 },
       sky: { min: 200, max: 1500 },
     },
+    // By night the owls and the bats take the place of the birds.
+    nightBirds: [
+      { image: 'owls-fly.png', frame: { width: 24, height: 20 }, framesPerSecond: 10, slots: 1, kinds: 2, speed: { min: 25, max: 40 }, wait: { min: 0, max: 120 }, sky: { min: 200, max: 1500 } },
+      { image: 'bats-fly.png', frame: { width: 26, height: 16 }, framesPerSecond: 12, slots: 2, kinds: 2, speed: { min: 50, max: 80 }, wait: { min: 0, max: 60 }, sky: { min: 200, max: 1500 } },
+    ],
+    // Birds by day, and owls and bats by night, on the trees' and the roofs' perches; the first frame of each is at rest.
+    perching: {
+      birds: { image: 'birds-sit.png', frame: { width: 16, height: 14 }, kinds: 2 },
+      owls: { image: 'owls-perch.png', frame: { width: 14, height: 20 }, kinds: 2 },
+      bats: { image: 'bats-hang.png', frame: { width: 10, height: 14 }, kinds: 2 },
+    },
+    fireflies: { count: 30, minCelsius: 12 },
     ambient: {
       smoke: { image: 'smoke-8f.png', frame: { width: 32, height: 56 }, framesPerSecond: 6 },
       flag: { image: 'flag-red-6f.png', frame: { width: 24, height: 44 }, framesPerSecond: 8 },
@@ -399,6 +424,14 @@ export const defaultSettings: VillageSettings = {
       decor: { chimney: { x: 205, y: 26 }, flagpole: { column: 19, row: 23 } },
       // The four windows of the front, as on the picture.
       litWindows: [23, 53, 187, 217].map((x) => ({ x, y: 113, width: 17, height: 25 })),
+      // On the roof's top edge, left and right of the clock tower, and under the eaves between the windows.
+      perches: [
+        { x: 45, y: 46 },
+        { x: 85, y: 46 },
+        { x: 165, y: 46 },
+        { x: 46, y: 88, hang: true },
+        { x: 210, y: 88, hang: true },
+      ],
       // The mayor is the chief of staff, so the town hall has no director of its own.
       shown: true,
       alwaysShown: true,
@@ -412,6 +445,13 @@ export const defaultSettings: VillageSettings = {
       interior: weatherRoom,
       decor: { instruments: weatherInstruments },
       litWindows: [{ x: 19, y: 133, width: 29, height: 23 }],
+      // On the ridge between the weather vane and the dish, and under the eaves.
+      perches: [
+        { x: 78, y: 44 },
+        { x: 118, y: 44 },
+        { x: 28, y: 113, hang: true },
+        { x: 122, y: 113, hang: true },
+      ],
       shown: true,
       // Beside the rug, under the screen. The name is a choice to change in the settings, or here.
       director: { name: 'Nuvola', sheet: 'weather-director-walk.png', width: 32, height: 48, position: { x: 380, y: 248 } },
