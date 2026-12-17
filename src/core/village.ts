@@ -136,6 +136,8 @@ export interface VillageConfig {
   chat: ChatConfig;
   /** How close, in map pixels, the player has to be for a building to show its label. */
   labelRange: number;
+  /** How long, in milliseconds, a tapped name stays on screen. 0 shows no names. */
+  nameMs: number;
   /** speed is in map pixels per second. */
   player: CharacterConfig & { spawn: Point; speed: number };
   defaultLanguage: Language;
@@ -181,6 +183,8 @@ export interface VillageState {
   trail: readonly Point[];
   /** The building last tapped, until the player gets farther from it than `maxGap`. */
   tapped: { building: string; maxGap: number } | null;
+  /** The names on show, by building id, director id or FOLLOWER, with the milliseconds each has left. */
+  named: Readonly<Record<string, number>>;
   /** The one building label to show, if any. */
   label: { building: string; name: string; text: string } | null;
   chatOpen: boolean;
@@ -208,6 +212,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position, facing: 'down' as const })),
     trail: [{ ...config.player.spawn }],
     tapped: null,
+    named: {},
     label: null,
     chatOpen: false,
     gateOpen: false,
@@ -247,13 +252,15 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'move':
       return { ...state, movement: limitToUnit(event) };
     case 'tick':
-      return tick(config, state, event.dtMs);
+      return tick(config, fadeNames(state, event.dtMs), event.dtMs);
     case 'tap':
-      return { ...state, tapped: tap(config, state, event.building) };
+      return { ...state, tapped: tap(config, state, event.building), named: nameShown(config, state, event.building) };
     case 'tapFollower':
-      return { ...state, chatOpen: true, talkingTo: FOLLOWER };
+      return { ...state, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
     case 'tapDirector':
-      return config.directors.some(({ id }) => id === event.id) ? { ...state, chatOpen: true, talkingTo: event.id } : state;
+      return config.directors.some(({ id }) => id === event.id)
+        ? { ...state, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
+        : state;
     case 'closeChat':
       return { ...state, chatOpen: false };
     case 'toggleGate':
@@ -323,6 +330,19 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
     trail,
     tapped: room ? null : keepTapped(config, state.tapped, player),
   });
+}
+
+/** A tapped name is shown for `nameMs`. */
+function nameShown(config: VillageConfig, { named }: VillageState, who: string): VillageState['named'] {
+  return config.nameMs > 0 ? { ...named, [who]: config.nameMs } : named;
+}
+
+/** The names on show lose the time that has passed, and go when it is up. */
+function fadeNames(state: VillageState, dtMs: number): VillageState {
+  const left = Object.entries(state.named)
+    .map(([who, ms]) => [who, ms - dtMs] as const)
+    .filter(([, ms]) => ms > 0);
+  return { ...state, named: Object.fromEntries(left) };
 }
 
 /** The room the player is in, if any. */

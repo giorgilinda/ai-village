@@ -10,7 +10,7 @@ export type FieldError = 'empty' | 'tooLong' | 'unknown';
 
 /**
  * By field: 'player.name', 'follower.name', 'weather.city', 'weather.service', 'language', 'joystick',
- * 'house.<id>.shown' ('true' or 'false') and 'house.<id>.director' (the director's name).
+ * 'showNames' ('true' or 'false'), 'house.<id>.shown' ('true' or 'false') and 'house.<id>.director' (the director's name).
  */
 export type SettingsErrors = Record<string, FieldError>;
 
@@ -73,6 +73,8 @@ export function readField(settings: VillageSettings, field: string): string {
       return settings.language;
     case 'joystick':
       return settings.joystick;
+    case 'showNames':
+      return String(settings.showNames);
     case 'house': {
       const house = settings.houses.find(({ id }) => id === a);
       return b === 'shown' ? String(house?.shown ?? false) : (house?.director?.name ?? '');
@@ -99,6 +101,8 @@ export function writeField(settings: VillageSettings, field: string, value: stri
       return { ...settings, language: value as VillageSettings['language'] };
     case 'joystick':
       return { ...settings, joystick: value as VillageSettings['joystick'] };
+    case 'showNames':
+      return { ...settings, showNames: value === 'true' };
     case 'house':
       return {
         ...settings,

@@ -64,6 +64,8 @@ export interface VillageSettings {
   weather: { city: string; service: WeatherService };
   /** Which side of the screen the joystick sits on. */
   joystick: JoystickSide;
+  /** Whether tapping a house or a character shows its name for a moment. */
+  showNames: boolean;
   /** Below this temperature, in degrees Celsius, characters wear a hat and scarf. */
   coldBelowC: number;
 }
@@ -88,6 +90,7 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
 
   return {
     ...base,
+    nameMs: settings.showNames ? base.nameMs : 0,
     strings,
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
@@ -165,6 +168,7 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     houses: readHouses(raw.houses, defaults.houses),
     weather,
     joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
+    showNames: typeof raw.showNames === 'boolean' ? raw.showNames : defaults.showNames,
     coldBelowC: finite(raw.coldBelowC) ? raw.coldBelowC : defaults.coldBelowC,
   };
 }

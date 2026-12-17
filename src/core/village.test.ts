@@ -28,6 +28,7 @@ const config: VillageConfig = {
     replies: mockReplies(strings),
   },
   labelRange: 50,
+  nameMs: 3000,
   map: {
     width: 1000,
     height: 2000,
@@ -657,6 +658,43 @@ describe('fence and gate', () => {
   it('starts with the gate closed, and tapping with no gate changes nothing else', () => {
     expect(createVillage(fenced).gateOpen).toBe(false);
     expect(step(config, createVillage(config), [{ type: 'toggleGate' }]).player).toEqual(createVillage(config).player);
+  });
+});
+
+describe('names shown by a tap', () => {
+  const tick = (ms: number): VillageEvent => ({ type: 'tick', dtMs: ms });
+
+  it('starts with no name on show', () => {
+    expect(createVillage(config).named).toEqual({});
+  });
+
+  it('shows the name of a tapped building, a director and the follower', () => {
+    expect(run({ type: 'tap', building: 'hall' }).named).toEqual({ hall: 3000 });
+    const director = { id: 'post', name: 'Posta-san', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 }, chat: config.chat };
+    const withDirector = { ...config, directors: [director] };
+    expect(step(withDirector, createVillage(withDirector), [{ type: 'tapDirector', id: 'post' }]).named).toEqual({ post: 3000 });
+    expect(run({ type: 'tapFollower' }).named).toEqual({ follower: 3000 });
+  });
+
+  it('keeps each name for its own time, then takes it away', () => {
+    const state = run({ type: 'tap', building: 'hall' }, tick(2000), { type: 'tapFollower' }, tick(500));
+
+    expect(state.named).toEqual({ hall: 500, follower: 2500 });
+    expect(step(config, state, [tick(600)]).named).toEqual({ follower: 1900 });
+  });
+
+  it('starts the time over when the same one is tapped again', () => {
+    expect(run({ type: 'tap', building: 'hall' }, tick(2000), { type: 'tap', building: 'hall' }).named).toEqual({ hall: 3000 });
+  });
+
+  it('counts the time down under the chat too', () => {
+    expect(run({ type: 'tapFollower' }, tick(1000)).named).toEqual({ follower: 2000 });
+  });
+
+  it('shows no names when they are switched off', () => {
+    const off = { ...config, nameMs: 0 };
+
+    expect(step(off, createVillage(off), [{ type: 'tap', building: 'hall' }, { type: 'tapFollower' }]).named).toEqual({});
   });
 });
 

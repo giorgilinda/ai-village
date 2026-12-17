@@ -28,12 +28,14 @@ const defaults: VillageSettings = {
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
+  showNames: true,
   coldBelowC: 10,
 };
 
 const base: VillageBase = {
   map: { width: 1000, height: 2000, tile: 10, ground: { image: 'g.png', grass: [0], flowers: [], path: [0] }, paths: [] },
   labelRange: 48,
+  nameMs: 3000,
   player: { nameKey: 'player.name', width: 32, height: 48, spawn: { x: 1, y: 2 }, speed: 100 },
   follower: { width: 32, height: 48, spawn: { x: 3, y: 4 }, speed: 120, distance: 64 },
   chat: { prompts: [{ id: 'a', textKey: 'prompt.a' }], replies: () => ({ text: { it: 'x', en: 'x' } }) },
@@ -66,6 +68,7 @@ describe('parseSettings', () => {
       follower: { name: 'Rosa', sheet: 'rosa.png' },
       weather: { city: 'Oslo', service: 'open-meteo' },
       joystick: 'left',
+      showNames: false,
       coldBelowC: 5,
     };
 
@@ -224,7 +227,7 @@ describe('settingsStore reset', () => {
   it('goes back to the defaults after changes were saved', () => {
     const storage = storageWith();
     const store = settingsStore(() => storage, defaults);
-    store.save({ ...defaults, coldBelowC: 1, joystick: 'left' });
+    store.save({ ...defaults, coldBelowC: 1, joystick: 'left', showNames: false });
 
     store.reset();
 

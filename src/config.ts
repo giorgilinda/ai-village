@@ -22,6 +22,7 @@ const strings: VillageConfig['strings'] = {
     'settings.service': 'Servizio meteo',
     'settings.language': 'Lingua',
     'settings.joystick': 'Joystick',
+    'settings.showNames': 'Mostra i nomi al tocco',
     'settings.left': 'Sinistra',
     'settings.right': 'Destra',
     'settings.houses': 'Case',
@@ -67,6 +68,7 @@ const strings: VillageConfig['strings'] = {
     'settings.service': 'Weather service',
     'settings.language': 'Language',
     'settings.joystick': 'Joystick',
+    'settings.showNames': 'Show names when tapped',
     'settings.left': 'Left',
     'settings.right': 'Right',
     'settings.houses': 'Houses',
@@ -159,6 +161,7 @@ const base: VillageBase = {
     },
   },
   labelRange: 48,
+  nameMs: 3000,
   player: {
     nameKey: 'character.player',
     width: 32,
@@ -280,6 +283,7 @@ export const defaultSettings: VillageSettings = {
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
+  showNames: true,
   coldBelowC: 10,
 };
 

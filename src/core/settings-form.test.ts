@@ -28,6 +28,7 @@ const draft: VillageSettings = {
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
+  showNames: true,
   coldBelowC: 10,
 };
 
@@ -102,6 +103,7 @@ describe('readField and writeField', () => {
     ['weather.service', 'open-meteo', 'open-meteo'],
     ['language', 'en', 'en'],
     ['joystick', 'left', 'left'],
+    ['showNames', 'false', 'false'],
     ['house.post.director', 'Dj', 'Dj'],
     ['house.post.shown', 'false', 'false'],
     ['house.hall.shown', 'true', 'true'],

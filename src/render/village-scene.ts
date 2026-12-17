@@ -338,6 +338,15 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  /** Names show only for a moment after a tap; the player's own never does. */
+  private showNames(): void {
+    const { named } = this.state;
+    this.playerSprite.label.setVisible(false);
+    this.followerSprite.label.setVisible(named.follower !== undefined);
+    for (const [id, { label }] of this.directorSprites) label.setVisible(named[id] !== undefined);
+    for (const [id, name] of this.buildingNames) name.setVisible(named[id] !== undefined);
+  }
+
   /** Rewrites the painted text, which Phaser redraws only when it changes. */
   private showLanguageText(): void {
     const { captions, language, player } = this.state;
@@ -370,6 +379,7 @@ export class VillageScene extends Phaser.Scene {
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x + shift, camera.y);
     this.placeLabel();
+    this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
   }

@@ -126,6 +126,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
       choiceRow(text('settings.service'), 'weather.service', named(WEATHER_SERVICES, (value) => `service.${value}`)),
       choiceRow(text('settings.language'), 'language', LANGUAGES.map((value) => [value, value.toUpperCase()] as const)),
       choiceRow(text('settings.joystick'), 'joystick', named(JOYSTICK_SIDES, (value) => `settings.${value}`)),
+      tickRow(text('settings.showNames'), 'showNames', false),
     );
 
     // Nothing to choose while the town hall is the only house.
