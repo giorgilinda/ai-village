@@ -1,9 +1,8 @@
 import type Phaser from 'phaser';
-import type { Point } from '../core/village';
+import type { Facing, Point } from '../core/village';
 
 /** The rows of a walk sheet, in order; each has a step, the standing pose and the other step. */
 const FACINGS = ['down', 'left', 'right', 'up'] as const;
-type Facing = (typeof FACINGS)[number];
 
 const FRAMES_PER_SECOND = 8;
 const FRAMES_PER_ROW = 3;
@@ -29,6 +28,11 @@ export class Walker {
       });
     });
     this.sprite = scene.add.sprite(0, 0, sheet, standing('down'));
+  }
+
+  /** Looks that way, which shows once the character stands still. */
+  turn(facing: Facing): void {
+    this.facing = facing;
   }
 
   moveTo({ x, y }: Point, deltaMs: number): void {

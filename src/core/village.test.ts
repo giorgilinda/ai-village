@@ -8,13 +8,13 @@ const strings = {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo',
     'chat.close': 'Chiudi', 'chat.sample': 'Esempio',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
-    'square.name': 'Piazza', 'language.label': 'Lingua',
+    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'square.name': 'Piazza', 'language.label': 'Lingua',
   },
   en: {
     'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office', soon: 'Coming soon',
     'chat.close': 'Close', 'chat.sample': 'Sample',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
-    'square.name': 'Square', 'language.label': 'Language',
+    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'square.name': 'Square', 'language.label': 'Language',
   },
 };
 
@@ -96,13 +96,16 @@ describe('village core', () => {
 
   describe('directors', () => {
     // 585-615 x 880-920, on the row the player walks along from the spawn point.
-    const post = { id: 'post', name: 'Posta-san', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 } };
+    const post = {
+      id: 'post', name: 'Posta-san', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 },
+      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }], replies: mockReplies(strings) },
+    };
     const withPost: VillageConfig = { ...config, directors: [post] };
 
     it('stands still where the configuration puts them, under their own name', () => {
       const state = step(withPost, createVillage(withPost), [{ type: 'tick', dtMs: 5000 }]);
 
-      expect(state.directors).toEqual([{ id: 'post', name: 'Posta-san', x: 600, y: 900 }]);
+      expect(state.directors).toEqual([{ id: 'post', name: 'Posta-san', x: 600, y: 900, facing: 'down' }]);
     });
 
     it('is solid: the player stops at them', () => {
@@ -117,6 +120,58 @@ describe('village core', () => {
       const state = step(village, createVillage(village), [{ type: 'move', x: 1, y: 0 }, { type: 'tick', dtMs: 5000 }]);
 
       expect(Math.abs(state.follower.x - 600)).toBeGreaterThanOrEqual(30 - 1e-6);
+    });
+
+    describe('chat', () => {
+      const tapDirector: VillageEvent = { type: 'tapDirector', id: 'post' };
+      const talk = (...events: VillageEvent[]) => step(withPost, createVillage(withPost), events);
+
+      it('opens under the director\'s name, with their own prompts', () => {
+        expect(talk(tapDirector).chat).toEqual({
+          name: 'Posta-san',
+          close: 'Chiudi',
+          prompts: [{ id: 'brief', text: 'Il briefing?' }],
+          messages: [],
+        });
+      });
+
+      it('answers with a reply marked as sample data, in the active language', () => {
+        const state = talk(tapDirector, { type: 'prompt', prompt: 'brief' }, { type: 'setLanguage', language: 'en' });
+
+        expect(state.chat?.messages).toEqual([
+          { from: 'player', author: 'Test player', text: 'The briefing?', sampleLabel: null },
+          { from: 'follower', author: 'Posta-san', text: 'A made-up briefing', sampleLabel: 'Sample' },
+        ]);
+      });
+
+      it('keeps a talk apart from the follower\'s', () => {
+        const ask = (prompt: string): VillageEvent => ({ type: 'prompt', prompt });
+        const state = talk({ type: 'tapFollower' }, ask('mail'), { type: 'closeChat' }, tapDirector);
+        expect(state.chat?.messages).toEqual([]);
+
+        const back = step(withPost, state, [ask('brief'), { type: 'closeChat' }, { type: 'tapFollower' }]);
+        expect(back.chat?.name).toBe('Aiutante');
+        expect(back.chat?.messages.map((message) => message.text)).toEqual(['Posta?', 'Due lettere finte']);
+      });
+
+      it('faces the player while they talk, and faces front again after', () => {
+        // The player is 100 to the left of the director.
+        expect(talk(tapDirector).directors[0]).toMatchObject({ facing: 'left' });
+        expect(talk(tapDirector, { type: 'closeChat' }).directors[0]).toMatchObject({ facing: 'down' });
+      });
+
+      it('faces along the longer distance to the player', () => {
+        const above = { ...withPost, player: { ...config.player, spawn: { x: 590, y: 700 } } };
+        const below = { ...withPost, player: { ...config.player, spawn: { x: 590, y: 1100 } } };
+        const right = { ...withPost, player: { ...config.player, spawn: { x: 700, y: 905 } } };
+        const facing = (village: VillageConfig) => step(village, createVillage(village), [tapDirector]).directors[0]!.facing;
+
+        expect([facing(above), facing(below), facing(right)]).toEqual(['up', 'down', 'right']);
+      });
+
+      it('ignores a tap on someone who is not a director', () => {
+        expect(talk({ type: 'tapDirector', id: 'nobody' }).chat).toBeNull();
+      });
     });
   });
 

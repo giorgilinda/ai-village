@@ -91,7 +91,11 @@ export class VillageScene extends Phaser.Scene {
     this.drawTrees();
 
     for (const director of this.config.directors) {
-      this.directorSprites.set(director.id, this.addCharacter(director, director.name));
+      const character = this.addCharacter(director, director.name);
+      this.directorSprites.set(director.id, character);
+      for (const part of [character.walker.sprite, character.label]) {
+        part.setInteractive().on('pointerdown', () => this.send({ type: 'tapDirector', id: director.id }));
+      }
     }
     // The player is added last, to be drawn over the follower when they are level.
     this.followerSprite = this.addCharacter(follower, this.state.follower.name);
@@ -226,7 +230,9 @@ export class VillageScene extends Phaser.Scene {
     this.placeCharacter(this.playerSprite, player, deltaMs);
     this.placeCharacter(this.followerSprite, this.state.follower, deltaMs);
     for (const director of this.state.directors) {
-      this.placeCharacter(this.directorSprites.get(director.id)!, director, deltaMs);
+      const character = this.directorSprites.get(director.id)!;
+      character.walker.turn(director.facing);
+      this.placeCharacter(character, director, deltaMs);
     }
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();

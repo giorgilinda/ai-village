@@ -3,11 +3,17 @@
 import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
 import { clearBetween, follow } from './follower';
 
+/** Who the chat is with when it is the chief of staff. */
+const FOLLOWER = 'follower';
+
 export const LANGUAGES = ['it', 'en'] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 
 export type TranslationKey = string;
+
+/** The way a character looks, as the rows of a walk sheet. */
+export type Facing = 'down' | 'left' | 'right' | 'up';
 
 export interface Point {
   x: number;
@@ -65,6 +71,8 @@ export interface FollowerConfig extends Size {
 
 /** A director who stands still at a place in the village. */
 export interface DirectorConfig extends Size {
+  /** What the player can ask them, and where the replies come from. */
+  chat: ChatConfig;
   /** As the player's sheet. */
   sheet: ImageName;
   id: string;
@@ -110,6 +118,8 @@ export type VillageEvent =
   | { type: 'tap'; building: string }
   /** Opens the chat. */
   | { type: 'tapFollower' }
+  /** Opens the chat with a director, by id. */
+  | { type: 'tapDirector'; id: string }
   | { type: 'closeChat' }
   | { type: 'setLanguage'; language: Language }
   /** A prompt chosen in the open chat, by its id. */
@@ -133,7 +143,7 @@ export interface VillageState {
   movement: Point;
   follower: Point & { name: string };
   /** Where each director stands. */
-  directors: readonly (Point & { id: string; name: string })[];
+  directors: readonly (Point & { id: string; name: string; facing: Facing })[];
   /** The places the follower has still to walk through. */
   trail: readonly Point[];
   /** The building last tapped, until the player gets farther from it than `maxGap`. */
@@ -141,7 +151,10 @@ export interface VillageState {
   /** The one building label to show, if any. */
   label: { building: string; name: string; text: string } | null;
   chatOpen: boolean;
-  history: readonly ChatEntry[];
+  /** Who the open chat is with: a director's id, or FOLLOWER. */
+  talkingTo: string;
+  /** Each talk kept apart, by who it is with. */
+  histories: Readonly<Record<string, readonly ChatEntry[]>>;
   /** The chat panel to show, if it is open. */
   chat: ChatView | null;
   viewport: Size;
@@ -156,12 +169,13 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
     follower: { ...config.follower.spawn, name: config.follower.name },
-    directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position })),
+    directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position, facing: 'down' as const })),
     trail: [{ ...config.player.spawn }],
     tapped: null,
     label: null,
     chatOpen: false,
-    history: [],
+    talkingTo: FOLLOWER,
+    histories: {},
     chat: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
@@ -177,10 +191,11 @@ export function step(
   return {
     ...next,
     label: labelFor(config, next),
+    directors: next.directors.map((director) => ({ ...director, facing: facingOf(next, director) })),
     chat: next.chatOpen
-      ? chatView(config.chat, next.history, {
+      ? chatView(chatOf(config, next.talkingTo), currentHistory(next), {
           player: next.player.name,
-          follower: next.follower.name,
+          follower: talkingToName(next),
           translate: (key) => translate(config, next.language, key),
           language: next.language,
         })
@@ -198,7 +213,9 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'tap':
       return { ...state, tapped: tap(config, state, event.building) };
     case 'tapFollower':
-      return { ...state, chatOpen: true };
+      return { ...state, chatOpen: true, talkingTo: FOLLOWER };
+    case 'tapDirector':
+      return config.directors.some(({ id }) => id === event.id) ? { ...state, chatOpen: true, talkingTo: event.id } : state;
     case 'closeChat':
       return { ...state, chatOpen: false };
     case 'setLanguage':
@@ -209,7 +226,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
         player: { ...state.player, name: translate(config, event.language, config.player.nameKey) },
       };
     case 'prompt':
-      return state.chatOpen ? { ...state, history: ask(config.chat, state.history, event.prompt) } : state;
+      return state.chatOpen ? withReply(config, state, event.prompt) : state;
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -402,4 +419,32 @@ export function limitToUnit({ x, y }: Point): Point {
 
 export function translate(config: VillageConfig, language: Language, key: TranslationKey): string {
   return config.strings[language][key] ?? key;
+}
+
+
+function chatOf(config: VillageConfig, talkingTo: string): ChatConfig {
+  return config.directors.find(({ id }) => id === talkingTo)?.chat ?? config.chat;
+}
+
+function currentHistory(state: VillageState): readonly ChatEntry[] {
+  return state.histories[state.talkingTo] ?? [];
+}
+
+function talkingToName(state: VillageState): string {
+  return state.directors.find(({ id }) => id === state.talkingTo)?.name ?? state.follower.name;
+}
+
+/** A director faces the player while they talk, along the longer distance between them, and the front otherwise. */
+function facingOf(state: VillageState, director: Point & { id: string }): Facing {
+  if (!state.chatOpen || state.talkingTo !== director.id) return 'down';
+  const dx = state.player.x - director.x;
+  const dy = state.player.y - director.y;
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'up' : 'down';
+}
+
+/** The state with the prompt and its reply added to the open talk. */
+function withReply(config: VillageConfig, state: VillageState, prompt: string): VillageState {
+  const entries = ask(chatOf(config, state.talkingTo), currentHistory(state), prompt);
+  return { ...state, histories: { ...state.histories, [state.talkingTo]: entries } };
 }

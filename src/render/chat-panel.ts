@@ -41,10 +41,11 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
       let item = history.children[index];
       if (!item) {
         item = history.appendChild(document.createElement('li'));
-        item.className = message.from;
         item.append(...['strong', 'span', 'small'].map((tag) => document.createElement(tag)));
         added = true;
       }
+      // Every time, not only when the row is made: the rows are reused when the talk changes.
+      item.className = message.from;
       const [author, text, sample] = item.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
       setText(author, message.author);
       setText(text, message.text);
