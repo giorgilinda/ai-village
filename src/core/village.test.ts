@@ -628,22 +628,34 @@ describe('fence and gate', () => {
   });
 
   it('lets the player through the gate once it is open', () => {
-    const state = walk([{ type: 'openGate' }, ...down(2)]);
+    const state = walk([{ type: 'toggleGate' }, ...down(2)]);
 
     expect(state.gateOpen).toBe(true);
     expect(state.player.y).toBeGreaterThan(950);
   });
 
   it('keeps the posts of an open gate solid', () => {
-    const open = walk([{ type: 'openGate' }, { type: 'move', x: 0, y: 0 }]);
+    const open = walk([{ type: 'toggleGate' }, { type: 'move', x: 0, y: 0 }]);
     const state = step(fenced, { ...open, player: { ...open.player, x: 480, y: 900 } }, down(5));
 
     expect(state.player.y).toBe(920);
   });
 
-  it('starts with the gate closed, and opening it with no gate changes nothing else', () => {
+  it('closes the gate again on a second tap, unless someone is standing in it', () => {
+    const clear = (events: VillageEvent[]) => {
+      const start = createVillage(fenced);
+      return step(fenced, { ...start, follower: { ...start.follower, x: 450, y: 880 } }, events);
+    };
+    expect(clear([{ type: 'toggleGate' }, { type: 'toggleGate' }]).gateOpen).toBe(false);
+    const start = createVillage(fenced);
+    const inside = step(fenced, { ...start, follower: { ...start.follower, x: 450, y: 880 } }, [{ type: 'toggleGate' }]);
+    const standing = { ...inside, player: { ...inside.player, x: 500, y: 940 } };
+    expect(step(fenced, standing, [{ type: 'toggleGate' }]).gateOpen).toBe(true);
+  });
+
+  it('starts with the gate closed, and tapping with no gate changes nothing else', () => {
     expect(createVillage(fenced).gateOpen).toBe(false);
-    expect(step(config, createVillage(config), [{ type: 'openGate' }]).player).toEqual(createVillage(config).player);
+    expect(step(config, createVillage(config), [{ type: 'toggleGate' }]).player).toEqual(createVillage(config).player);
   });
 });
 

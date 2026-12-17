@@ -200,6 +200,7 @@ export class VillageScene extends Phaser.Scene {
       this.add.image(at.column * tile, bottom, fenceImage(piece)).setOrigin(0, 1).setDepth(bottom);
     }
     if (gate) this.gateSprite = this.add.image(gate.at.x, gate.at.y + (gate.sink ?? 0), gate.closedImage).setOrigin(0.5, 1).setDepth(gate.at.y);
+    this.gateSprite?.setInteractive().on('pointerdown', () => this.send({ type: 'toggleGate' }));
   }
 
   private addName(x: number, y: number, name: string): Phaser.GameObjects.Text {

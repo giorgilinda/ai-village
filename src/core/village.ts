@@ -126,8 +126,8 @@ export type VillageEvent =
   /** Opens the chat with a director, by id. */
   | { type: 'tapDirector'; id: string }
   | { type: 'closeChat' }
-  /** Opens the gate, if the village has one. It stays open. */
-  | { type: 'openGate' }
+  /** Opens the gate if it is closed, and closes it if it is open. It stays shut while someone stands in it. */
+  | { type: 'toggleGate' }
   | { type: 'setLanguage'; language: Language }
   /** A prompt chosen in the open chat, by its id. */
   | { type: 'prompt'; prompt: string }
@@ -227,8 +227,8 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return config.directors.some(({ id }) => id === event.id) ? { ...state, chatOpen: true, talkingTo: event.id } : state;
     case 'closeChat':
       return { ...state, chatOpen: false };
-    case 'openGate':
-      return { ...state, gateOpen: true };
+    case 'toggleGate':
+      return toggleGate(config, state);
     case 'setLanguage':
       return {
         ...state,
@@ -241,6 +241,21 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
+}
+
+function toggleGate(config: VillageConfig, state: VillageState): VillageState {
+  const { gate, tile } = config.map;
+  if (!gate) return state;
+  if (!state.gateOpen) return { ...state, gateOpen: true };
+  const shut = gateWalls(gate, tile, false);
+  const inTheWay = [state.player, state.follower].some((who) =>
+    shut.some((wall) => touches(wall, { x: who.x - config.player.width / 2, y: who.y - config.player.height / 2, width: config.player.width, height: config.player.height })),
+  );
+  return inTheWay ? state : { ...state, gateOpen: false };
+}
+
+function touches(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
 function captionsIn(config: VillageConfig, language: Language): Captions {
