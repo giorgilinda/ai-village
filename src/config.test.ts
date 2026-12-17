@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { villageConfig } from './config';
+import { defaultSettings, villageConfigFrom } from './config';
+import { parseSettings } from './core/settings';
+
+const villageConfig = villageConfigFrom(defaultSettings);
 
 describe('the village configuration', () => {
   it('labels every building in both languages', () => {
@@ -9,5 +12,17 @@ describe('the village configuration', () => {
         expect(villageConfig.strings[language][labelKey]).toBeTruthy();
       }
     }
+  });
+
+  it('keeps the village as it was with the default settings', () => {
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall']);
+    expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
+    expect(villageConfig.player.sheet).toBe('player-walk.png');
+    expect(villageConfig.defaultLanguage).toBe('it');
+  });
+
+  it('has default settings that survive being saved and loaded, with the weather service MET Norway', () => {
+    expect(parseSettings(JSON.parse(JSON.stringify(defaultSettings)), defaultSettings)).toEqual(defaultSettings);
+    expect(defaultSettings.weather.service).toBe('met-norway');
   });
 });

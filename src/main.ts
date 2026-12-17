@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { villageConfig } from './config';
+import { defaultSettings, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
+import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
 import { createBuildingLabel } from './render/building-label';
 import { createChatPanel } from './render/chat-panel';
@@ -12,6 +13,8 @@ const readMove = createMoveInput(document.getElementById('joystick')!);
 const showLabel = createBuildingLabel(document.getElementById('building-label')!);
 const showChat = createChatPanel(document.getElementById('chat')!, (event) => scene.send(event));
 const languages = languageStore(() => window.localStorage);
+// Saved settings over the defaults; broken or missing data leaves the defaults.
+const villageConfig = villageConfigFrom(settingsStore(() => window.localStorage, defaultSettings).load());
 const showLanguage = createLanguageToggle(document.getElementById('language')!, (language) => {
   languages.save(language);
   scene.send({ type: 'setLanguage', language });

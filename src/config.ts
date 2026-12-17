@@ -1,4 +1,5 @@
 import { mockReplies } from './core/chat';
+import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { VillageConfig } from './core/village';
 
 const strings: VillageConfig['strings'] = {
@@ -38,8 +39,8 @@ const strings: VillageConfig['strings'] = {
   },
 };
 
-/** The single source of truth for what is in the village. */
-export const villageConfig: VillageConfig = {
+/** What the settings do not decide: the map, the speeds and the texts. */
+const base: VillageBase = {
   map: {
     width: 960,
     height: 1920,
@@ -66,31 +67,16 @@ export const villageConfig: VillageConfig = {
       ],
     },
   },
-  buildings: [
-    {
-      id: 'town-hall',
-      area: { column: 11, row: 18, columns: 8, rows: 6 },
-      image: 'town-hall.png',
-      nameKey: 'building.townHall',
-      labelKey: 'building.comingSoon',
-    },
-  ],
-  // No directors yet; add them here.
-  directors: [],
   labelRange: 48,
   player: {
     nameKey: 'character.player',
-    sheet: 'player-walk.png',
     width: 32,
     height: 48,
     // In the square, just below the fountain.
     spawn: { x: 480, y: 1032 },
     speed: 176,
   },
-  // The chief of staff. To rename him, change the name here.
   follower: {
-    name: 'Matt',
-    sheet: 'follower-walk.png',
     width: 32,
     height: 48,
     spawn: { x: 416, y: 1032 },
@@ -106,6 +92,32 @@ export const villageConfig: VillageConfig = {
     // Made-up answers for now. Real ones come from another reply source here.
     replies: mockReplies(strings),
   },
-  defaultLanguage: 'it',
   strings,
 };
+
+/** What the owner can change, and what it is until they do. */
+export const defaultSettings: VillageSettings = {
+  language: 'it',
+  player: { sheet: 'player-walk.png' },
+  // The chief of staff. To rename him, change the name here.
+  follower: { name: 'Matt', sheet: 'follower-walk.png' },
+  // No directors yet; add them here.
+  directors: [],
+  houses: [
+    {
+      id: 'town-hall',
+      area: { column: 11, row: 18, columns: 8, rows: 6 },
+      image: 'town-hall.png',
+      nameKey: 'building.townHall',
+      labelKey: 'building.comingSoon',
+      purpose: 'coming-soon',
+    },
+  ],
+  weather: { city: 'Rome', service: 'met-norway' },
+  coldBelowC: 10,
+};
+
+/** The village, built from the settings saved in the browser over the defaults. */
+export function villageConfigFrom(settings: VillageSettings): VillageConfig {
+  return applySettings(base, settings);
+}
