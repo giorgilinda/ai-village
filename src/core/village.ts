@@ -93,6 +93,8 @@ export interface BuildingConfig {
   image: ImageName;
   nameKey: TranslationKey;
   decor?: BuildingDecor;
+  /** The glass of the windows on the outside, as seen on the building's picture, which light up at night. */
+  litWindows?: Rect[];
   /** The room behind the door. */
   interior?: InteriorConfig;
 }
@@ -167,6 +169,8 @@ export interface VillageConfig {
     birds?: BirdsConfig;
     /** What buildings with a chimney or a flagpole show. */
     ambient?: { smoke: Animation; flag: Animation; pole: ImageName };
+    /** Lamp posts, each at the middle of its foot, which light up at night. */
+    lamps?: Point[];
   };
   buildings: BuildingConfig[];
   directors: DirectorConfig[];

@@ -137,6 +137,8 @@ const base: VillageBase = {
         image: 'fountain-6f.png',
       },
     },
+    // Along the path from the town hall to the gate, a pair at a time, just off its edges.
+    lamps: [800, 1120, 1312, 1504, 1696].flatMap((y) => [{ x: 436, y }, { x: 524, y }]),
     // Either side of the square.
     trees: {
       image: 'tree.png',
@@ -395,6 +397,8 @@ export const defaultSettings: VillageSettings = {
       // The chimney is on the right of the roof; the pole stands on the lawn beside the building.
       interior: townHallRoom,
       decor: { chimney: { x: 205, y: 26 }, flagpole: { column: 19, row: 23 } },
+      // The four windows of the front, as on the picture.
+      litWindows: [23, 53, 187, 217].map((x) => ({ x, y: 113, width: 17, height: 25 })),
       // The mayor is the chief of staff, so the town hall has no director of its own.
       shown: true,
       alwaysShown: true,
@@ -407,6 +411,7 @@ export const defaultSettings: VillageSettings = {
       nameKey: 'building.weather',
       interior: weatherRoom,
       decor: { instruments: weatherInstruments },
+      litWindows: [{ x: 19, y: 133, width: 29, height: 23 }],
       shown: true,
       // Beside the rug, under the screen. The name is a choice to change in the settings, or here.
       director: { name: 'Nuvola', sheet: 'weather-director-walk.png', width: 32, height: 48, position: { x: 380, y: 248 } },

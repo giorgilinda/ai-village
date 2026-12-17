@@ -17,6 +17,7 @@ import { birdAt } from '../core/birds';
 import { meeting } from '../core/interior';
 import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
+import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
 import { coverAfter, snowy } from '../core/snow';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
@@ -37,6 +38,7 @@ import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import { drawGround } from './ground';
 import { Walker } from './walker';
+import { NightLights } from './night-lights';
 import { WeatherLayer } from './weather-layer';
 import { WeatherScreen } from './weather-screen';
 
@@ -117,6 +119,7 @@ export class VillageScene extends Phaser.Scene {
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
   private weatherLayer!: WeatherLayer;
+  private nightLights!: NightLights;
   /** One for each window of each room. */
   private readonly windowLayers: WeatherLayer[] = [];
   private conditions = CALM_CONDITIONS;
@@ -241,6 +244,11 @@ export class VillageScene extends Phaser.Scene {
     }
     this.weatherLayer = new WeatherLayer(this);
     this.drawWindowWeather();
+    this.nightLights = new NightLights(
+      this,
+      this.config.map.lamps ?? [],
+      this.config.buildings.flatMap(({ area, litWindows = [] }) => litWindows.map((window) => ({ ...window, x: window.x + area.column * this.config.map.tile, y: window.y + area.row * this.config.map.tile }))),
+    );
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
     this.advance([], 0);
   }
@@ -647,6 +655,8 @@ export class VillageScene extends Phaser.Scene {
     const target = this.forcedNight === null ? darknessAt(this.conditions, Date.now()) : this.forcedNight ? 1 : 0;
     this.dark = darknessAfter(this.dark, target, deltaMs);
     for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.setDark(this.dark);
+    // Outdoors only: the rooms have lights of their own.
+    this.nightLights.show(place === null ? lightAt(this.dark) : 0);
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);

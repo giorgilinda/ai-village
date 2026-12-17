@@ -10,6 +10,7 @@ import {
   type BuildingDecor,
   type DirectorConfig,
   type FollowerConfig,
+  type Rect,
   type ImageName,
   type Language,
   type Point,
@@ -46,6 +47,7 @@ export interface HouseSettings {
   image: ImageName;
   nameKey: TranslationKey;
   decor?: BuildingDecor;
+  litWindows?: Rect[];
   interior?: InteriorConfig;
   shown: boolean;
   /** A house that cannot be hidden. */
@@ -95,12 +97,13 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, decor, interior }): BuildingConfig => ({
+    buildings: shown.map(({ id, area, image, nameKey, decor, litWindows, interior }): BuildingConfig => ({
       id,
       area,
       image,
       nameKey,
       ...(decor ? { decor } : {}),
+      ...(litWindows ? { litWindows } : {}),
       ...(interior ? { interior } : {}),
     })),
     directors: [
