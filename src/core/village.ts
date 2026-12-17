@@ -27,6 +27,7 @@ import { meeting, type InteriorConfig } from './interior';
 import { clearBetween, follow } from './follower';
 import type { FootprintsConfig } from './footprints';
 import type { Instruments } from './instruments';
+import type { Pond, Swim } from './koi';
 
 /** Who the chat is with when it is the chief of staff. */
 const FOLLOWER = 'follower';
@@ -51,6 +52,9 @@ export interface Size {
 }
 
 export type Rect = Point & Size;
+
+/** The glass of a window; a round one is lit as an oval inside its box. */
+export type LitWindow = Rect & { round?: true };
 
 /** A file in src/assets. */
 export type ImageName = string;
@@ -87,18 +91,31 @@ export interface BuildingDecor {
   flagpole?: Tile;
   /** The gauges and dials of a weather house. */
   instruments?: Instruments;
+  /** Koi swimming round the pond of a house, which is part of its picture. */
+  koi?: KoiPond;
+}
+
+/** The fish's picture has a row of frames for each kind of koi, which all face right. */
+export interface KoiPond {
+  pond: Pond;
+  image: ImageName;
+  frame: Size;
+  framesPerSecond: number;
+  /** How large to draw them; the pond may be smaller than a fish's own picture. */
+  scale: number;
+  fish: (Swim & { row: number })[];
 }
 
 export interface BuildingConfig {
   id: string;
   area: TileArea;
-  /** Covers the area exactly. */
+  /** As wide as the area, and no taller: a shorter picture stands on the area's bottom edge, where the door is. */
   image: ImageName;
   nameKey: TranslationKey;
   decor?: BuildingDecor;
-  /** The glass of the windows on the outside, as seen on the building's picture, which light up at night. */
-  litWindows?: Rect[];
-  /** Where creatures sit on the roof, in map pixels from the top left of the building. */
+  /** The glass of the windows on the outside, which light up at night. In the pixels of the building's picture. */
+  litWindows?: LitWindow[];
+  /** Where creatures sit on the roof, in the pixels of the building's picture. */
   perches?: PerchSpot[];
   /** The room behind the door. */
   interior?: InteriorConfig;
@@ -117,6 +134,12 @@ export interface FollowerConfig extends Size {
   distance: number;
 }
 
+/** The sheet of a director sitting, whose frames play over and over. */
+export interface Seated {
+  sheet: ImageName;
+  framesPerSecond: number;
+}
+
 /** A director, who stands at a place or goes about the village. */
 export interface DirectorConfig extends Size {
   /** What the player can ask them, and where the replies come from. */
@@ -128,6 +151,8 @@ export interface DirectorConfig extends Size {
   name: string;
   /** The centre of the body, in map pixels. */
   position: Point;
+  /** How they look sitting, as a sheet of frames of their own size; they sit while they rest at home. */
+  seated?: Seated;
   /** The building they live in, with `position` in its room's own pixels. Without one they stand in the village. */
   place?: string;
   /** Lives in the village rather than in a house, so has no seat at the meeting table. */

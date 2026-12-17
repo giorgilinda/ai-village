@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { defaultSettings, villageConfigFrom } from './config';
+import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
@@ -7,6 +7,7 @@ import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './
 import { createChatPanel } from './render/chat-panel';
 import { createMoveInput } from './render/move-input';
 import { createSettingsPanel } from './render/settings-panel';
+import { createSpaPanel } from './render/spa-panel';
 import { VillageScene } from './render/village-scene';
 
 const joystick = document.getElementById('joystick')!;
@@ -41,8 +42,16 @@ createSettingsPanel({
   },
 });
 const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
+const showSpa = createSpaPanel({
+  panel: document.getElementById('spa')!,
+  config: spaConfig,
+  building: 'spa',
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  onBell: () => scene.ringBowl(),
+});
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showChat,
+  showSpa,
   weather,
   city: saved.weather.city,
 });

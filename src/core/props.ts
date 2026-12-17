@@ -36,13 +36,15 @@ export const COLD_BELOW_C = 10;
  * The props of a character, from the back to the front.
  * A scarf and a winter hat when it is cold; a hat against the sun when it is not; an umbrella in rain and snow.
  * Without a temperature, the season says whether it is cold: autumn and winter. The phone is never among them:
- * it is held only while phoning, which is not the weather's to say.
+ * it is held only while phoning, which is not the weather's to say. Indoors there are none: the hats and the scarf come
+ * off and the umbrella is put away.
  */
 export function propsFor(id: string, { weather, celsius }: Pick<Conditions, 'weather' | 'celsius'>, season: Season, indoors: boolean): Prop[] {
   const props: Prop[] = [];
+  if (indoors) return props;
   const cold = celsius !== null ? celsius < COLD_BELOW_C : season === 'autumn' || season === 'winter';
   if (cold) props.push('scarf', 'winter-hat');
   else if (weather === 'sun') props.push(summerHatFor(id));
-  if (weather !== 'sun' && !indoors) props.push('umbrella');
+  if (weather !== 'sun') props.push('umbrella');
   return props;
 }

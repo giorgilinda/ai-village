@@ -11,7 +11,8 @@ import {
   type BuildingDecor,
   type DirectorConfig,
   type FollowerConfig,
-  type Rect,
+  type LitWindow,
+  type Seated,
   type ImageName,
   type Language,
   type Point,
@@ -36,6 +37,7 @@ export interface DirectorSettings extends Size {
   name: string;
   sheet: ImageName;
   position: Point;
+  seated?: Seated;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface HouseSettings {
   image: ImageName;
   nameKey: TranslationKey;
   decor?: BuildingDecor;
-  litWindows?: Rect[];
+  litWindows?: LitWindow[];
   perches?: PerchSpot[];
   interior?: InteriorConfig;
   shown: boolean;

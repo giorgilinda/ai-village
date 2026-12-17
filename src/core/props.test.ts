@@ -51,7 +51,8 @@ describe('propsFor', () => {
     expect(propsFor('matt', snow(-2), 'winter', false)).toEqual(['scarf', 'winter-hat', 'umbrella']);
   });
 
-  it('keeps the umbrella closed indoors', () => {
-    expect(propsFor('matt', rain(2), 'winter', true)).toEqual(['scarf', 'winter-hat']);
+  it('takes the hats, the scarf and the umbrella off indoors', () => {
+    expect(propsFor('matt', rain(2), 'winter', true)).toEqual([]);
+    expect(propsFor('matt', sun(25), 'summer', true)).toEqual([]);
   });
 });

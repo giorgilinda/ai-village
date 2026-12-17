@@ -35,6 +35,12 @@ export class Walker {
     return this.current;
   }
 
+  /** Faces the viewer, standing still, as when lying on the back. */
+  faceViewer(): void {
+    this.current = 'down';
+    this.sprite.stop().setFrame(standing('down'));
+  }
+
   /** Looks that way, which shows once the character stands still. */
   turn(facing: Facing): void {
     this.current = facing;

@@ -235,6 +235,65 @@
         flex-wrap: wrap;
         gap: 8px;
       }
+      /* The spa room's timers, along the top. */
+      #spa {
+        position: fixed;
+        z-index: 1;
+        top: calc(8px + env(safe-area-inset-top));
+        left: calc(60px + env(safe-area-inset-left));
+        right: calc(8px + env(safe-area-inset-right));
+        max-width: 340px;
+        margin-left: auto;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgb(255 255 255 / 92%);
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        font: 15px/1.4 system-ui, sans-serif;
+        text-align: center;
+      }
+      #spa[hidden],
+      #spa [hidden] {
+        display: none;
+      }
+      #spa nav {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      #spa button {
+        min-height: 44px;
+        padding: 8px 14px;
+        border: 1px solid #c9c9c9;
+        border-radius: 22px;
+        background: #f4f4f4;
+        font: inherit;
+        color: inherit;
+      }
+      #spa > div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      /* The breathing circle: its size is set from the breath, a little smoothed. */
+      #spa .circle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 120px;
+        height: 120px;
+        margin: 6px 0;
+        border-radius: 50%;
+        background: radial-gradient(circle, #cfe8ee, #8fc4d4);
+        font-weight: 600;
+        transition: transform 0.25s linear;
+      }
+      #spa output {
+        font-size: 22px;
+      }
       /* A phone held sideways: use the width, so the prompts fit one row and the history gets room. */
       @media (max-height: 500px) {
         #chat {
@@ -273,6 +332,7 @@
       <ol role="log"></ol>
       <nav></nav>
     </section>
+    <section id="spa" aria-label="Spa" hidden></section>
     <section id="settings" role="dialog" aria-labelledby="settings-title" hidden></section>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>

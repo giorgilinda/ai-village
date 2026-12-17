@@ -3,6 +3,8 @@ import { applySettings, type VillageBase, type VillageSettings } from './core/se
 import type { Instruments, ScreenLayout } from './core/instruments';
 import type { InteriorConfig, TableKit } from './core/interior';
 import type { VillageConfig } from './core/village';
+import type { SpaConfig } from './core/spa';
+import { SPA_QUESTIONS, spaReplies } from './core/spa-talk';
 import { WEATHER_QUESTIONS, weatherReplies } from './core/weather-talk';
 import type { Conditions } from './core/weather';
 
@@ -11,6 +13,25 @@ const strings: VillageConfig['strings'] = {
     'character.player': 'Tu',
     'building.townHall': 'Municipio',
     'building.weather': 'Casa del meteo',
+    'building.spa': 'Casa del relax',
+    'prompt.spa-hello': 'Ciao Eirene!',
+    'prompt.spa-tense': 'Mi sento teso',
+    'prompt.spa-sleep': 'Non riesco a dormire',
+    'prompt.spa-focus': 'Devo concentrarmi',
+    'prompt.spa-work': 'Devo lavorare',
+    'spa.title': 'Respira',
+    'spa.pattern.relax': 'Relax',
+    'spa.pattern.sleep': 'Sonno',
+    'spa.pattern.focus': 'Concentrazione',
+    'spa.pomodoro': 'Pomodoro',
+    'spa.in': 'Inspira',
+    'spa.hold': 'Trattieni',
+    'spa.out': 'Espira',
+    'spa.phase.work': 'Lavoro',
+    'spa.phase.break': 'Pausa',
+    'spa.phase.longBreak': 'Pausa lunga',
+    'spa.round': 'Giro',
+    'spa.stop': 'Ferma',
     'chat.close': 'Chiudi',
     'settings.open': 'Impostazioni',
     'settings.title': 'Impostazioni',
@@ -63,6 +84,25 @@ const strings: VillageConfig['strings'] = {
     'character.player': 'You',
     'building.townHall': 'Town hall',
     'building.weather': 'Weather house',
+    'building.spa': 'Spa house',
+    'prompt.spa-hello': 'Hello Eirene!',
+    'prompt.spa-tense': 'I feel tense',
+    'prompt.spa-sleep': "I can't sleep",
+    'prompt.spa-focus': 'I need to focus',
+    'prompt.spa-work': 'I have to work',
+    'spa.title': 'Breathe',
+    'spa.pattern.relax': 'Relax',
+    'spa.pattern.sleep': 'Sleep',
+    'spa.pattern.focus': 'Concentration',
+    'spa.pomodoro': 'Pomodoro',
+    'spa.in': 'In',
+    'spa.hold': 'Hold',
+    'spa.out': 'Out',
+    'spa.phase.work': 'Work',
+    'spa.phase.break': 'Break',
+    'spa.phase.longBreak': 'Long break',
+    'spa.round': 'Round',
+    'spa.stop': 'Stop',
     'chat.close': 'Close',
     'settings.open': 'Settings',
     'settings.title': 'Settings',
@@ -120,8 +160,10 @@ const base: VillageBase = {
     height: 1920,
     tile: 32,
     ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
-    // From the town hall's door southwards, down to the gate; the weather house's path joins it at the square.
+    // From the town hall's door southwards, down to the gate; the weather and spa houses' paths join it at the square.
     paths: [
+      { column: 24, row: 24, columns: 2, rows: 3 },
+      { column: 19, row: 27, columns: 7, rows: 2 },
       { column: 5, row: 24, columns: 2, rows: 3 },
       { column: 5, row: 27, columns: 6, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
@@ -167,7 +209,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -419,6 +461,47 @@ const weatherRoom: InteriorConfig = {
   },
 };
 
+/** One breathing session lasts five minutes; the pomodoro's lengths are easy to change here. */
+export const spaConfig: SpaConfig = {
+  sessionMinutes: 5,
+  // In seconds: in, hold, out, hold.
+  patterns: [
+    { id: 'relax', in: 4, holdIn: 4, out: 4, holdOut: 4 },
+    { id: 'sleep', in: 4, holdIn: 7, out: 8, holdOut: 0 },
+    { id: 'focus', in: 5, holdIn: 0, out: 5, holdOut: 0 },
+  ],
+  pomodoro: { workMinutes: 25, breakMinutes: 5, rounds: 4, longBreakMinutes: 15 },
+};
+
+/** In the room's own pixels. The way out is the doormat at the bottom. */
+const spaRoom: InteriorConfig = {
+  image: 'interior-yoga-house.png',
+  size: { width: 640, height: 384 },
+  // The sliding door in the front of the building, with a little room either side of it.
+  door: { x: 79, width: 36 },
+  entry: { x: 320, y: 340 },
+  exit: { x: 288, y: 366, width: 64, height: 18 },
+  walls: [
+    // The back wall and the side walls, then the shelf of towels, the low table, the bath and the plants, and the
+    // singing bowl on the mat. The mat itself is for walking on.
+    { x: 0, y: 0, width: 640, height: 166 },
+    { x: 288, y: 168, width: 66, height: 28 },
+    { x: 305, y: 240, width: 32, height: 20 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 24, y: 196, width: 42, height: 72 },
+    { x: 450, y: 180, width: 172, height: 120 },
+    { x: 10, y: 296, width: 52, height: 72 },
+    { x: 588, y: 300, width: 44, height: 68 },
+  ],
+  // On the mat, in front of the low table.
+  bowl: { animation: { image: 'singing-bowl-4f.png', frame: { width: 28, height: 18 }, framesPerSecond: 4 }, at: { x: 307, y: 240 } },
+  // The koi of the bath: the picture is made to lie over the water, with its lily and flower where the room's own are.
+  pond: { animation: { image: 'yoga-room-koi-48f.png', frame: { width: 146, height: 92 }, framesPerSecond: 6 }, at: { x: 461, y: 192 } },
+  // One mat for each breathing pattern, in the order of the patterns: purple, green, pink, blue.
+  mats: { image: 'yoga-mats.png', frame: { width: 32, height: 88 } },
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -469,6 +552,54 @@ export const defaultSettings: VillageSettings = {
       // Beside the rug, under the screen. The name is a choice to change in the settings, or here.
       director: { name: 'Nuvola', sheet: 'weather-director-walk.png', width: 32, height: 48, position: { x: 380, y: 248 } },
     },
+    {
+      id: 'spa',
+      // Right of the town hall; its door lines up with the path that joins the square's. The picture is 16 pixels
+      // shorter than the area and stands on its bottom edge, so the spots below are counted from the area's top.
+      area: { column: 22, row: 18, columns: 6, rows: 6 },
+      image: 'yoga-house.png',
+      nameKey: 'building.spa',
+      interior: spaRoom,
+      // The round window, the paper of the sliding door, and the square window on the right.
+      litWindows: [
+        { x: 27, y: 107, width: 22, height: 22, round: true },
+        { x: 70, y: 100, width: 54, height: 60 },
+        { x: 142, y: 108, width: 24, height: 24 },
+      ],
+      // On the ridge of the lower roof, either side of the upper one, and under the eaves.
+      perches: [
+        { x: 58, y: 50 },
+        { x: 138, y: 50 },
+        { x: 30, y: 90, hang: true },
+        { x: 162, y: 90, hang: true },
+      ],
+      // The pond at the front left is part of the picture; the koi swim round it, small to fit its water.
+      decor: {
+        koi: {
+          pond: { x: 36, y: 163, radiusX: 22, radiusY: 3 },
+          image: 'koi-swim-6f.png',
+          frame: { width: 28, height: 14 },
+          framesPerSecond: 8,
+          scale: 0.5,
+          fish: [
+            { row: 0, lapSeconds: 14, phase: 0, clockwise: true },
+            { row: 2, lapSeconds: 19, phase: 0.55, clockwise: false },
+            { row: 1, lapSeconds: 23, phase: 0.25, clockwise: true },
+          ],
+        },
+      },
+      shown: true,
+      // On the left of the mat, beside the bowl, where she sits while she rests. Eirene is the Greek goddess of peace,
+      // and her name means peace.
+      director: {
+        name: 'Eirene',
+        sheet: 'eirene-walk.png',
+        width: 32,
+        height: 48,
+        position: { x: 268, y: 252 },
+        seated: { sheet: 'eirene-meditate-2f.png', framesPerSecond: 1 },
+      },
+    },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
@@ -482,5 +613,9 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     // The conditions are asked for at each question, as they arrive after the village is built.
     replies: weatherReplies(conditions),
   };
-  return applySettings({ ...base, chats: { weather } }, settings);
+  const spa: ChatConfig = {
+    prompts: SPA_QUESTIONS.map((id) => ({ id, textKey: `prompt.${id}` })),
+    replies: spaReplies(spaConfig),
+  };
+  return applySettings({ ...base, chats: { weather, spa } }, settings);
 }

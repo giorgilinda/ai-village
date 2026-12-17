@@ -9,7 +9,9 @@ import {
   type Animation,
   type BuildingConfig,
   type ImageName,
+  type KoiPond,
   type Point,
+  type Seated,
   type VillageConfig,
   type VillageEvent,
   type VillageState,
@@ -17,6 +19,7 @@ import {
 import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting } from '../core/interior';
+import { koiAt, type Pond, type Swim } from '../core/koi';
 import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
@@ -70,6 +73,18 @@ const PUDDLE_DEPTH = 0.55;
 const INSTRUMENT_DEPTH = 2 * OVER;
 /** The beacon's lit and dark frames each last this long. */
 const BLINK_MS = 500;
+/** The singing bowl rings through its frames this many times a second. */
+const BOWL_FRAMES_PER_SECOND = 4;
+/** And for this long, in milliseconds, before it rests. */
+const BOWL_RING_MS = 2500;
+/** The mat under the player, over the room's floor and the bowl, under everyone who walks. */
+const MAT_DEPTH = -0.4;
+/** The koi of a room's pond, over its picture and under the bowl. */
+const POND_DEPTH = -0.9;
+/** Lying on the back, the body sits a little lower than it stood. */
+const LYING_DROP = 4;
+/** Moving this far, in room pixels, gets the player up from their mat. */
+const STAND_UP_DISTANCE = 3;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
 
@@ -108,6 +123,9 @@ interface InstrumentSprites {
 /** The HTML laid over the canvas. */
 export interface Overlays {
   showChat: ShowChat;
+  /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
+   * Answers with the mat of the breathing session being done, if there is one, for the player to lie on. */
+  showSpa: (place: string | null) => number | null;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -137,6 +155,16 @@ export class VillageScene extends Phaser.Scene {
   private readonly instruments: InstrumentSprites[] = [];
   /** The needles of the barometers on the walls of the weather rooms. */
   private readonly needles: Phaser.GameObjects.Sprite[] = [];
+  /** The singing bowls of the spa rooms, and for how many more milliseconds each rings. */
+  private readonly bowls: { sprite: Phaser.GameObjects.Sprite; frames: number; ringMs: number }[] = [];
+  /** The koi of the ponds outside, each swimming round its own. */
+  private readonly koi: { sprite: Phaser.GameObjects.Sprite; pond: Pond; swim: Swim }[] = [];
+  /** The directors' sitting figures, by director id, drawn in place of the walking ones while they rest. */
+  private readonly seatedSprites = new Map<string, Phaser.GameObjects.Sprite>();
+  /** The mat the player lies on, and where they lay down, in room pixels; they get up by moving. */
+  private lying: { at: Point; mat: Phaser.GameObjects.Image } | null = null;
+  /** The mat of the session of the last frame. */
+  private lastMat: number | null = null;
   /** The forecast on the big screen of each weather room. */
   private readonly screens: WeatherScreen[] = [];
   /** How far the anemometer's cups have turned, in frames. */
@@ -199,7 +227,10 @@ export class VillageScene extends Phaser.Scene {
     sheet(follower.sheet, follower.width, follower.height);
     // The props are drawn on the walk sheets' frames, so they are as large as the player's.
     for (const prop of PROPS) sheet(propImage(prop), player.width, player.height);
-    for (const director of this.config.directors) sheet(director.sheet, director.width, director.height);
+    for (const director of this.config.directors) {
+      sheet(director.sheet, director.width, director.height);
+      if (director.seated) sheet(director.seated.sheet, director.width, director.height);
+    }
     if (map.ambient) {
       const { smoke, flag } = map.ambient;
       this.load.image(map.ambient.pole, assetUrl(map.ambient.pole));
@@ -212,12 +243,17 @@ export class VillageScene extends Phaser.Scene {
       const { screen, needle } = interior.instruments ?? {};
       if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
       if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
+      for (const animation of [interior.bowl?.animation, interior.pond?.animation]) {
+        if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
+      }
+      if (interior.mats) sheet(interior.mats.image, interior.mats.frame.width, interior.mats.frame.height);
       for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
         sheet(image, frame.width, frame.height);
       }
     }
     for (const { decor } of buildings) {
-      const { instruments } = decor ?? {};
+      const { instruments, koi } = decor ?? {};
+      if (koi) sheet(koi.image, koi.frame.width, koi.frame.height);
       if (!instruments) continue;
       const { board, ...strips } = instruments;
       for (const { image, frame } of [board, ...Object.values(strips)]) sheet(image, frame.width, frame.height);
@@ -255,7 +291,9 @@ export class VillageScene extends Phaser.Scene {
     for (const director of this.config.directors) {
       const character = this.addCharacter(director, director.name, director.id);
       this.directorSprites.set(director.id, character);
-      for (const part of [character.walker.sprite, character.label]) {
+      const seat = director.seated ? this.addSeat(director.seated) : undefined;
+      if (seat) this.seatedSprites.set(director.id, seat);
+      for (const part of [character.walker.sprite, character.label, ...(seat ? [seat] : [])]) {
         part.setInteractive().on('pointerdown', () => this.send({ type: 'tapDirector', id: director.id }));
       }
     }
@@ -271,7 +309,10 @@ export class VillageScene extends Phaser.Scene {
     this.nightLights = new NightLights(
       this,
       this.config.map.lamps,
-      this.config.buildings.flatMap(({ area, litWindows = [] }) => litWindows.map((window) => ({ ...window, x: window.x + area.column * this.config.map.tile, y: window.y + area.row * this.config.map.tile }))),
+      this.config.buildings.flatMap((building) => {
+        const picture = this.pictureAt(building);
+        return (building.litWindows ?? []).map((window) => ({ ...window, x: window.x + picture.x, y: window.y + picture.y }));
+      }),
     );
     this.drawFireflies();
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
@@ -348,6 +389,8 @@ export class VillageScene extends Phaser.Scene {
     this.seconds = time / 1000;
     const dtMs = Math.min(deltaMs, MAX_TICK_MS);
     this.turnInstruments(dtMs);
+    this.turnBowls(dtMs);
+    this.turnKoi();
     this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
   }
 
@@ -408,8 +451,8 @@ export class VillageScene extends Phaser.Scene {
     for (const building of this.config.buildings) {
       const image = snow.buildings[building.id];
       if (!image) continue;
-      const { x, y } = areaRect(this.config, building.area);
-      over(this.add.image(x, y, image).setOrigin(0).setDepth(OVER));
+      const { x, y: top, height } = areaRect(this.config, building.area);
+      over(this.add.image(x, this.standingY(image, top, height), image).setOrigin(0).setDepth(OVER));
     }
     if (square?.fountain) {
       const { x, y } = areaRect(this.config, square.fountain.area);
@@ -479,9 +522,9 @@ export class VillageScene extends Phaser.Scene {
       const foot = { x: x + width / 2, y: y + height / 2 };
       for (const spot of trees?.perches ?? []) perches.add({ ...spot, x: foot.x + spot.x, y: foot.y + spot.y }, foot.y + 2 * OVER);
     }
-    for (const { area, perches: spots = [] } of this.config.buildings) {
-      const { x, y } = areaRect(this.config, area);
-      for (const spot of spots) perches.add({ ...spot, x: x + spot.x, y: y + spot.y }, 3 * OVER);
+    for (const building of this.config.buildings) {
+      const { x, y } = this.pictureAt(building);
+      for (const spot of building.perches ?? []) perches.add({ ...spot, x: x + spot.x, y: y + spot.y }, 3 * OVER);
     }
     this.perches = perches;
   }
@@ -518,19 +561,97 @@ export class VillageScene extends Phaser.Scene {
 
   private drawBuildings(): void {
     for (const building of this.config.buildings) {
-      const { x, y, width, height } = areaRect(this.config, building.area);
+      const { x, y: top, width, height } = areaRect(this.config, building.area);
+      const y = this.standingY(building.image, top, height);
       this.add
         .image(x, y, building.image)
         .setOrigin(0)
         .setInteractive()
         .on('pointerdown', () => this.send({ type: 'tap', building: building.id }));
       // Under the building, to leave its front in view.
-      const name = this.addName(x + width / 2, y + height, this.state.captions.buildings[building.id]!)
+      const name = this.addName(x + width / 2, top + height, this.state.captions.buildings[building.id]!)
         .setOrigin(0.5, 0)
         .setAlign('center')
         .setWordWrapWidth(width - 16);
       this.buildingNames.set(building.id, name);
       this.drawDecor(building, x, y);
+    }
+  }
+
+  /** The top of a picture that stands on the bottom edge of an area, as a shorter one does. */
+  private standingY(image: ImageName, top: number, height: number): number {
+    return top + height - this.textures.get(image).getSourceImage().height;
+  }
+
+  /** Where a building's picture begins, in map pixels: it stands on the bottom edge of its area. */
+  private pictureAt({ area, image }: BuildingConfig): Point {
+    const { x, y, height } = areaRect(this.config, area);
+    return { x, y: this.standingY(image, y, height) };
+  }
+
+  /** A figure sitting, to be shown in place of the walking one. */
+  private addSeat({ sheet, framesPerSecond }: Seated): Phaser.GameObjects.Sprite {
+    if (!this.anims.exists(sheet)) {
+      this.anims.create({ key: sheet, frames: this.anims.generateFrameNumbers(sheet, {}), frameRate: framesPerSecond, repeat: -1 });
+    }
+    return this.add.sprite(0, 0, sheet).setVisible(false).play(sheet);
+  }
+
+  /** The koi of a pond: each kind has a row of the sheet, and swims round the pond at its own pace. */
+  private drawKoi({ pond, image, frame, framesPerSecond, scale, fish }: KoiPond, x: number, y: number): void {
+    const perRow = Math.floor(this.textures.get(image).getSourceImage().width / frame.width);
+    for (const { row, ...swim } of fish) {
+      const key = `${image}:${row}`;
+      if (!this.anims.exists(key)) {
+        this.anims.create({ key, frames: this.anims.generateFrameNumbers(image, { start: row * perRow, end: row * perRow + perRow - 1 }), frameRate: framesPerSecond, repeat: -1 });
+      }
+      const sprite = this.add.sprite(0, 0, image).setScale(scale).setDepth(INSTRUMENT_DEPTH).play(key);
+      this.koi.push({ sprite, pond: { ...pond, x: x + pond.x, y: y + pond.y }, swim });
+    }
+  }
+
+  private turnKoi(): void {
+    for (const { sprite, pond, swim } of this.koi) {
+      const { x, y, heading } = koiAt(pond, swim, this.seconds);
+      // The fish's picture faces right; one heading left is mirrored instead of turned upside down. Snow covers the water.
+      const left = Math.cos(heading) < 0;
+      sprite.setPosition(x, y).setFlipX(left).setRotation(left ? heading - Math.PI : heading).setAlpha(1 - this.cover);
+    }
+  }
+
+  /** The player lies on a mat for a breathing session, where they stood, until they move. */
+  private layDown(mat: number | null, place: string | null, player: Point): void {
+    const started = mat !== null && this.lastMat === null;
+    this.lastMat = mat;
+    const sprite = this.playerSprite.walker.sprite;
+    const mats = this.config.buildings.find(({ id }) => id === place)?.interior?.mats;
+    if (mat === null || !mats) {
+      this.lying?.mat.destroy();
+      this.lying = null;
+    } else if (started) {
+      const lying = this.add.image(sprite.x, sprite.y + LYING_DROP, mats.image, mat % this.textures.get(mats.image).frameTotal).setAngle(90).setDepth(MAT_DEPTH);
+      this.lying = { at: player, mat: lying };
+    } else if (this.lying && Math.hypot(player.x - this.lying.at.x, player.y - this.lying.at.y) > STAND_UP_DISTANCE) {
+      this.lying.mat.destroy();
+      this.lying = null;
+    }
+    // On the back, face up to the viewer, head to the left, on the mat; whichever way they came in.
+    if (this.lying) this.playerSprite.walker.faceViewer();
+    sprite.setAngle(this.lying ? -90 : 0);
+    if (this.lying) sprite.y += LYING_DROP;
+  }
+
+  /** Sets the singing bowls ringing, as a timer ends. */
+  ringBowl(): void {
+    for (const bowl of this.bowls) bowl.ringMs = BOWL_RING_MS;
+  }
+
+  private turnBowls(deltaMs: number): void {
+    for (const bowl of this.bowls) {
+      bowl.ringMs = Math.max(0, bowl.ringMs - deltaMs);
+      // Frame 0 is at rest; the others play over and over while it rings.
+      const ringing = bowl.ringMs > 0;
+      bowl.sprite.setFrame(ringing ? 1 + (Math.floor(((BOWL_RING_MS - bowl.ringMs) * BOWL_FRAMES_PER_SECOND) / 1000) % (bowl.frames - 1)) : 0);
     }
   }
 
@@ -546,7 +667,13 @@ export class VillageScene extends Phaser.Scene {
           this.add.image(origin + x, y, image).setOrigin(0).setDepth(depth);
         }
       }
-      const { fire, instruments } = interior;
+      const { fire, instruments, bowl, pond } = interior;
+      // Under the bowl and whoever walks about, over the room's own picture of the water.
+      if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
+      if (bowl) {
+        const sprite = this.add.sprite(origin + bowl.at.x, bowl.at.y, bowl.animation.image, 0).setOrigin(0).setDepth(-0.5);
+        this.bowls.push({ sprite, frames: this.textures.get(bowl.animation.image).frameTotal - 1, ringMs: 0 });
+      }
       if (fire) {
         this.loop(fire.glow, origin + fire.glowAt.x, fire.glowAt.y, 0, 0).setDepth(1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
         this.loop(fire.flames, origin + fire.flamesAt.x, fire.flamesAt.y, 0, 0).setDepth(150);
@@ -585,6 +712,7 @@ export class VillageScene extends Phaser.Scene {
       this.loop(ambient.smoke, x + decor.chimney.x, y + decor.chimney.y, 0.5, 1).setDepth(NAME_DEPTH - 2);
     }
     if (decor.instruments) this.drawInstruments(decor.instruments, x, y);
+    if (decor.koi) this.drawKoi(decor.koi, x, y);
     if (decor.flagpole) {
       const { column, row } = decor.flagpole;
       const foot = { x: column * tile + tile / 2, y: (row + 1) * tile };
@@ -700,6 +828,11 @@ export class VillageScene extends Phaser.Scene {
       const at = director.place ? { ...director, x: director.x + this.roomOrigin(director.place) } : director;
       // The one who is being phoned answers on a phone of their own.
       this.placeCharacter(character, at, deltaMs, director.place === null, this.state.phoning?.ids.includes(director.id) ? ['phone'] : []);
+      // At home they sit down while they rest.
+      const seat = this.seatedSprites.get(director.id);
+      const sitting = seat !== undefined && director.place !== null && director.doing === 'resting';
+      character.walker.sprite.setVisible(!sitting);
+      if (seat) seat.setVisible(sitting).setPosition(character.walker.sprite.x, character.walker.sprite.y).setDepth(character.walker.sprite.depth);
     }
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
@@ -717,5 +850,6 @@ export class VillageScene extends Phaser.Scene {
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
+    this.layDown(this.overlays.showSpa(place), place, player);
   }
 }

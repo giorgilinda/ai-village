@@ -146,4 +146,10 @@ export interface InteriorConfig {
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
   /** The moving parts of a weather room. */
   instruments?: RoomInstruments;
+  /** The singing bowl of a spa room, a top left corner: its first frame is at rest, and the others show it ringing. */
+  bowl?: { animation: Animation; at: Point };
+  /** Koi swimming in the pond of a room: a loop of frames laid over the picture, at the top left corner of the first. */
+  pond?: { animation: Animation; at: Point };
+  /** The mats to lie on for a breathing session: a sheet with a mat in each frame, standing up. */
+  mats?: { image: ImageName; frame: Size };
 }
