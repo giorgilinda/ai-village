@@ -1,6 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
+import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { clearBetween, follow } from './follower';
 
 /** Who the chat is with when it is the chief of staff. */
@@ -98,6 +99,10 @@ export interface VillageConfig {
     };
     /** Each stands on one tile, which is solid; the image may rise above it. */
     trees?: { image: ImageName; at: Tile[] };
+    /** Solid all along. */
+    fence?: FenceConfig;
+    /** Solid while closed. Stands in the fence, which leaves out the tiles it covers. */
+    gate?: GateConfig;
   };
   buildings: BuildingConfig[];
   directors: DirectorConfig[];
@@ -121,6 +126,8 @@ export type VillageEvent =
   /** Opens the chat with a director, by id. */
   | { type: 'tapDirector'; id: string }
   | { type: 'closeChat' }
+  /** Opens the gate, if the village has one. It stays open. */
+  | { type: 'openGate' }
   | { type: 'setLanguage'; language: Language }
   /** A prompt chosen in the open chat, by its id. */
   | { type: 'prompt'; prompt: string }
@@ -151,6 +158,7 @@ export interface VillageState {
   /** The one building label to show, if any. */
   label: { building: string; name: string; text: string } | null;
   chatOpen: boolean;
+  gateOpen: boolean;
   /** Who the open chat is with: a director's id, or FOLLOWER. */
   talkingTo: string;
   /** Each talk kept apart, by who it is with. */
@@ -174,6 +182,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     tapped: null,
     label: null,
     chatOpen: false,
+    gateOpen: false,
     talkingTo: FOLLOWER,
     histories: {},
     chat: null,
@@ -218,6 +227,8 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return config.directors.some(({ id }) => id === event.id) ? { ...state, chatOpen: true, talkingTo: event.id } : state;
     case 'closeChat':
       return { ...state, chatOpen: false };
+    case 'openGate':
+      return { ...state, gateOpen: true };
     case 'setLanguage':
       return {
         ...state,
@@ -247,6 +258,7 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
   if (state.chatOpen) return state;
   const walls = [
     ...solidAreas(config).map((area) => areaRect(config, area)),
+    ...(config.map.gate ? gateWalls(config.map.gate, config.map.tile, state.gateOpen) : []),
     ...config.directors.map(bodyRect),
   ];
   const { player, path } = walk(config, state, walls, dtMs);
@@ -276,11 +288,13 @@ function solidAreas({ buildings, map }: VillageConfig): TileArea[] {
   return [
     ...buildings.map((building) => building.area),
     ...(fountain ? [fountain.area] : []),
-    ...(map.trees?.at.map(treeArea) ?? []),
+    ...(map.trees?.at.map(tileArea) ?? []),
+    ...(map.fence ? fencePieces(map.fence, map.tile, map.gate).map(({ tile }) => tileArea(tile)) : []),
   ];
 }
 
-export function treeArea(tile: Tile): TileArea {
+/** The one tile as an area. */
+export function tileArea(tile: Tile): TileArea {
   return { ...tile, columns: 1, rows: 1 };
 }
 

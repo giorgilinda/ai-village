@@ -88,8 +88,8 @@ const base: VillageBase = {
     height: 1920,
     tile: 32,
     ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
-    // From the town hall's door southwards; the next house goes at its end.
-    paths: [{ column: 14, row: 24, columns: 2, rows: 12 }],
+    // From the town hall's door southwards, down to the gate; the next house goes beside it.
+    paths: [{ column: 14, row: 24, columns: 2, rows: 36 }],
     // Halfway between the two buildings.
     square: {
       area: { column: 11, row: 27, columns: 8, rows: 6 },
@@ -107,6 +107,17 @@ const base: VillageBase = {
         { column: 10, row: 26 },
         { column: 19, row: 32 },
       ],
+    },
+    // Around the whole map, from the third row so that the fence's top is not cut off by the map's edge.
+    fence: { area: { column: 0, row: 2, columns: 30, rows: 58 } },
+    // At the south edge, on the line of the path; the player starts inside.
+    gate: {
+      at: { x: 480, y: 1920 },
+      width: 224,
+      height: 160,
+      opening: 96,
+      closedImage: 'villa-gate-closed.png',
+      openImage: 'villa-gate-open.png',
     },
   },
   labelRange: 48,

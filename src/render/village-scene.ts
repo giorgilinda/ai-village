@@ -3,13 +3,14 @@ import {
   areaRect,
   findBuilding,
   step,
-  treeArea,
+  tileArea,
   type ImageName,
   type Point,
   type VillageConfig,
   type VillageEvent,
   type VillageState,
 } from '../core/village';
+import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import type { ShowLabel } from './building-label';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
@@ -49,6 +50,7 @@ export class VillageScene extends Phaser.Scene {
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
   private squareName?: Phaser.GameObjects.Text;
+  private gateSprite?: Phaser.GameObjects.Image;
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
 
@@ -62,8 +64,16 @@ export class VillageScene extends Phaser.Scene {
 
   preload(): void {
     const { map, buildings, player, follower } = this.config;
-    const { square, trees, ground } = map;
-    const stills = [ground.image, square?.image, trees?.image, ...buildings.map((building) => building.image)];
+    const { square, trees, ground, fence, gate } = map;
+    const stills = [
+      ground.image,
+      square?.image,
+      trees?.image,
+      gate?.closedImage,
+      gate?.openImage,
+      ...(fence ? FENCE_PIECES.map(fenceImage) : []),
+      ...buildings.map((building) => building.image),
+    ];
     for (const name of stills) {
       if (name) this.load.image(name, assetUrl(name));
     }
@@ -89,6 +99,7 @@ export class VillageScene extends Phaser.Scene {
     this.drawSquare();
     this.drawBuildings();
     this.drawTrees();
+    this.drawFence();
 
     for (const director of this.config.directors) {
       const character = this.addCharacter(director, director.name);
@@ -175,9 +186,20 @@ export class VillageScene extends Phaser.Scene {
   private drawTrees(): void {
     const { trees } = this.config.map;
     for (const tile of trees?.at ?? []) {
-      const { x, y, width, height } = areaRect(this.config, treeArea(tile));
+      const { x, y, width, height } = areaRect(this.config, tileArea(tile));
       this.add.image(x + width / 2, y + height / 2, trees!.image).setOrigin(0.5, 1).setDepth(y + height / 2);
     }
+  }
+
+  /** Each piece stands on the bottom of its tile and rises above it, hiding whoever is behind. */
+  private drawFence(): void {
+    const { fence, gate, tile } = this.config.map;
+    if (!fence) return;
+    for (const { tile: at, piece } of fencePieces(fence, tile, gate)) {
+      const bottom = (at.row + 1) * tile;
+      this.add.image(at.column * tile, bottom, fenceImage(piece)).setOrigin(0, 1).setDepth(bottom);
+    }
+    if (gate) this.gateSprite = this.add.image(gate.at.x, gate.at.y, gate.closedImage).setOrigin(0.5, 1).setDepth(gate.at.y);
   }
 
   private addName(x: number, y: number, name: string): Phaser.GameObjects.Text {
@@ -234,6 +256,8 @@ export class VillageScene extends Phaser.Scene {
       character.walker.turn(director.facing);
       this.placeCharacter(character, director, deltaMs);
     }
+    const { gate } = this.config.map;
+    if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
     this.showLanguageText();

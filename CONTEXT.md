@@ -14,5 +14,11 @@ The character who follows the player everywhere and chats with them. Currently M
 A character who stands in a house and looks after one subject, such as weather or radio. None exist yet.
 _Avoid_: Agent, bot (for the character)
 
+**Fence**:
+The wall of marble and iron bars around the whole village, so that it reads as one enclosed place. Nobody can walk through it.
+
+**Gate**:
+The one way through the fence, at the south edge. It is closed, and blocks walking, until it is opened. The player starts inside the village.
+
 **House**:
 A building in the village, which comes with its director. Every house is free to use: nobody signs in, and nothing in the village is private. The owner chooses which houses to show; the town hall is always shown. A hidden house is left out of the village, director and all.

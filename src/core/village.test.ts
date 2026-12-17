@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
-import { areaRect, createVillage, step, treeArea, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, step, tileArea, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
   it: {
@@ -356,7 +356,7 @@ describe('village core', () => {
 
       // Up past the first tree, over it and back down on its other side.
       const { seen } = play(planted, [...right(0.3), ...up(2.6), ...left(0.6), ...down(1.5)]);
-      const trees = planted.map.trees!.at.map((tile) => areaRect(planted, treeArea(tile)));
+      const trees = planted.map.trees!.at.map((tile) => areaRect(planted, tileArea(tile)));
 
       expect(seen.filter((follower) => overlapsAny(planted, follower, trees))).toEqual([]);
     });
@@ -604,6 +604,48 @@ function overlapsAny(village: VillageConfig, { x, y }: { x: number; y: number },
     );
   });
 }
+
+describe('fence and gate', () => {
+  // The fence runs around pixels 400-600 x 850-950, with the player inside at 500, 900.
+  const fenced: VillageConfig = {
+    ...config,
+    map: {
+      ...config.map,
+      fence: { area: { column: 40, row: 85, columns: 20, rows: 10 } },
+      gate: { at: { x: 500, y: 950 }, width: 60, height: 50, opening: 30, closedImage: 'closed.png', openImage: 'open.png' },
+    },
+  };
+  const walk = (events: VillageEvent[]) => step(fenced, createVillage(fenced), events);
+
+  it('stops the player at each side of the fence', () => {
+    expect(walk(left(5)).player.x).toBe(425);
+    expect(walk(right(5)).player.x).toBe(575);
+    expect(walk(up(5)).player.y).toBe(880);
+  });
+
+  it('stops the player at the closed gate', () => {
+    expect(walk(down(5)).player.y).toBe(920);
+  });
+
+  it('lets the player through the gate once it is open', () => {
+    const state = walk([{ type: 'openGate' }, ...down(2)]);
+
+    expect(state.gateOpen).toBe(true);
+    expect(state.player.y).toBeGreaterThan(950);
+  });
+
+  it('keeps the posts of an open gate solid', () => {
+    const open = walk([{ type: 'openGate' }, { type: 'move', x: 0, y: 0 }]);
+    const state = step(fenced, { ...open, player: { ...open.player, x: 480, y: 900 } }, down(5));
+
+    expect(state.player.y).toBe(920);
+  });
+
+  it('starts with the gate closed, and opening it with no gate changes nothing else', () => {
+    expect(createVillage(fenced).gateOpen).toBe(false);
+    expect(step(config, createVillage(config), [{ type: 'openGate' }]).player).toEqual(createVillage(config).player);
+  });
+});
 
 function memoryStorage(saved?: string): KeyValueStorage {
   const items = new Map<string, string>();
