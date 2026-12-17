@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
 import type { TableKit } from './interior';
-import { areaRect, createVillage, step, tileArea, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, isPaved, step, tileArea, tileAt, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
   it: {
@@ -782,3 +782,37 @@ function up(seconds: number) {
 function down(seconds: number) {
   return walkFor(seconds, 0, 1);
 }
+
+describe('snow', () => {
+  const snowy: VillageConfig = {
+    ...config,
+    map: {
+      ...config.map,
+      snow: {
+        ground: 'g.png',
+        trees: 't.png',
+        fountain: 'f.png',
+        buildings: {},
+        snowmen: { image: 's.png', frame: { width: 32, height: 48 }, at: [{ column: 50, row: 70, frame: 0 }] },
+        piles: { image: 'p.png', frame: { width: 24, height: 14 }, at: [] },
+        footprints: { image: 'fp.png', frame: { width: 12, height: 12 }, stride: 16, lifetimeMs: 2500, max: 8 },
+      },
+    },
+  };
+
+  it('stops the player at a snowman', () => {
+    // The tile spans 500-510 x 700-710, right above the spawn point.
+    const state = step(snowy, createVillage(snowy), up(60));
+
+    expect(state.player).toMatchObject({ x: 500, y: 730 });
+  });
+
+  it('finds the tile of a point, and whether it is paved', () => {
+    const paved = { ...config, map: { ...config.map, paths: [{ column: 3, row: 4, columns: 1, rows: 2 }] } };
+    const at = tileAt(paved, { x: 35, y: 45 });
+
+    expect(at).toEqual({ column: 3, row: 4 });
+    expect(isPaved(paved, at)).toBe(true);
+    expect(isPaved(paved, { column: 4, row: 4 })).toBe(false);
+  });
+});

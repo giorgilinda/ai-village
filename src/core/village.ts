@@ -5,6 +5,7 @@ import type { BirdsConfig } from './birds';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { meeting, type InteriorConfig } from './interior';
 import { clearBetween, follow } from './follower';
+import type { FootprintsConfig } from './footprints';
 
 /** Who the chat is with when it is the chief of staff. */
 const FOLLOWER = 'follower';
@@ -104,6 +105,21 @@ export interface DirectorConfig extends Size {
   resident?: true;
 }
 
+/** The village under snow: a copy of the original art, covered in snow, and what only snow brings. */
+export interface SnowArt {
+  ground: ImageName;
+  trees: ImageName;
+  fountain: ImageName;
+  /** By building id. */
+  buildings: Record<string, ImageName>;
+  /** Like trees: solid while there is snow. Each shows one frame of the strip, counted from 0. */
+  snowmen: { image: ImageName; frame: Size; at: (Tile & { frame: number })[] };
+  /** Flat on the ground, never in the way. */
+  piles: { image: ImageName; frame: Size; at: (Point & { frame: number })[] };
+  /** What walking leaves behind. */
+  footprints: FootprintsConfig;
+}
+
 export interface VillageConfig {
   /** tile is the side of a grid square, in map pixels. Ground, paths and the square are only drawn. */
   map: Size & {
@@ -119,6 +135,8 @@ export interface VillageConfig {
     };
     /** Each stands on one tile, which is solid; the image may rise above it. */
     trees?: { image: ImageName; at: Tile[] };
+    /** Drawn over the rest, more and more opaque as snow settles. */
+    snow?: SnowArt;
     /** Solid all along. */
     fence?: FenceConfig;
     /** Solid while closed. Stands in the fence, which leaves out the tiles it covers. */
@@ -389,8 +407,29 @@ function solidAreas({ buildings, map }: VillageConfig): TileArea[] {
     ...buildings.flatMap(({ decor }) => (decor?.flagpole ? [tileArea(decor.flagpole)] : [])),
     ...(fountain ? [fountain.area] : []),
     ...(map.trees?.at.map(tileArea) ?? []),
+    ...(map.snow?.snowmen.at.map(tileArea) ?? []),
     ...(map.fence ? fencePieces(map.fence, map.tile, map.gate).map(({ tile }) => tileArea(tile)) : []),
   ];
+}
+
+function inside({ column, row }: Tile, area: TileArea): boolean {
+  return column >= area.column && column < area.column + area.columns && row >= area.row && row < area.row + area.rows;
+}
+
+/** Whether the tile is one of the paths. */
+export function onPath({ map }: VillageConfig, tile: Tile): boolean {
+  return map.paths.some((area) => inside(tile, area));
+}
+
+/** The tile a point of the map is on. */
+export function tileAt({ map }: VillageConfig, { x, y }: Point): Tile {
+  return { column: Math.floor(x / map.tile), row: Math.floor(y / map.tile) };
+}
+
+/** Whether the tile is on a path or in the square, which are not grass. */
+export function isPaved(config: VillageConfig, tile: Tile): boolean {
+  const square = config.map.square?.area;
+  return onPath(config, tile) || (square !== undefined && inside(tile, square));
 }
 
 /** The one tile as an area. */

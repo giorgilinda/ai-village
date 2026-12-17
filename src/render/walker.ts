@@ -13,7 +13,7 @@ const SETTLE_MS = 80;
 export class Walker {
   private readonly sheet: string;
   readonly sprite: Phaser.GameObjects.Sprite;
-  private facing: Facing = 'down';
+  private current: Facing = 'down';
   private last: Point | null = null;
   private stillMs = 0;
 
@@ -30,9 +30,14 @@ export class Walker {
     this.sprite = scene.add.sprite(0, 0, sheet, standing('down'));
   }
 
+  /** The way it looks now. */
+  get facing(): Facing {
+    return this.current;
+  }
+
   /** Looks that way, which shows once the character stands still. */
   turn(facing: Facing): void {
-    this.facing = facing;
+    this.current = facing;
   }
 
   moveTo({ x, y }: Point, deltaMs: number): void {
@@ -44,10 +49,10 @@ export class Walker {
 
     if (Math.hypot(dx, dy) > 0.01) {
       this.stillMs = 0;
-      this.facing = facingFor(dx, dy, this.facing);
-      this.sprite.play(`${this.sheet}:${this.facing}`, true);
+      this.current = facingFor(dx, dy, this.current);
+      this.sprite.play(`${this.sheet}:${this.current}`, true);
     } else if ((this.stillMs += deltaMs) >= SETTLE_MS) {
-      this.sprite.stop().setFrame(standing(this.facing));
+      this.sprite.stop().setFrame(standing(this.current));
     }
   }
 }

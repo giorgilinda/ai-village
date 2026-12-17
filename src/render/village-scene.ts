@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import {
   areaRect,
+  isPaved,
   step,
   tileArea,
+  tileAt,
   type Animation,
   type BuildingConfig,
   type ImageName,
@@ -14,8 +16,10 @@ import {
 import { birdAt } from '../core/birds';
 import { meeting } from '../core/interior';
 import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
+import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
+import { coverAfter, snowy } from '../core/snow';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
-import type { Weather } from '../core/weather';
+import { CALM_CONDITIONS, type Conditions } from '../core/weather';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import { drawGround } from './ground';
@@ -32,8 +36,16 @@ const ROOM_ORIGIN = 10_000;
 /** How far below the top of a pole the flag starts, in map pixels. */
 const FLAG_DROP = 6;
 const FOUNTAIN_FRAMES_PER_SECOND = 8;
+/** Just over what it covers: the art, and the trees' own depth. */
+const OVER = 0.001;
+/** On the ground: over the grass and the square, under every character. */
+const PILE_DEPTH = 0.5;
+const PRINT_DEPTH = 0.6;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
+
+/** Over the original art, from nothing to all as snow settles. */
+type Snowy = Phaser.GameObjects.Image | Phaser.Tilemaps.TilemapLayer;
 
 interface Character {
   /** Whom the props are chosen for. */
@@ -41,6 +53,11 @@ interface Character {
   /** Hidden until worn, by prop. */
   props: Map<Prop, Phaser.GameObjects.Sprite>;
   walker: Walker;
+  /** From the middle of the body to the feet. */
+  halfHeight: number;
+  trail: Trail;
+  /** One for each print the trail can hold, hidden until used. */
+  prints: Phaser.GameObjects.Sprite[];
   label: Phaser.GameObjects.Text;
   labelY: number;
 }
@@ -50,7 +67,7 @@ export interface Overlays {
   showChat: ShowChat;
   showLanguage: ShowLanguage;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
-  weather: Promise<Weather>;
+  weather: Promise<Conditions>;
 }
 
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
@@ -68,7 +85,12 @@ export class VillageScene extends Phaser.Scene {
   private weatherLayer!: WeatherLayer;
   /** One for each window of each room. */
   private readonly windowLayers: WeatherLayer[] = [];
-  private weather: Weather = 'sun';
+  private conditions = CALM_CONDITIONS;
+  /** How much snow lies, from 0 to 1; it settles and melts slowly. */
+  private cover = 0;
+  private readonly snowLayers: Snowy[] = [];
+  /** The village without what only snow brings, for the rules while none lies. */
+  private readonly bare: VillageConfig;
   private readonly season = seasonOf(new Date());
   private gateSprite?: Phaser.GameObjects.Image;
   private birds: Phaser.GameObjects.Sprite[] = [];
@@ -83,12 +105,15 @@ export class VillageScene extends Phaser.Scene {
     this.readMove = readMove;
     this.overlays = overlays;
     this.state = initial;
+    const { snow, ...map } = config.map;
+    this.bare = { ...config, map };
   }
 
   preload(): void {
     const { map, buildings, player, follower } = this.config;
-    const { square, trees, ground, fence, gate } = map;
+    const { square, trees, ground, fence, gate, snow } = map;
     const stills = [
+      ...(snow ? [snow.ground, snow.trees, snow.fountain, snow.piles.image, ...Object.values(snow.buildings)] : []),
       ground.image,
       square?.image,
       trees?.image,
@@ -121,6 +146,9 @@ export class VillageScene extends Phaser.Scene {
         sheet(image, frame.width, frame.height);
       }
     }
+    if (snow) {
+      for (const { image, frame } of [snow.snowmen, snow.piles, snow.footprints]) sheet(image, frame.width, frame.height);
+    }
     if (map.birds) sheet(map.birds.image, map.birds.frame.width, map.birds.frame.height);
     if (square?.fountain) {
       const { width, height } = areaRect(this.config, square.fountain.area);
@@ -134,13 +162,14 @@ export class VillageScene extends Phaser.Scene {
     for (const key of this.textures.getTextureKeys()) {
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
-    drawGround(this, this.config);
+    drawGround(this, this.config, this.config.map.ground.image).setDepth(-3);
     this.drawSquare();
     this.drawBirds();
     this.drawBuildings();
     this.drawRooms();
     this.drawTrees();
     this.drawFence();
+    this.drawSnow();
 
     for (const director of this.config.directors) {
       const character = this.addCharacter(director, director.name, director.id);
@@ -158,14 +187,14 @@ export class VillageScene extends Phaser.Scene {
     }
     this.weatherLayer = new WeatherLayer(this);
     this.drawWindowWeather();
-    void this.overlays.weather.then((weather) => this.showWeather(weather));
+    void this.overlays.weather.then((conditions) => this.showConditions(conditions));
     this.advance([], 0);
   }
 
-  /** Shows this weather instead of the real one, to try it out. */
-  showWeather(weather: Weather): void {
-    this.weather = weather;
-    for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.show(weather);
+  /** Shows these conditions instead of the real ones, to try them out. */
+  showConditions(conditions: Conditions): void {
+    this.conditions = conditions;
+    for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.show(conditions.weather);
   }
 
   /** Queues input from outside the canvas for the next step. */
@@ -186,12 +215,18 @@ export class VillageScene extends Phaser.Scene {
     for (const prop of PROPS) props.set(prop, this.add.sprite(0, 0, propImage(prop)).setVisible(false));
     const labelY = -body.height / 2 - 4;
     const label = this.addName(0, 0, name).setOrigin(0.5, 1);
-    return { id, props, walker, label, labelY };
+    const { footprints } = this.config.map.snow ?? {};
+    const prints = footprints
+      ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
+      : [];
+    return { id, props, walker, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
-  private placeCharacter({ id, props, walker, label, labelY }: Character, at: Point, deltaMs: number): void {
+  private placeCharacter(character: Character, at: Point, deltaMs: number): void {
+    const { id, props, walker, label, labelY } = character;
     walker.moveTo(at, deltaMs);
-    const worn = propsFor(id, this.weather, this.season, this.state.place !== null);
+    this.leaveFootprints(character, at, deltaMs);
+    const worn = propsFor(id, this.conditions.weather, this.season, this.state.place !== null);
     const { sprite } = walker;
     for (const [prop, overlay] of props) {
       // Each is drawn on the figure's own frame, just in front of it, the umbrella last.
@@ -203,6 +238,55 @@ export class VillageScene extends Phaser.Scene {
     }
     // At the top edge the name slides down over the body instead of leaving the map.
     label.setPosition(at.x, Math.max(at.y + labelY, label.height));
+  }
+
+  /** Prints on the snow, only outdoors and off the paths, once most of the snow has settled. */
+  private leaveFootprints(character: Character, at: Point, deltaMs: number): void {
+    const footprints = this.config.map.snow?.footprints;
+    if (!footprints) return;
+    const feet = { x: at.x, y: at.y + character.halfHeight };
+    const onSnow = this.state.place === null && this.cover >= 0.5 && !isPaved(this.config, tileAt(this.config, feet));
+    character.trail = leaveTrail(character.trail, onSnow ? feet : null, character.walker.facing, deltaMs, footprints);
+    character.prints.forEach((sprite, slot) => {
+      const print = character.trail.prints[slot];
+      sprite.setVisible(print !== undefined);
+      if (print) sprite.setPosition(print.x, print.y).setFrame(printFrame(print, footprints)).setAlpha(this.cover);
+    });
+  }
+
+  /** The snow's copy of the art, each over its original and invisible until snow settles. */
+  private drawSnow(): void {
+    const { snow, trees, square } = this.config.map;
+    if (!snow) return;
+    const over = (image: Phaser.GameObjects.Image): void => void this.snowLayers.push(image);
+    this.snowLayers.push(drawGround(this, this.config, snow.ground).setDepth(-2));
+    for (const building of this.config.buildings) {
+      const image = snow.buildings[building.id];
+      if (!image) continue;
+      const { x, y } = areaRect(this.config, building.area);
+      over(this.add.image(x, y, image).setOrigin(0).setDepth(OVER));
+    }
+    if (square?.fountain) {
+      const { x, y } = areaRect(this.config, square.fountain.area);
+      over(this.add.image(x, y, snow.fountain).setOrigin(0).setDepth(OVER));
+    }
+    for (const tile of trees?.at ?? []) {
+      const { x, y, width, height } = areaRect(this.config, tileArea(tile));
+      over(this.add.image(x + width / 2, y + height / 2, snow.trees).setOrigin(0.5, 1).setDepth(y + height / 2 + OVER));
+    }
+    for (const { column, row, frame } of snow.snowmen.at) {
+      const { x, y, width, height } = areaRect(this.config, tileArea({ column, row }));
+      over(this.add.image(x + width / 2, y + height / 2, snow.snowmen.image, frame).setOrigin(0.5, 1).setDepth(y + height / 2));
+    }
+    for (const { x, y, frame } of snow.piles.at) {
+      over(this.add.image(x, y, snow.piles.image, frame).setDepth(PILE_DEPTH));
+    }
+    this.showCover();
+  }
+
+  /** Each snow layer as opaque as the snow is thick. */
+  private showCover(): void {
+    for (const layer of this.snowLayers) layer.setAlpha(this.cover).setVisible(this.cover > 0);
   }
 
   private drawSquare(): void {
@@ -392,7 +476,10 @@ export class VillageScene extends Phaser.Scene {
       width: this.scale.width,
       height: this.scale.height,
     };
-    this.state = step(this.config, this.state, [viewport, ...events]);
+    this.cover = coverAfter(this.cover, snowy(this.conditions), deltaMs);
+    this.showCover();
+    // Snowmen are in the way only while there is snow to show them.
+    this.state = step(this.cover > 0 ? this.config : this.bare, this.state, [viewport, ...events]);
 
     const { player, camera, place } = this.state;
     // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.

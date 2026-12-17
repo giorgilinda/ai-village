@@ -3,7 +3,7 @@ import { defaultSettings, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
-import { fetchWeather, type Weather } from './core/weather';
+import { fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
@@ -55,23 +55,35 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   weather,
 });
 
-// A button to try each weather, starting from the real one.
+// Two buttons to try each weather and temperature, starting from the real ones.
 const WEATHER_ICONS: Record<Weather, string> = { sun: '☀️', rain: '🌧️', snow: '❄️' };
 const WEATHER_ORDER: Weather[] = ['sun', 'rain', 'snow'];
+const TEMPERATURES = [-3, 4, 18];
 const weatherTry = document.getElementById('weather-try')!;
-const showTried = (next: Weather): void => {
-  weatherTry.textContent = WEATHER_ICONS[next];
-  scene.showWeather(next);
+const temperatureTry = document.getElementById('temperature-try')!;
+let tried: Conditions = { weather: 'sun', celsius: null };
+const showLabels = (): void => {
+  weatherTry.textContent = WEATHER_ICONS[tried.weather];
+  temperatureTry.textContent = tried.celsius === null ? '?°' : `${Math.round(tried.celsius)}°`;
 };
-let tried: Weather = 'sun';
-weatherTry.textContent = WEATHER_ICONS[tried];
+const showTried = (): void => {
+  showLabels();
+  scene.showConditions(tried);
+};
+const next = <T>(all: T[], current: T | null): T => all[(all.indexOf(current as T) + 1) % all.length]!;
+showLabels();
+// The scene shows the real conditions by itself; the buttons only follow.
 void weather.then((real) => {
   tried = real;
-  weatherTry.textContent = WEATHER_ICONS[real];
+  showLabels();
 });
 weatherTry.addEventListener('click', () => {
-  tried = WEATHER_ORDER[(WEATHER_ORDER.indexOf(tried) + 1) % WEATHER_ORDER.length]!;
-  showTried(tried);
+  tried = { ...tried, weather: next(WEATHER_ORDER, tried.weather) };
+  showTried();
+});
+temperatureTry.addEventListener('click', () => {
+  tried = { ...tried, celsius: next(TEMPERATURES, tried.celsius) };
+  showTried();
 });
 
 new Phaser.Game({

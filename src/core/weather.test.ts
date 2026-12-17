@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  celsiusFrom,
   coordinatesFrom,
   fetchWeather,
   forecastUrl,
@@ -10,12 +11,18 @@ import {
 } from './weather';
 
 const rome = { results: [{ latitude: 41.89, longitude: 12.48 }] };
-const met = (symbol: string) => ({ properties: { timeseries: [{ data: { next_1_hours: { summary: { symbol_code: symbol } } } }] } });
-const openMeteo = (code: number) => ({ current: { weather_code: code } });
+const met = (symbol: string, celsius?: number) => ({
+  properties: {
+    timeseries: [{ data: { instant: { details: { air_temperature: celsius } }, next_1_hours: { summary: { symbol_code: symbol } } } }],
+  },
+});
+const openMeteo = (code: number, celsius?: number) => ({ current: { weather_code: code, temperature_2m: celsius } });
 
 /** Answers each service by its address. */
 const serving = (forecast: unknown, geocoding: unknown = rome): GetJson => async (url) =>
   url.includes('geocoding') ? geocoding : forecast;
+
+const calm = { weather: 'sun', celsius: null };
 
 describe('weatherFromSymbol', () => {
   it('reads rain, snow and sun from MET Norway symbols', () => {
@@ -58,7 +65,7 @@ describe('addresses', () => {
   it('asks each service in its own way, with no key', () => {
     const at = { latitude: 41.89, longitude: 12.48 };
     expect(forecastUrl('met-norway', at)).toBe('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=41.8900&lon=12.4800');
-    expect(forecastUrl('open-meteo', at)).toBe('https://api.open-meteo.com/v1/forecast?latitude=41.89&longitude=12.48&current=weather_code');
+    expect(forecastUrl('open-meteo', at)).toBe('https://api.open-meteo.com/v1/forecast?latitude=41.89&longitude=12.48&current=weather_code,temperature_2m');
   });
 });
 
@@ -75,24 +82,37 @@ describe('coordinatesFrom', () => {
   });
 });
 
-describe('fetchWeather', () => {
-  it('gives the weather of the city from MET Norway', async () => {
-    expect(await fetchWeather(serving(met('rain')), { city: 'Rome', service: 'met-norway' })).toBe('rain');
+describe('celsiusFrom', () => {
+  it('reads the temperature from each service', () => {
+    expect(celsiusFrom('met-norway', met('cloudy', -1.5))).toBe(-1.5);
+    expect(celsiusFrom('open-meteo', openMeteo(3, 12))).toBe(12);
   });
 
-  it('gives the weather of the city from Open-Meteo', async () => {
-    expect(await fetchWeather(serving(openMeteo(73)), { city: 'Rome', service: 'open-meteo' })).toBe('snow');
+  it('knows nothing of a missing or odd temperature', () => {
+    expect(celsiusFrom('met-norway', met('cloudy'))).toBeNull();
+    expect(celsiusFrom('open-meteo', { current: { temperature_2m: 'cold' } })).toBeNull();
+    expect(celsiusFrom('open-meteo', null)).toBeNull();
+  });
+});
+
+describe('fetchWeather', () => {
+  it('gives the weather and the temperature of the city from MET Norway', async () => {
+    expect(await fetchWeather(serving(met('rain', 7)), { city: 'Rome', service: 'met-norway' })).toEqual({ weather: 'rain', celsius: 7 });
+  });
+
+  it('gives the weather and the temperature of the city from Open-Meteo', async () => {
+    expect(await fetchWeather(serving(openMeteo(73, -2)), { city: 'Rome', service: 'open-meteo' })).toEqual({ weather: 'snow', celsius: -2 });
   });
 
   it('stays calm when the service cannot be reached', async () => {
     const down: GetJson = async () => {
       throw new Error('offline');
     };
-    expect(await fetchWeather(down, { city: 'Rome', service: 'met-norway' })).toBe('sun');
+    expect(await fetchWeather(down, { city: 'Rome', service: 'met-norway' })).toEqual(calm);
   });
 
   it('stays calm when the city is unknown or the answer is odd', async () => {
-    expect(await fetchWeather(serving(met('rain'), { results: [] }), { city: 'Nowhere', service: 'met-norway' })).toBe('sun');
-    expect(await fetchWeather(serving({ unexpected: true }), { city: 'Rome', service: 'met-norway' })).toBe('sun');
+    expect(await fetchWeather(serving(met('rain'), { results: [] }), { city: 'Nowhere', service: 'met-norway' })).toEqual(calm);
+    expect(await fetchWeather(serving({ unexpected: true }), { city: 'Rome', service: 'met-norway' })).toEqual(calm);
   });
 });

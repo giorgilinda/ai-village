@@ -126,6 +126,36 @@ const base: VillageBase = {
     },
     // Around the whole map, from the third row so that the fence's top is not cut off by the map's edge.
     fence: { area: { column: 0, row: 2, columns: 30, rows: 58 } },
+    // Fades in over the village while it is cold, and out when it is warm again.
+    snow: {
+      ground: 'tileset-snow.png',
+      trees: 'tree-snow.png',
+      fountain: 'fountain-frozen.png',
+      buildings: { 'town-hall': 'town-hall-snow.png' },
+      // On the lawns beside the square, out of the paths.
+      snowmen: {
+        image: 'snowmen.png',
+        frame: { width: 32, height: 48 },
+        at: [
+          { column: 8, row: 29, frame: 0 },
+          { column: 9, row: 31, frame: 1 },
+          { column: 21, row: 29, frame: 2 },
+        ],
+      },
+      piles: {
+        image: 'snow-piles.png',
+        frame: { width: 24, height: 14 },
+        at: [
+          { x: 150, y: 1000, frame: 2 },
+          { x: 780, y: 1100, frame: 0 },
+          { x: 200, y: 1400, frame: 1 },
+          { x: 760, y: 1500, frame: 2 },
+          { x: 120, y: 700, frame: 0 },
+        ],
+      },
+      // Each print lasts a few seconds, the oldest going first.
+      footprints: { image: 'footprints.png', frame: { width: 12, height: 12 }, stride: 16, lifetimeMs: 2500, max: 48 },
+    },
     // Three birds, each crossing the sky now and then, at a height, speed and direction of its own.
     birds: {
       image: 'birds-fly.png',

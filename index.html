@@ -81,7 +81,8 @@
         box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
         font-size: 22px;
       }
-      #weather-try {
+      #weather-try,
+      #temperature-try {
         position: fixed;
         top: calc(60px + env(safe-area-inset-top));
         left: calc(8px + env(safe-area-inset-left));
@@ -92,6 +93,10 @@
         background: #fff;
         box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
         font-size: 22px;
+      }
+      #temperature-try {
+        top: calc(112px + env(safe-area-inset-top));
+        font-size: 14px;
       }
       /* Over the chat, the joystick and everything else. */
       #settings {
@@ -260,6 +265,7 @@
     </div>
     <button type="button" id="settings-open">⚙</button>
     <button type="button" id="weather-try"></button>
+    <button type="button" id="temperature-try"></button>
     <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
       <header><strong id="chat-name"></strong><button type="button"></button></header>
       <ol role="log"></ol>
