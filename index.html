@@ -81,8 +81,7 @@
         box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
         font-size: 22px;
       }
-      #weather-try,
-      #temperature-try {
+      #weather-try {
         position: fixed;
         top: calc(60px + env(safe-area-inset-top));
         left: calc(8px + env(safe-area-inset-left));
@@ -94,9 +93,29 @@
         box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
         font-size: 22px;
       }
+      /* A testing aid: less, the temperature and more. */
       #temperature-try {
+        position: fixed;
         top: calc(112px + env(safe-area-inset-top));
+        left: calc(8px + env(safe-area-inset-left));
+        display: flex;
+        align-items: center;
+        height: 44px;
+        border-radius: 22px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
         font-size: 14px;
+      }
+      #temperature-try button {
+        width: 36px;
+        height: 44px;
+        border: 0;
+        background: none;
+        font-size: 20px;
+      }
+      #temperature-try output {
+        min-width: 32px;
+        text-align: center;
       }
       /* Over the chat, the joystick and everything else. */
       #settings {
@@ -265,7 +284,11 @@
     </div>
     <button type="button" id="settings-open">⚙</button>
     <button type="button" id="weather-try"></button>
-    <button type="button" id="temperature-try"></button>
+    <div id="temperature-try">
+      <button type="button" aria-label="Colder">−</button>
+      <output></output>
+      <button type="button" aria-label="Warmer">+</button>
+    </div>
     <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
       <header><strong id="chat-name"></strong><button type="button"></button></header>
       <ol role="log"></ol>

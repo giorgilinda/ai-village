@@ -226,7 +226,7 @@ export class VillageScene extends Phaser.Scene {
     const { id, props, walker, label, labelY } = character;
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs);
-    const worn = propsFor(id, this.conditions.weather, this.season, this.state.place !== null);
+    const worn = propsFor(id, this.conditions, this.season, this.state.place !== null);
     const { sprite } = walker;
     for (const [prop, overlay] of props) {
       // Each is drawn on the figure's own frame, just in front of it, the umbrella last.

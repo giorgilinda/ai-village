@@ -58,19 +58,21 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
 // Two buttons to try each weather and temperature, starting from the real ones.
 const WEATHER_ICONS: Record<Weather, string> = { sun: '☀️', rain: '🌧️', snow: '❄️' };
 const WEATHER_ORDER: Weather[] = ['sun', 'rain', 'snow'];
-const TEMPERATURES = [-3, 4, 18];
+/** What a press of the two buttons changes the temperature by, from this one when the real one is not known. */
+const TEMPERATURE_STEP = 2;
+const TEMPERATURE_START = 10;
 const weatherTry = document.getElementById('weather-try')!;
-const temperatureTry = document.getElementById('temperature-try')!;
+const [colder, warmer] = document.querySelectorAll<HTMLButtonElement>('#temperature-try button');
+const temperatureShown = document.querySelector('#temperature-try output')!;
 let tried: Conditions = { weather: 'sun', celsius: null };
 const showLabels = (): void => {
   weatherTry.textContent = WEATHER_ICONS[tried.weather];
-  temperatureTry.textContent = tried.celsius === null ? '?°' : `${Math.round(tried.celsius)}°`;
+  temperatureShown.textContent = tried.celsius === null ? '?°' : `${Math.round(tried.celsius)}°`;
 };
 const showTried = (): void => {
   showLabels();
   scene.showConditions(tried);
 };
-const next = <T>(all: T[], current: T | null): T => all[(all.indexOf(current as T) + 1) % all.length]!;
 showLabels();
 // The scene shows the real conditions by itself; the buttons only follow.
 void weather.then((real) => {
@@ -78,13 +80,15 @@ void weather.then((real) => {
   showLabels();
 });
 weatherTry.addEventListener('click', () => {
-  tried = { ...tried, weather: next(WEATHER_ORDER, tried.weather) };
+  tried = { ...tried, weather: WEATHER_ORDER[(WEATHER_ORDER.indexOf(tried.weather) + 1) % WEATHER_ORDER.length]! };
   showTried();
 });
-temperatureTry.addEventListener('click', () => {
-  tried = { ...tried, celsius: next(TEMPERATURES, tried.celsius) };
+const changeTemperature = (by: number) => (): void => {
+  tried = { ...tried, celsius: (tried.celsius ?? TEMPERATURE_START) + by };
   showTried();
-});
+};
+colder!.addEventListener('click', changeTemperature(-TEMPERATURE_STEP));
+warmer!.addEventListener('click', changeTemperature(TEMPERATURE_STEP));
 
 new Phaser.Game({
   type: Phaser.AUTO,

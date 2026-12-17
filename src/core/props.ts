@@ -1,4 +1,4 @@
-import type { Weather } from './weather';
+import type { Conditions } from './weather';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -29,13 +29,18 @@ export function summerHatFor(id: string): (typeof SUMMER_HATS)[number] {
   return SUMMER_HATS[sum % SUMMER_HATS.length]!;
 }
 
+/** Below this, in degrees Celsius, characters wrap up. */
+export const COLD_BELOW_C = 10;
+
 /**
  * The props of a character, from the back to the front.
- * Warm clothes in autumn and winter; a hat against the sun in spring and summer; an umbrella in rain and snow.
+ * A scarf and a winter hat when it is cold; a hat against the sun when it is not; an umbrella in rain and snow.
+ * Without a temperature, the season says whether it is cold: autumn and winter.
  */
-export function propsFor(id: string, weather: Weather, season: Season, indoors: boolean): Prop[] {
+export function propsFor(id: string, { weather, celsius }: Conditions, season: Season, indoors: boolean): Prop[] {
   const props: Prop[] = [];
-  if (season === 'autumn' || season === 'winter') props.push('scarf', 'winter-hat');
+  const cold = celsius !== null ? celsius < COLD_BELOW_C : season === 'autumn' || season === 'winter';
+  if (cold) props.push('scarf', 'winter-hat');
   else if (weather === 'sun') props.push(summerHatFor(id));
   if (weather !== 'sun' && !indoors) props.push('umbrella');
   return props;
