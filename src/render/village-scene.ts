@@ -199,7 +199,7 @@ export class VillageScene extends Phaser.Scene {
       const bottom = (at.row + 1) * tile;
       this.add.image(at.column * tile, bottom, fenceImage(piece)).setOrigin(0, 1).setDepth(bottom);
     }
-    if (gate) this.gateSprite = this.add.image(gate.at.x, gate.at.y, gate.closedImage).setOrigin(0.5, 1).setDepth(gate.at.y);
+    if (gate) this.gateSprite = this.add.image(gate.at.x, gate.at.y + (gate.sink ?? 0), gate.closedImage).setOrigin(0.5, 1).setDepth(gate.at.y);
   }
 
   private addName(x: number, y: number, name: string): Phaser.GameObjects.Text {

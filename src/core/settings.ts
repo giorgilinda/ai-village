@@ -68,6 +68,8 @@ export interface VillageSettings {
 export type VillageBase = Omit<VillageConfig, 'buildings' | 'directors' | 'defaultLanguage' | 'follower' | 'player'> & {
   follower: Omit<FollowerConfig, 'name' | 'sheet'>;
   player: Omit<VillageConfig['player'], 'sheet'>;
+  /** Characters who stand in the village whichever houses are shown, such as the bodyguard. */
+  residents: DirectorConfig[];
 };
 
 /** The village as the settings describe it. Directors answer as the base's chat does. */
@@ -87,7 +89,10 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
     buildings: shown.map(({ id, area, image, nameKey, labelKey }): BuildingConfig => ({ id, area, image, nameKey, labelKey })),
-    directors: shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
+    directors: [
+      ...shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
+      ...base.residents,
+    ],
   };
 }
 

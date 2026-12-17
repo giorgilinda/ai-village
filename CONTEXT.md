@@ -7,6 +7,9 @@ A small free-to-use village the player walks around, with a chief of staff and h
 **Player**:
 The owner of the village, and the character they walk around as.
 
+**Bodyguard**:
+The one guard, Bruno, who stands on the path just inside the gate. He is solid, says little, and answers a few prompts with made-up replies. No house owns him, so the settings cannot hide him.
+
 **Chief of staff**:
 The character who follows the player everywhere and chats with them. Currently Matt, who is also the mayor and so the director of the town hall.
 

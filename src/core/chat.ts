@@ -10,8 +10,6 @@ export interface PromptConfig {
 export interface Reply {
   /** In every language, so that switching also translates the history. */
   text: Record<Language, string>;
-  /** Made up, and to be marked as such. */
-  sample: boolean;
 }
 
 /** Answers a prompt, given by its id. Swap it to change where replies come from. */
@@ -29,7 +27,7 @@ export interface ChatView {
   name: string;
   close: string;
   prompts: { id: string; text: string }[];
-  messages: { from: ChatEntry['from']; author: string; text: string; sampleLabel: string | null }[];
+  messages: { from: ChatEntry['from']; author: string; text: string }[];
 }
 
 /** The panel's content; the names and the translating are the village's. */
@@ -45,22 +43,21 @@ export function chatView(
     prompts: prompts.map(({ id, textKey }) => ({ id, text: translate(textKey) })),
     messages: history.map((entry) =>
       entry.from === 'player'
-        ? { from: entry.from, author: player, text: translate(entry.textKey), sampleLabel: null }
+        ? { from: entry.from, author: player, text: translate(entry.textKey) }
         : {
             from: entry.from,
             author: follower,
             text: entry.reply.text[language],
-            sampleLabel: entry.reply.sample ? translate('chat.sample') : null,
           },
     ),
   };
 }
 
-/** Sample replies, written in the dictionaries under "reply." and the prompt's id. */
+/** Made-up replies, written in the dictionaries under "reply." and the prompt's id. */
 export function mockReplies(strings: Record<Language, Record<TranslationKey, string>>): ReplySource {
   return (prompt) => {
     const key = `reply.${prompt}`;
-    return { text: { it: strings.it[key] ?? key, en: strings.en[key] ?? key }, sample: true };
+    return { text: { it: strings.it[key] ?? key, en: strings.en[key] ?? key } };
   };
 }
 

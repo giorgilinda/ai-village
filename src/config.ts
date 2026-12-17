@@ -31,7 +31,14 @@ const strings: VillageConfig['strings'] = {
     'settings.error.unknown': 'Scelta non valida.',
     'service.met-norway': 'MET Norway',
     'service.open-meteo': 'Open-Meteo',
-    'chat.sample': 'Dati di esempio',
+    'prompt.guard-who': 'Chi sei?',
+    'prompt.guard-doing': 'Cosa fai qui?',
+    'prompt.guard-quiet': 'Tutto tranquillo?',
+    'prompt.guard-exit': 'Posso uscire?',
+    'reply.guard-who': 'Bruno. Guardia.',
+    'reply.guard-doing': 'Guardo il cancello.',
+    'reply.guard-quiet': 'Finora.',
+    'reply.guard-exit': 'Non oggi.',
     'prompt.emails': 'Ci sono email importanti?',
     'prompt.unsubscribe': 'Da cosa posso disiscrivermi?',
     'prompt.calendar': 'Cosa ho in calendario oggi?',
@@ -69,7 +76,14 @@ const strings: VillageConfig['strings'] = {
     'settings.error.unknown': 'This choice is not valid.',
     'service.met-norway': 'MET Norway',
     'service.open-meteo': 'Open-Meteo',
-    'chat.sample': 'Sample data',
+    'prompt.guard-who': 'Who are you?',
+    'prompt.guard-doing': 'What are you doing here?',
+    'prompt.guard-quiet': 'All quiet?',
+    'prompt.guard-exit': 'Can I go out?',
+    'reply.guard-who': 'Bruno. Guard.',
+    'reply.guard-doing': 'Watching the gate.',
+    'reply.guard-quiet': 'So far.',
+    'reply.guard-exit': 'Not today.',
     'prompt.emails': 'Any important emails?',
     'prompt.unsubscribe': 'What can I unsubscribe from?',
     'prompt.calendar': "What's in my calendar today?",
@@ -89,7 +103,11 @@ const base: VillageBase = {
     tile: 32,
     ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
     // From the town hall's door southwards, down to the gate; the next house goes beside it.
-    paths: [{ column: 14, row: 24, columns: 2, rows: 36 }],
+    paths: [
+      { column: 14, row: 24, columns: 2, rows: 36 },
+      // The last stretch, as wide as the gate's opening.
+      { column: 14, row: 55, columns: 3, rows: 5 },
+    ],
     // Halfway between the two buildings.
     square: {
       area: { column: 11, row: 27, columns: 8, rows: 6 },
@@ -112,10 +130,13 @@ const base: VillageBase = {
     fence: { area: { column: 0, row: 2, columns: 30, rows: 58 } },
     // At the south edge, on the line of the path; the player starts inside.
     gate: {
-      at: { x: 480, y: 1920 },
+      // Centred on a tile, so that its wings end on the edges of the fence tiles beside it.
+      at: { x: 496, y: 1920 },
       width: 224,
       height: 160,
       opening: 96,
+      // The art has 8 rows of hedge under the wall, which the fence does not.
+      sink: 8,
       closedImage: 'villa-gate-closed.png',
       openImage: 'villa-gate-open.png',
     },
@@ -145,6 +166,22 @@ const base: VillageBase = {
     // Made-up answers for now. Real ones come from another reply source here.
     replies: mockReplies(strings),
   },
+  // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
+  residents: [
+    {
+      id: 'bodyguard',
+      name: 'Bruno',
+      sheet: 'bodyguard-walk.png',
+      width: 32,
+      height: 48,
+      position: { x: 496, y: 1780 },
+      // He says little.
+      chat: {
+        prompts: ['who', 'doing', 'quiet', 'exit'].map((id) => ({ id: `guard-${id}`, textKey: `prompt.guard-${id}` })),
+        replies: mockReplies(strings),
+      },
+    },
+  ],
   strings,
 };
 

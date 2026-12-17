@@ -36,7 +36,8 @@ const base: VillageBase = {
   labelRange: 48,
   player: { nameKey: 'player.name', width: 32, height: 48, spawn: { x: 1, y: 2 }, speed: 100 },
   follower: { width: 32, height: 48, spawn: { x: 3, y: 4 }, speed: 120, distance: 64 },
-  chat: { prompts: [{ id: 'a', textKey: 'prompt.a' }], replies: () => ({ text: { it: 'x', en: 'x' }, sample: true }) },
+  chat: { prompts: [{ id: 'a', textKey: 'prompt.a' }], replies: () => ({ text: { it: 'x', en: 'x' } }) },
+  residents: [{ id: 'guard', name: 'Bruno', sheet: 'guard.png', width: 32, height: 48, position: { x: 5, y: 6 }, chat: { prompts: [], replies: () => ({ text: { it: 'x', en: 'x' } }) } }],
   strings: { it: { 'player.name': 'Tu' }, en: { 'player.name': 'You' } },
 };
 
@@ -177,15 +178,23 @@ describe('applySettings', () => {
     expect(config.player).toEqual({ ...base.player, sheet: 'player.png' });
     expect(config.directors).toEqual([
       { id: 'post', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
+      ...base.residents,
     ]);
     expect(config.strings).toEqual(base.strings);
+  });
+
+  it('keeps the residents, whichever houses are shown', () => {
+    const config = applySettings(base, { ...defaults, houses: [] });
+
+    expect(config.directors.map(({ id }) => id)).toEqual(['guard']);
+    expect(applySettings(base, defaults).directors.map(({ id }) => id)).toEqual(['post', 'guard']);
   });
 
   it('leaves a hidden house out, with its director', () => {
     const config = applySettings(base, { ...defaults, houses: defaults.houses.map((house) => ({ ...house, shown: house.alwaysShown === true })) });
 
     expect(config.buildings.map(({ id }) => id)).toEqual(['hall']);
-    expect(config.directors).toEqual([]);
+    expect(config.directors.map(({ id }) => id)).toEqual(['guard']);
   });
 
   it('follows changed settings', () => {
@@ -199,7 +208,7 @@ describe('applySettings', () => {
     expect(config.defaultLanguage).toBe('en');
     expect(config.follower.name).toBe('Rosa');
     expect(config.buildings).toEqual([]);
-    expect(config.directors).toEqual([]);
+    expect(config.directors.map(({ id }) => id)).toEqual(['guard']);
   });
 
   it('names the player in every language when the settings give a name', () => {

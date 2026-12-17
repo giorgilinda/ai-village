@@ -6,13 +6,13 @@ import { areaRect, createVillage, step, tileArea, type VillageConfig, type Villa
 const strings = {
   it: {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta', soon: 'In arrivo',
-    'chat.close': 'Chiudi', 'chat.sample': 'Esempio',
+    'chat.close': 'Chiudi',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
     'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'square.name': 'Piazza', 'language.label': 'Lingua',
   },
   en: {
     'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office', soon: 'Coming soon',
-    'chat.close': 'Close', 'chat.sample': 'Sample',
+    'chat.close': 'Close',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
     'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'square.name': 'Square', 'language.label': 'Language',
   },
@@ -135,12 +135,12 @@ describe('village core', () => {
         });
       });
 
-      it('answers with a reply marked as sample data, in the active language', () => {
+      it('answers in the active language', () => {
         const state = talk(tapDirector, { type: 'prompt', prompt: 'brief' }, { type: 'setLanguage', language: 'en' });
 
         expect(state.chat?.messages).toEqual([
-          { from: 'player', author: 'Test player', text: 'The briefing?', sampleLabel: null },
-          { from: 'follower', author: 'Posta-san', text: 'A made-up briefing', sampleLabel: 'Sample' },
+          { from: 'player', author: 'Test player', text: 'The briefing?' },
+          { from: 'follower', author: 'Posta-san', text: 'A made-up briefing' },
         ]);
       });
 
@@ -378,8 +378,8 @@ describe('village core', () => {
     const close: VillageEvent = { type: 'closeChat' };
     const ask = (prompt: string): VillageEvent => ({ type: 'prompt', prompt });
     const mail = [
-      { from: 'player', author: 'Giocatrice di prova', text: 'Posta?', sampleLabel: null },
-      { from: 'follower', author: 'Aiutante', text: 'Due lettere finte', sampleLabel: 'Esempio' },
+      { from: 'player', author: 'Giocatrice di prova', text: 'Posta?' },
+      { from: 'follower', author: 'Aiutante', text: 'Due lettere finte' },
     ];
 
     it('is closed until the follower is tapped', () => {
@@ -402,7 +402,7 @@ describe('village core', () => {
       expect(state.player.x).toBe(600);
     });
 
-    it('adds the prompt and a reply marked as sample data', () => {
+    it('adds the prompt and a reply', () => {
       expect(run(tapFollower, ask('mail')).chat?.messages).toEqual(mail);
     });
 
@@ -415,12 +415,12 @@ describe('village core', () => {
     });
 
     it('takes its replies from whatever reply source is configured', () => {
-      const replies = () => ({ text: { it: 'Risposta vera', en: 'Real answer' }, sample: false });
+      const replies = () => ({ text: { it: 'Risposta vera', en: 'Real answer' } });
       const real = { ...config, chat: { ...config.chat, replies } };
 
       const state = step(real, createVillage(real), [tapFollower, ask('day')]);
 
-      expect(state.chat?.messages[1]).toMatchObject({ text: 'Risposta vera', sampleLabel: null });
+      expect(state.chat?.messages[1]).toMatchObject({ text: 'Risposta vera' });
     });
 
     it('ignores a prompt that does not exist, or one sent while closed', () => {
@@ -481,8 +481,8 @@ describe('village core', () => {
         close: 'Close',
         prompts: [{ id: 'mail', text: 'Mail?' }, { id: 'day', text: 'Today?' }],
         messages: [
-          { from: 'player', author: 'Test player', text: 'Mail?', sampleLabel: null },
-          { from: 'follower', author: 'Aiutante', text: 'Two made-up letters', sampleLabel: 'Sample' },
+          { from: 'player', author: 'Test player', text: 'Mail?' },
+          { from: 'follower', author: 'Aiutante', text: 'Two made-up letters' },
         ],
       });
       expect(step(withSquare, state, [{ type: 'setLanguage', language: 'it' }])).toEqual(italian);

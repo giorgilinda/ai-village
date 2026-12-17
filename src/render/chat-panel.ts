@@ -41,16 +41,14 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
       let item = history.children[index];
       if (!item) {
         item = history.appendChild(document.createElement('li'));
-        item.append(...['strong', 'span', 'small'].map((tag) => document.createElement(tag)));
+        item.append(...['strong', 'span'].map((tag) => document.createElement(tag)));
         added = true;
       }
       // Every time, not only when the row is made: the rows are reused when the talk changes.
       item.className = message.from;
-      const [author, text, sample] = item.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+      const [author, text] = item.children as unknown as [HTMLElement, HTMLElement];
       setText(author, message.author);
       setText(text, message.text);
-      setText(sample, message.sampleLabel ?? '');
-      sample.hidden = !message.sampleLabel;
     });
     // The newest message, both when it arrives and when the panel comes back.
     if (added || opening) showNewest();

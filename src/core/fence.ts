@@ -25,6 +25,8 @@ export interface GateConfig extends Size {
   openImage: ImageName;
   /** The width, in map pixels, that can be walked through once the gate is open, in the middle. */
   opening: number;
+  /** Map pixels of the image below the base of its wall, which are drawn past the foot so that the wall meets the fence's. */
+  sink?: number;
 }
 
 export interface PlacedPiece {
