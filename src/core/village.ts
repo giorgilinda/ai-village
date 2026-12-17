@@ -20,6 +20,7 @@ import {
 } from './directors';
 import type { BirdsConfig } from './birds';
 import type { FirefliesConfig } from './fireflies';
+import type { PuddleSize } from './puddles';
 import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { meeting, type InteriorConfig } from './interior';
@@ -133,6 +134,14 @@ export interface DirectorConfig extends Size {
   resident?: true;
 }
 
+/** The picture holds, in rows of four looks: small, medium and large water, the same three damp, and the same three ice. */
+export interface PuddlesConfig {
+  image: ImageName;
+  frame: Size;
+  /** Each at the middle of its picture, in map pixels. `look` is one of the four. */
+  at: (Point & { size: PuddleSize; look: number })[];
+}
+
 /** The village under snow: a copy of the original art, covered in snow, and what only snow brings. */
 export interface SnowArt {
   ground: ImageName;
@@ -180,6 +189,8 @@ export interface VillageConfig {
     nightBirds?: BirdsConfig[];
     /** Who sits on the perches of the trees and roofs: birds by day, owls and bats at night. */
     perching?: { birds: Resting; owls: Resting; bats: Resting };
+    /** Flat on the lawns, never in the way: they fade in as rain goes on, and dry up when it stops. */
+    puddles?: PuddlesConfig;
     /** Drifting over the lawns on warm, dry nights. */
     fireflies?: FirefliesConfig;
     /** What buildings with a chimney or a flagpole show. */

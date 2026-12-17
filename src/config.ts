@@ -192,6 +192,19 @@ const base: VillageBase = {
       // Each print lasts a few seconds, the oldest going first.
       footprints: { image: 'footprints.png', frame: { width: 12, height: 12 }, stride: 16, lifetimeMs: 2500, max: 48 },
     },
+    // On the lawns, off the paths: three sizes of puddle, each with a look of its own.
+    puddles: {
+      image: 'puddles.png',
+      frame: { width: 48, height: 24 },
+      at: [
+        { x: 112, y: 816, size: 0, look: 0 },
+        { x: 80, y: 1104, size: 1, look: 2 },
+        { x: 200, y: 1400, size: 2, look: 1 },
+        { x: 820, y: 1000, size: 1, look: 3 },
+        { x: 700, y: 1200, size: 2, look: 0 },
+        { x: 760, y: 1500, size: 0, look: 2 },
+      ],
+    },
     // Three birds, each crossing the sky now and then, at a height, speed and direction of its own.
     birds: {
       image: 'birds-fly.png',

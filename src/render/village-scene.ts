@@ -22,6 +22,7 @@ import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints'
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
 import { coverAfter, snowy } from '../core/snow';
+import { puddleAlpha, puddleFrame, puddleLook, raining, wetAfter, type PuddleSize } from '../core/puddles';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import {
   ANEMOMETER_FRAMES,
@@ -63,6 +64,8 @@ const OVER = 0.001;
 /** On the ground: over the grass and the square, under every character. */
 const PILE_DEPTH = 0.5;
 const PRINT_DEPTH = 0.6;
+/** Over the snow and its piles, under the prints. */
+const PUDDLE_DEPTH = 0.55;
 /** Over the building and its snow. */
 const INSTRUMENT_DEPTH = 2 * OVER;
 /** The beacon's lit and dark frames each last this long. */
@@ -142,6 +145,9 @@ export class VillageScene extends Phaser.Scene {
   /** How much snow lies, from 0 to 1; it settles and melts slowly. */
   private cover = 0;
   private readonly snowLayers: Snowy[] = [];
+  /** How wet the ground is, from 0 to 1; puddles form as rain goes on, and dry up slowly. */
+  private wet = 0;
+  private readonly puddles: { size: PuddleSize; look: number; damp: Phaser.GameObjects.Sprite; top: Phaser.GameObjects.Sprite }[] = [];
   /** The village without what only snow brings, for the rules while none lies. */
   private readonly bare: VillageConfig;
   private readonly season = seasonOf(new Date());
@@ -216,6 +222,7 @@ export class VillageScene extends Phaser.Scene {
       const { board, ...strips } = instruments;
       for (const { image, frame } of [board, ...Object.values(strips)]) sheet(image, frame.width, frame.height);
     }
+    if (map.puddles) sheet(map.puddles.image, map.puddles.frame.width, map.puddles.frame.height);
     if (snow) {
       for (const { image, frame } of [snow.snowmen, snow.piles, snow.footprints]) sheet(image, frame.width, frame.height);
     }
@@ -243,6 +250,7 @@ export class VillageScene extends Phaser.Scene {
     this.drawPerches();
     this.drawFence();
     this.drawSnow();
+    this.drawPuddles();
 
     for (const director of this.config.directors) {
       const character = this.addCharacter(director, director.name, director.id);
@@ -419,6 +427,26 @@ export class VillageScene extends Phaser.Scene {
       over(this.add.image(x, y, snow.piles.image, frame).setDepth(PILE_DEPTH));
     }
     this.showCover();
+  }
+
+  private drawPuddles(): void {
+    const { puddles } = this.config.map;
+    if (!puddles) return;
+    for (const { x, y, size, look } of puddles.at) {
+      const sprite = (): Phaser.GameObjects.Sprite => this.add.sprite(x, y, puddles.image).setDepth(PUDDLE_DEPTH).setVisible(false);
+      this.puddles.push({ size, look, damp: sprite().setDepth(PUDDLE_DEPTH), top: sprite().setDepth(PUDDLE_DEPTH + OVER) });
+    }
+  }
+
+  /** The damp ground, then water (or ice, while it freezes) over it, each as opaque as the ground is wet. */
+  private showPuddles(): void {
+    const { damp, top } = puddleAlpha(this.wet);
+    const kind = snowy(this.conditions) ? 'ice' : 'water';
+    const rain = raining(this.conditions);
+    for (const puddle of this.puddles) {
+      puddle.damp.setFrame(puddleFrame(puddle.size, 'damp', puddle.look)).setAlpha(damp).setVisible(this.wet > 0);
+      puddle.top.setFrame(puddleFrame(puddle.size, kind, kind === 'water' ? puddleLook(puddle.look, rain, this.clockMs) : puddle.look)).setAlpha(top).setVisible(this.wet > 0);
+    }
   }
 
   /** Each snow layer as opaque as the snow is thick. */
@@ -655,6 +683,8 @@ export class VillageScene extends Phaser.Scene {
     };
     this.cover = coverAfter(this.cover, snowy(this.conditions), deltaMs);
     this.showCover();
+    this.wet = wetAfter(this.wet, raining(this.conditions), deltaMs);
+    this.showPuddles();
     // Snowmen are in the way only while there is snow to show them.
     this.state = step(this.cover > 0 ? this.config : this.bare, this.state, [viewport, ...events]);
 
