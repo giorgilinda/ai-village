@@ -5,13 +5,59 @@ export type Weather = 'sun' | 'rain' | 'snow';
 
 export const CALM_WEATHER: Weather = 'sun';
 
+/** What the sky looks like, for the forecast screen; in the order of the frames of its icons. */
+export const SKIES = ['clear', 'partly', 'cloudy', 'rain', 'storm', 'snow', 'fog', 'wind', 'night'] as const;
+export type Sky = (typeof SKIES)[number];
+
+/** What the village shows for a sky. */
+export function weatherOf(sky: Sky): Weather {
+  if (sky === 'snow') return 'snow';
+  return sky === 'rain' || sky === 'storm' ? 'rain' : CALM_WEATHER;
+}
+
+/** What the air is doing now, each null when not known. */
+export interface Air {
+  windKmh: number | null;
+  /** The direction the wind blows from, in degrees: 0 is north, 90 east. */
+  windFrom: number | null;
+  /** At sea level, in hectopascals. */
+  hPa: number | null;
+  /** What has fallen in the last hour, in millimetres. */
+  rainMm: number | null;
+}
+
+/** One day's forecast. */
+export interface Day {
+  /** The day in the city, as 2026-12-17. */
+  date: string;
+  /** What the sky does that day: the worst of rain, snow and storm if any comes, else what it does most. */
+  sky: Sky;
+  minC: number;
+  maxC: number;
+  /** The rain or snow expected, in millimetres of water. */
+  rainMm: number;
+}
+
 /** What the sky is doing and how warm it is; the temperature is null when not known. */
 export interface Conditions {
   weather: Weather;
+  /** What the sky looks like now, which is more than the village shows. */
+  sky: Sky;
   celsius: number | null;
+  air: Air;
+  /** Today, from now on, and the days after it; fewer when the service does not say. */
+  days: Day[];
 }
 
-export const CALM_CONDITIONS: Conditions = { weather: CALM_WEATHER, celsius: null };
+const NO_AIR: Air = { windKmh: null, windFrom: null, hPa: null, rainMm: null };
+
+export const CALM_CONDITIONS: Conditions = { weather: CALM_WEATHER, sky: 'clear', celsius: null, air: NO_AIR, days: [] };
+
+/** Whether the service said anything at all. */
+export const isKnown = ({ celsius, days }: Conditions): boolean => celsius !== null || days.length > 0;
+
+/** How many days the screen shows: today, and the five after it. */
+const DAYS_AHEAD = 6;
 
 interface Coordinates {
   latitude: number;
@@ -30,6 +76,9 @@ function dig(value: unknown, ...path: (string | number)[]): unknown {
   return path.reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), value);
 }
 
+/** Where MET Norway keeps the first entry of its series, which is now. */
+const MET_NOW = ['properties', 'timeseries', 0, 'data'];
+
 /** Free and keyless; it turns a city name into coordinates for both services. */
 export function geocodingUrl(city: string): string {
   return `https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`;
@@ -39,7 +88,7 @@ export function forecastUrl(service: VillageSettings['weather']['service'], { la
   // The browser does not let a page set its own User-Agent, which MET Norway asks for; its calls from a page still work.
   return service === 'met-norway'
     ? `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${latitude.toFixed(4)}&lon=${longitude.toFixed(4)}`
-    : `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code,temperature_2m`;
+    : `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=${DAYS_AHEAD}&timezone=auto`;
 }
 
 export function coordinatesFrom(geocoding: unknown): Coordinates | undefined {
@@ -48,35 +97,119 @@ export function coordinatesFrom(geocoding: unknown): Coordinates | undefined {
   return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
 }
 
-/** From a MET Norway symbol such as "lightrainshowers_day" or "heavysleetandthunder". */
-export function weatherFromSymbol(symbol: unknown): Weather | undefined {
+/** From a MET Norway symbol such as "lightrainshowers_day" or "heavysleetandthunder"; the time of day is left out. */
+export function skyFromSymbol(symbol: unknown): Sky | undefined {
   if (typeof symbol !== 'string') return undefined;
   if (symbol.includes('snow') || symbol.includes('sleet')) return 'snow';
+  if (symbol.includes('thunder')) return 'storm';
   if (symbol.includes('rain')) return 'rain';
-  return CALM_WEATHER;
+  if (symbol.includes('fog')) return 'fog';
+  if (symbol.startsWith('partlycloudy')) return 'partly';
+  return symbol.startsWith('cloudy') ? 'cloudy' : 'clear';
 }
 
 /** From a WMO weather code, as Open-Meteo gives it. */
-export function weatherFromCode(code: unknown): Weather | undefined {
+export function skyFromCode(code: unknown): Sky | undefined {
   if (typeof code !== 'number') return undefined;
   if ((code >= 71 && code <= 77) || code === 85 || code === 86 || code === 56 || code === 57 || code === 66 || code === 67) return 'snow';
-  if ((code >= 51 && code <= 65) || (code >= 80 && code <= 82) || code >= 95) return 'rain';
-  return CALM_WEATHER;
+  if (code >= 95) return 'storm';
+  if ((code >= 51 && code <= 65) || (code >= 80 && code <= 82)) return 'rain';
+  if (code === 45 || code === 48) return 'fog';
+  if (code === 2) return 'partly';
+  return code === 3 ? 'cloudy' : 'clear';
 }
 
-export function weatherFrom(service: VillageSettings['weather']['service'], forecast: unknown): Weather | undefined {
-  return service === 'met-norway'
-    ? weatherFromSymbol(dig(forecast, 'properties', 'timeseries', 0, 'data', 'next_1_hours', 'summary', 'symbol_code'))
-    : weatherFromCode(dig(forecast, 'current', 'weather_code'));
+/** A clear or partly cloudy sky looks different by night. */
+const atNight = (sky: Sky, night: boolean): Sky => (night && (sky === 'clear' || sky === 'partly') ? 'night' : sky);
+
+/** The sky now, by night or day. */
+export function skyFrom(service: VillageSettings['weather']['service'], forecast: unknown): Sky | undefined {
+  if (service === 'met-norway') {
+    const symbol = dig(forecast, ...MET_NOW, 'next_1_hours', 'summary', 'symbol_code');
+    const sky = skyFromSymbol(symbol);
+    return sky && atNight(sky, typeof symbol === 'string' && symbol.endsWith('_night'));
+  }
+  const sky = skyFromCode(dig(forecast, 'current', 'weather_code'));
+  return sky && atNight(sky, dig(forecast, 'current', 'is_day') === 0);
 }
 
-/** The temperature now, in degrees Celsius, or null when the forecast has none. */
-export function celsiusFrom(service: VillageSettings['weather']['service'], forecast: unknown): number | null {
-  const celsius =
-    service === 'met-norway'
-      ? dig(forecast, 'properties', 'timeseries', 0, 'data', 'instant', 'details', 'air_temperature')
-      : dig(forecast, 'current', 'temperature_2m');
-  return typeof celsius === 'number' && Number.isFinite(celsius) ? celsius : null;
+type Reading = 'celsius' | keyof Air;
+
+const MS_TO_KMH = 3.6;
+
+/** Where each service keeps each reading, and what to multiply by to get the unit used here. */
+const READINGS: Record<VillageSettings['weather']['service'], Record<Reading, { path: (string | number)[]; times?: number }>> = {
+  'met-norway': {
+    celsius: { path: [...MET_NOW, 'instant', 'details', 'air_temperature'] },
+    windKmh: { path: [...MET_NOW, 'instant', 'details', 'wind_speed'], times: MS_TO_KMH },
+    windFrom: { path: [...MET_NOW, 'instant', 'details', 'wind_from_direction'] },
+    hPa: { path: [...MET_NOW, 'instant', 'details', 'air_pressure_at_sea_level'] },
+    rainMm: { path: [...MET_NOW, 'next_1_hours', 'details', 'precipitation_amount'] },
+  },
+  'open-meteo': {
+    celsius: { path: ['current', 'temperature_2m'] },
+    windKmh: { path: ['current', 'wind_speed_10m'] },
+    windFrom: { path: ['current', 'wind_direction_10m'] },
+    hPa: { path: ['current', 'pressure_msl'] },
+    rainMm: { path: ['current', 'precipitation'] },
+  },
+};
+
+/** One reading now, or null when the forecast has none. */
+export function readingFrom(service: VillageSettings['weather']['service'], forecast: unknown, reading: Reading): number | null {
+  const { path, times = 1 } = READINGS[service][reading];
+  const value = dig(forecast, ...path);
+  return typeof value === 'number' && Number.isFinite(value) ? value * times : null;
+}
+
+/** What a day is remembered for, when it comes: the worst first. */
+const PRECIPITATION: Sky[] = ['storm', 'snow', 'rain'];
+
+/** The sky of a day from the skies of its hours: precipitation if any, else what lasts longest, the cloudier winning a tie. */
+function skyOfDay(skies: Sky[]): Sky {
+  const wet = PRECIPITATION.find((sky) => skies.includes(sky));
+  if (wet) return wet;
+  const hours = (sky: Sky) => skies.filter((one) => one === sky).length;
+  return [...skies].sort((a, b) => hours(b) - hours(a) || SKIES.indexOf(b) - SKIES.indexOf(a))[0] ?? 'clear';
+}
+
+const numbers = (values: unknown[]): number[] => values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+
+/** Today and the days after it from MET Norway's series, a day being a calendar day in UTC. */
+function daysFromMet(forecast: unknown): Day[] {
+  const series = dig(forecast, 'properties', 'timeseries');
+  if (!Array.isArray(series)) return [];
+  const byDay = new Map<string, unknown[]>();
+  for (const entry of series) {
+    const time = dig(entry, 'time');
+    if (typeof time !== 'string') continue;
+    byDay.set(time.slice(0, 10), [...(byDay.get(time.slice(0, 10)) ?? []), entry]);
+  }
+  return [...byDay].slice(0, DAYS_AHEAD).flatMap(([date, entries]): Day[] => {
+    const temperatures = numbers(entries.map((entry) => dig(entry, 'data', 'instant', 'details', 'air_temperature')));
+    if (temperatures.length === 0) return [];
+    // Soon the entries are an hour apart; later they are six, and say what the next six hours bring.
+    const period = (entry: unknown) => dig(entry, 'data', 'next_1_hours') ?? dig(entry, 'data', 'next_6_hours');
+    const skies = entries.flatMap((entry) => skyFromSymbol(dig(period(entry), 'summary', 'symbol_code')) ?? []);
+    const rainMm = numbers(entries.map((entry) => dig(period(entry), 'details', 'precipitation_amount'))).reduce((a, b) => a + b, 0);
+    return [{ date, sky: skyOfDay(skies), minC: Math.min(...temperatures), maxC: Math.max(...temperatures), rainMm }];
+  });
+}
+
+/** Today and the days after it from Open-Meteo's daily series. */
+function daysFromOpenMeteo(forecast: unknown): Day[] {
+  return Array.from({ length: DAYS_AHEAD }, (_, index) => index).flatMap((index): Day[] => {
+    const at = (key: string) => dig(forecast, 'daily', key, index);
+    const date = at('time');
+    const [minC, maxC] = numbers([at('temperature_2m_min'), at('temperature_2m_max')]);
+    const sky = skyFromCode(at('weather_code'));
+    if (typeof date !== 'string' || minC === undefined || maxC === undefined || !sky) return [];
+    return [{ date, sky, minC, maxC, rainMm: numbers([at('precipitation_sum')])[0] ?? 0 }];
+  });
+}
+
+export function daysFrom(service: VillageSettings['weather']['service'], forecast: unknown): Day[] {
+  return service === 'met-norway' ? daysFromMet(forecast) : daysFromOpenMeteo(forecast);
 }
 
 /** The city's weather now. Anything that goes wrong gives the calm default, so the village keeps working. */
@@ -85,7 +218,15 @@ export async function fetchWeather(getJson: GetJson, { city, service }: VillageS
     const coordinates = coordinatesFrom(await getJson(geocodingUrl(city)));
     if (!coordinates) return CALM_CONDITIONS;
     const forecast = await getJson(forecastUrl(service, coordinates));
-    return { weather: weatherFrom(service, forecast) ?? CALM_WEATHER, celsius: celsiusFrom(service, forecast) };
+    const read = (reading: Reading) => readingFrom(service, forecast, reading);
+    const sky = skyFrom(service, forecast) ?? 'clear';
+    return {
+      weather: weatherOf(sky),
+      sky,
+      celsius: read('celsius'),
+      air: { windKmh: read('windKmh'), windFrom: read('windFrom'), hPa: read('hPa'), rainMm: read('rainMm') },
+      days: daysFrom(service, forecast),
+    };
   } catch {
     return CALM_CONDITIONS;
   }

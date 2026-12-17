@@ -1,6 +1,7 @@
 // The room inside a building, and the meeting table in it that grows with the number of directors.
 // Pure: it says which piece goes where, and the scene draws it.
 
+import type { RoomInstruments } from './instruments';
 import type { Animation, ImageName, Point, Rect, Size } from './village';
 
 /** The pieces of a table or a rug: two ends, and a middle that is laid as many times as needed. */
@@ -137,9 +138,12 @@ export interface InteriorConfig {
   exit: Rect;
   /** What cannot be walked through, apart from the table. */
   walls: Rect[];
-  kit: TableKit;
+  /** The meeting table, for a room that has one. */
+  kit?: TableKit;
   /** The glass of the windows, which show the weather outside. */
   windows?: Rect[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
+  /** The moving parts of a weather room. */
+  instruments?: RoomInstruments;
 }

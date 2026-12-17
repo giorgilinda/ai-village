@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { CALM_CONDITIONS } from './core/weather';
 import { defaultSettings, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
 
-const villageConfig = villageConfigFrom(defaultSettings);
+const villageConfig = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
 
 describe('the village configuration', () => {
   it('names every building in both languages', () => {
@@ -14,7 +15,7 @@ describe('the village configuration', () => {
   });
 
   it('keeps the village as it was with the default settings', () => {
-    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall']);
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather']);
     expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
     expect(villageConfig.player.sheet).toBe('player-walk.png');
     expect(villageConfig.defaultLanguage).toBe('it');

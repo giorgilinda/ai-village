@@ -37,7 +37,7 @@ export const COLD_BELOW_C = 10;
  * A scarf and a winter hat when it is cold; a hat against the sun when it is not; an umbrella in rain and snow.
  * Without a temperature, the season says whether it is cold: autumn and winter.
  */
-export function propsFor(id: string, { weather, celsius }: Conditions, season: Season, indoors: boolean): Prop[] {
+export function propsFor(id: string, { weather, celsius }: Pick<Conditions, 'weather' | 'celsius'>, season: Season, indoors: boolean): Prop[] {
   const props: Prop[] = [];
   const cold = celsius !== null ? celsius < COLD_BELOW_C : season === 'autumn' || season === 'winter';
   if (cold) props.push('scarf', 'winter-hat');

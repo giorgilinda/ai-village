@@ -7,17 +7,20 @@ A small free-to-use village the player walks around, with a chief of staff and h
 **Player**:
 The owner of the village, and the character they walk around as.
 
+**Feet**:
+The bottom third of a character's figure, which is the only part that bumps into houses, trees, walls and other characters. The head can go over them. A character's position is the middle of its feet.
+
 **Bodyguard**:
 The one guard, Bruno, who stands on the path just inside the gate. He is solid, says little, and answers a few prompts with made-up replies. No house owns him, so the settings cannot hide him.
 
 **Room**:
-The inside of a house, entered by walking up into its door and left by walking down onto the doormat. The town hall's room has a meeting table that grows with the directors of the houses shown (not the residents).
+The inside of a house, entered by walking up into its door and left by walking down onto the doormat. The town hall's room has a meeting table that grows with the directors of the houses shown (not the residents). Other rooms have what their house needs: the weather room has a big screen with the forecast of the chosen city (the sky now, and five days ahead), a barometer on the wall, a rug and a globe instead of a table. Each room is drawn in a place of its own, off to the east of the village.
 
 **Chief of staff**:
 The character who follows the player everywhere and chats with them. Currently Matt, who is also the mayor and so the director of the town hall.
 
 **Director**:
-A character who stands in a house and looks after one subject, such as weather or radio. None exist yet.
+A character who stays in the room of a house and looks after one subject, such as weather or radio. The player taps them to ask pre-defined questions. The only one so far is Nuvola, the weather director: they answer from the real forecast of the chosen city (now, today, tomorrow, and whether to take an umbrella), and say so calmly when the forecast cannot be fetched.
 _Avoid_: Agent, bot (for the character)
 
 **Fence**:

@@ -7,7 +7,7 @@ export const SNOW_FADE_MS = 20_000;
 const FREEZING_C = 0;
 
 /** Snow lies at freezing or below, or while it falls. */
-export function snowy({ weather, celsius }: Conditions): boolean {
+export function snowy({ weather, celsius }: Pick<Conditions, 'weather' | 'celsius'>): boolean {
   return weather === 'snow' || (celsius !== null && celsius <= FREEZING_C);
 }
 

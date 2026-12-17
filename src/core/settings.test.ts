@@ -32,6 +32,7 @@ const defaults: VillageSettings = {
 const base: VillageBase = {
   map: { width: 1000, height: 2000, tile: 10, ground: { image: 'g.png', grass: [0], flowers: [], path: [0] }, paths: [] },
   nameMs: 3000,
+  feet: 16,
   player: { nameKey: 'player.name', width: 32, height: 48, spawn: { x: 1, y: 2 }, speed: 100 },
   follower: { width: 32, height: 48, spawn: { x: 3, y: 4 }, speed: 120, distance: 64 },
   chat: { prompts: [{ id: 'a', textKey: 'prompt.a' }], replies: () => ({ text: { it: 'x', en: 'x' } }) },
@@ -178,6 +179,14 @@ describe('applySettings', () => {
       ...base.residents.map((resident) => ({ ...resident, resident: true })),
     ]);
     expect(config.strings).toEqual(base.strings);
+  });
+
+  it('gives a house its own chat when the base has one, and keeps its director in its room', () => {
+    const own = { prompts: [], replies: base.chat.replies };
+    const room = { ...defaults.houses[1]!, interior: { image: 'r.png', size: { width: 1, height: 1 }, door: { x: 0, width: 1 }, entry: { x: 0, y: 0 }, exit: { x: 0, y: 0, width: 1, height: 1 }, walls: [] } };
+    const config = applySettings({ ...base, chats: { post: own } }, { ...defaults, houses: [defaults.houses[0]!, room] });
+
+    expect(config.directors[0]).toMatchObject({ id: 'post', chat: own, place: 'post' });
   });
 
   it('keeps the residents, whichever houses are shown', () => {

@@ -3,9 +3,8 @@ import { defaultSettings, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
-import { fetchWeather, type Conditions, type Weather } from './core/weather';
+import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
-import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
 import { createSettingsPanel } from './render/settings-panel';
 import { VillageScene } from './render/village-scene';
@@ -17,20 +16,18 @@ const languages = languageStore(() => window.localStorage);
 // Saved settings over the defaults; broken or missing data leaves the defaults.
 const settings = settingsStore(() => window.localStorage, defaultSettings);
 const saved = settings.load();
-const villageConfig = villageConfigFrom(saved);
+const villageConfig = villageConfigFrom(saved, () => tried);
 joystick.dataset.side = saved.joystick;
 
-const showToggle = createLanguageToggle(document.getElementById('language')!, (language) => {
-  languages.save(language);
-  scene.send({ type: 'setLanguage', language });
-});
 const initial = createVillage(villageConfig, languages.load());
-let language = initial.language;
-// Changes show after a restart, which is the explicit apply.
-const setSettingsLanguage = createSettingsPanel({
+const { language } = initial;
+document.documentElement.lang = language;
+// The language is chosen in the settings; like the rest, it shows after a restart, which is the explicit apply.
+createSettingsPanel({
   panel: document.getElementById('settings')!,
   opener: document.getElementById('settings-open')!,
   saved,
+  language,
   text: (key) => villageConfig.strings[language][key] ?? key,
   apply: (next) => {
     settings.save(next);
@@ -43,16 +40,11 @@ const setSettingsLanguage = createSettingsPanel({
     window.location.reload();
   },
 });
-const showLanguage: typeof showToggle = (next, label) => {
-  language = next;
-  showToggle(next, label);
-  setSettingsLanguage(next);
-};
 const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showChat,
-  showLanguage,
   weather,
+  city: saved.weather.city,
 });
 
 // Two buttons to try each weather and temperature, starting from the real ones.
@@ -64,7 +56,7 @@ const TEMPERATURE_START = 10;
 const weatherTry = document.getElementById('weather-try')!;
 const [colder, warmer] = document.querySelectorAll<HTMLButtonElement>('#temperature-try button');
 const temperatureShown = document.querySelector('#temperature-try output')!;
-let tried: Conditions = { weather: 'sun', celsius: null };
+let tried: Conditions = CALM_CONDITIONS;
 const showLabels = (): void => {
   weatherTry.textContent = WEATHER_ICONS[tried.weather];
   temperatureShown.textContent = tried.celsius === null ? '?°' : `${Math.round(tried.celsius)}°`;
@@ -80,7 +72,9 @@ void weather.then((real) => {
   showLabels();
 });
 weatherTry.addEventListener('click', () => {
-  tried = { ...tried, weather: WEATHER_ORDER[(WEATHER_ORDER.indexOf(tried.weather) + 1) % WEATHER_ORDER.length]! };
+  const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(tried.weather) + 1) % WEATHER_ORDER.length]!;
+  // The screen shows what the sky looks like, so a tried weather brings its own sky.
+  tried = { ...tried, weather: next, sky: next === 'sun' ? 'clear' : next };
   showTried();
 });
 const changeTemperature = (by: number) => (): void => {

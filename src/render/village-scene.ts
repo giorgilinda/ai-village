@@ -19,13 +19,25 @@ import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { coverAfter, snowy } from '../core/snow';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
+import {
+  ANEMOMETER_FRAMES,
+  barometerFrame,
+  beaconBlinks,
+  ROOM_NEEDLE_FRAMES,
+  rainGaugeFrame,
+  spinFps,
+  thermometerFrame,
+  vaneFrame,
+  type Instruments,
+} from '../core/instruments';
 import { CALM_CONDITIONS, type Conditions } from '../core/weather';
+import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import { drawGround } from './ground';
-import type { ShowLanguage } from './language-toggle';
 import { Walker } from './walker';
 import { WeatherLayer } from './weather-layer';
+import { WeatherScreen } from './weather-screen';
 
 /** Over everything that is sorted by how far down the map it is. */
 const NAME_DEPTH = 1_000_000;
@@ -33,6 +45,8 @@ const NAME_DEPTH = 1_000_000;
 const BIRD_DEPTH = NAME_DEPTH - 1;
 /** The rooms are drawn this far to the east of the village, out of its way: the player is moved there to go inside. */
 const ROOM_ORIGIN = 10_000;
+/** Each room has a place of its own, this far from the last, wider than any room. */
+const ROOM_STRIDE = 1_000;
 /** How far below the top of a pole the flag starts, in map pixels. */
 const FLAG_DROP = 6;
 const FOUNTAIN_FRAMES_PER_SECOND = 8;
@@ -41,6 +55,10 @@ const OVER = 0.001;
 /** On the ground: over the grass and the square, under every character. */
 const PILE_DEPTH = 0.5;
 const PRINT_DEPTH = 0.6;
+/** Over the building and its snow. */
+const INSTRUMENT_DEPTH = 2 * OVER;
+/** The beacon's lit and dark frames each last this long. */
+const BLINK_MS = 500;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
 
@@ -62,12 +80,27 @@ interface Character {
   labelY: number;
 }
 
+/** The sprites of a weather house's instruments. */
+interface InstrumentSprites {
+  thermometer: Phaser.GameObjects.Sprite;
+  barometer: Phaser.GameObjects.Sprite;
+  vane: Phaser.GameObjects.Sprite;
+  anemometer: Phaser.GameObjects.Sprite;
+  rainGauge: Phaser.GameObjects.Sprite;
+  beacon: Phaser.GameObjects.Sprite;
+  board: Phaser.GameObjects.Sprite;
+  cells: Instruments['board']['cells'];
+  /** The building's top left. */
+  origin: Point;
+}
+
 /** The HTML laid over the canvas. */
 export interface Overlays {
   showChat: ShowChat;
-  showLanguage: ShowLanguage;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
+  /** The chosen city, as the screen of a weather room names it. */
+  city: string;
 }
 
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
@@ -86,6 +119,14 @@ export class VillageScene extends Phaser.Scene {
   /** One for each window of each room. */
   private readonly windowLayers: WeatherLayer[] = [];
   private conditions = CALM_CONDITIONS;
+  private readonly instruments: InstrumentSprites[] = [];
+  /** The needles of the barometers on the walls of the weather rooms. */
+  private readonly needles: Phaser.GameObjects.Sprite[] = [];
+  /** The forecast on the big screen of each weather room. */
+  private readonly screens: WeatherScreen[] = [];
+  /** How far the anemometer's cups have turned, in frames. */
+  private cupTurn = 0;
+  private clockMs = 0;
   /** How much snow lies, from 0 to 1; it settles and melts slowly. */
   private cover = 0;
   private readonly snowLayers: Snowy[] = [];
@@ -113,7 +154,7 @@ export class VillageScene extends Phaser.Scene {
     const { map, buildings, player, follower } = this.config;
     const { square, trees, ground, fence, gate, snow } = map;
     const stills = [
-      ...(snow ? [snow.ground, snow.trees, snow.fountain, snow.piles.image, ...Object.values(snow.buildings)] : []),
+      ...(snow ? [snow.ground, snow.trees, snow.fountain, ...Object.values(snow.buildings)] : []),
       ground.image,
       square?.image,
       trees?.image,
@@ -140,11 +181,20 @@ export class VillageScene extends Phaser.Scene {
     }
     for (const { interior } of buildings) {
       if (!interior) continue;
-      for (const { image } of meeting(interior.kit, interior.kit.maxDirectors).pieces) this.load.image(image, assetUrl(image));
+      if (interior.kit) for (const { image } of meeting(interior.kit, interior.kit.maxDirectors).pieces) this.load.image(image, assetUrl(image));
       this.load.image(interior.image, assetUrl(interior.image));
+      const { screen, needle } = interior.instruments ?? {};
+      if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
+      if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
       for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
         sheet(image, frame.width, frame.height);
       }
+    }
+    for (const { decor } of buildings) {
+      const { instruments } = decor ?? {};
+      if (!instruments) continue;
+      const { board, ...strips } = instruments;
+      for (const { image, frame } of [board, ...Object.values(strips)]) sheet(image, frame.width, frame.height);
     }
     if (snow) {
       for (const { image, frame } of [snow.snowmen, snow.piles, snow.footprints]) sheet(image, frame.width, frame.height);
@@ -195,6 +245,56 @@ export class VillageScene extends Phaser.Scene {
   showConditions(conditions: Conditions): void {
     this.conditions = conditions;
     for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.show(conditions.weather);
+    for (const sprites of this.instruments) this.showInstruments(sprites);
+    this.showNeedles();
+    this.showScreens();
+  }
+
+  /** The big screens tell the forecast in the language of the village. */
+  private showScreens(): void {
+    const screen = screenFrom(this.conditions, this.overlays.city, this.state.language);
+    for (const big of this.screens) big.show(screen);
+  }
+
+  /** The wall barometers read the pressure; with no reading, the needle is left out. */
+  private showNeedles(): void {
+    const frame = barometerFrame(this.conditions.air.hPa, ROOM_NEEDLE_FRAMES);
+    for (const sprite of this.needles) {
+      sprite.setVisible(frame !== null);
+      if (frame !== null) sprite.setFrame(frame);
+    }
+  }
+
+  /** Where a room's own pixels begin, in the map's. */
+  private roomOrigin(place: string): number {
+    const rooms = this.config.buildings.filter(({ interior }) => interior);
+    return ROOM_ORIGIN + ROOM_STRIDE * rooms.findIndex(({ id }) => id === place);
+  }
+
+  /** What each dial reads; the cups and the beacon move with the clock instead, in `turnInstruments`. */
+  private showInstruments({ thermometer, barometer, vane, rainGauge, board, cells, origin }: InstrumentSprites): void {
+    const { weather, celsius, air } = this.conditions;
+    // A dial with no reading is left blank.
+    for (const [sprite, frame] of [
+      [thermometer, thermometerFrame(celsius)],
+      [barometer, barometerFrame(air.hPa)],
+      [vane, vaneFrame(air.windFrom)],
+    ] as const) {
+      sprite.setVisible(frame !== null);
+      if (frame !== null) sprite.setFrame(frame);
+    }
+    rainGauge.setFrame(rainGaugeFrame(air, weather));
+    board.setPosition(origin.x + cells[weather].x, origin.y + cells[weather].y);
+  }
+
+  private turnInstruments(deltaMs: number): void {
+    this.clockMs += deltaMs;
+    this.cupTurn += (spinFps(this.conditions.air.windKmh) * deltaMs) / 1000;
+    const lit = beaconBlinks(this.conditions.weather) && Math.floor(this.clockMs / BLINK_MS) % 2 === 1;
+    for (const { anemometer, beacon } of this.instruments) {
+      anemometer.setFrame(Math.floor(this.cupTurn) % ANEMOMETER_FRAMES);
+      beacon.setFrame(lit ? 1 : 0);
+    }
   }
 
   /** Queues input from outside the canvas for the next step. */
@@ -205,6 +305,7 @@ export class VillageScene extends Phaser.Scene {
   update(time: number, deltaMs: number): void {
     this.flyBirds(time / 1000);
     const dtMs = Math.min(deltaMs, MAX_TICK_MS);
+    this.turnInstruments(dtMs);
     this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
   }
 
@@ -222,8 +323,10 @@ export class VillageScene extends Phaser.Scene {
     return { id, props, walker, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
-  private placeCharacter(character: Character, at: Point, deltaMs: number): void {
+  /** standing is the middle of the feet; the figure is drawn up from there. */
+  private placeCharacter(character: Character, standing: Point, deltaMs: number): void {
     const { id, props, walker, label, labelY } = character;
+    const at = { x: standing.x, y: standing.y - (character.halfHeight - this.config.feet / 2) };
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs);
     const worn = propsFor(id, this.conditions, this.season, this.state.place !== null);
@@ -361,27 +464,39 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
-  /** Each room, with its table laid for the directors of the houses, and its fire. */
+  /** Each room, with its table laid for the directors of the houses if it has one, and its fire and instruments. */
   private drawRooms(): void {
     const seated = this.config.directors.filter(({ resident }) => !resident).length;
-    for (const { interior } of this.config.buildings) {
+    for (const { id, interior } of this.config.buildings) {
       if (!interior) continue;
-      this.add.image(ROOM_ORIGIN, 0, interior.image).setOrigin(0).setDepth(-1);
-      for (const { image, x, y, depth } of meeting(interior.kit, seated).pieces) {
-        this.add.image(ROOM_ORIGIN + x, y, image).setOrigin(0).setDepth(depth);
+      const origin = this.roomOrigin(id);
+      this.add.image(origin, 0, interior.image).setOrigin(0).setDepth(-1);
+      if (interior.kit) {
+        for (const { image, x, y, depth } of meeting(interior.kit, seated).pieces) {
+          this.add.image(origin + x, y, image).setOrigin(0).setDepth(depth);
+        }
       }
-      const { fire } = interior;
-      if (!fire) continue;
-      this.loop(fire.glow, ROOM_ORIGIN + fire.glowAt.x, fire.glowAt.y, 0, 0).setDepth(1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
-      this.loop(fire.flames, ROOM_ORIGIN + fire.flamesAt.x, fire.flamesAt.y, 0, 0).setDepth(150);
+      const { fire, instruments } = interior;
+      if (fire) {
+        this.loop(fire.glow, origin + fire.glowAt.x, fire.glowAt.y, 0, 0).setDepth(1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
+        this.loop(fire.flames, origin + fire.flamesAt.x, fire.flamesAt.y, 0, 0).setDepth(150);
+      }
+      if (instruments) {
+        // Over the room's picture, under whoever walks in front of them.
+        this.screens.push(new WeatherScreen(this, origin, instruments.screen));
+        const { needle } = instruments;
+        const sprite = this.add.sprite(origin + needle.at.x, needle.at.y, needle.image).setOrigin(0).setDepth(-0.5);
+        this.needles.push(sprite);
+        this.showNeedles();
+      }
     }
   }
 
   /** The weather outside, seen through the glass of each room's windows. */
   private drawWindowWeather(): void {
-    for (const { interior } of this.config.buildings) {
+    for (const { id, interior } of this.config.buildings) {
       for (const { x, y, width, height } of interior?.windows ?? []) {
-        const glass = new Phaser.Geom.Rectangle(ROOM_ORIGIN + x, y, width, height);
+        const glass = new Phaser.Geom.Rectangle(this.roomOrigin(id) + x, y, width, height);
         const shape = this.make.graphics({}, false).fillRect(glass.x, glass.y, glass.width, glass.height);
         const layer = new WeatherLayer(this, { mask: shape.createGeometryMask(), tintScale: 2.5 });
         layer.follow(glass);
@@ -399,6 +514,7 @@ export class VillageScene extends Phaser.Scene {
       // Over the roof, which is drawn at the building's own depth.
       this.loop(ambient.smoke, x + decor.chimney.x, y + decor.chimney.y, 0.5, 1).setDepth(NAME_DEPTH - 2);
     }
+    if (decor.instruments) this.drawInstruments(decor.instruments, x, y);
     if (decor.flagpole) {
       const { column, row } = decor.flagpole;
       const foot = { x: column * tile + tile / 2, y: (row + 1) * tile };
@@ -407,6 +523,25 @@ export class VillageScene extends Phaser.Scene {
       // The flag hangs from the ball at the top of the pole, streaming to the right.
       this.loop(ambient.flag, foot.x, top + FLAG_DROP, 0, 0).setDepth(foot.y);
     }
+  }
+
+  /** The gauges of a weather house, laid over its art where the art leaves them bare. */
+  private drawInstruments({ board, ...strips }: Instruments, x: number, y: number): void {
+    const place = ({ image, at }: { image: string; at: Point }) =>
+      this.add.sprite(x + at.x, y + at.y, image).setOrigin(0).setDepth(INSTRUMENT_DEPTH);
+    const sprites: InstrumentSprites = {
+      thermometer: place(strips.thermometer),
+      barometer: place(strips.barometer),
+      vane: place(strips.vane),
+      anemometer: place(strips.anemometer),
+      rainGauge: place(strips.rainGauge),
+      beacon: place(strips.beacon),
+      board: place({ image: board.image, at: { x: 0, y: 0 } }),
+      cells: board.cells,
+      origin: { x, y },
+    };
+    this.instruments.push(sprites);
+    this.showInstruments(sprites);
   }
 
   /** A sprite that plays all the frames of its image, over and over. */
@@ -463,10 +598,10 @@ export class VillageScene extends Phaser.Scene {
 
   /** Rewrites the painted text, which Phaser redraws only when it changes. */
   private showLanguageText(): void {
-    const { captions, language, player } = this.state;
+    const { captions, player } = this.state;
     this.playerSprite.label.setText(player.name);
     for (const [id, name] of this.buildingNames) name.setText(captions.buildings[id]!);
-    this.overlays.showLanguage(language, captions.languageToggle);
+    this.showScreens();
   }
 
   private advance(events: VillageEvent[], deltaMs: number): void {
@@ -483,13 +618,15 @@ export class VillageScene extends Phaser.Scene {
 
     const { player, camera, place } = this.state;
     // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.
-    const shift = place ? ROOM_ORIGIN : 0;
+    const shift = place ? this.roomOrigin(place) : 0;
     this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs);
     this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs);
     for (const director of this.state.directors) {
       const character = this.directorSprites.get(director.id)!;
       character.walker.turn(director.facing);
-      this.placeCharacter(character, director, deltaMs);
+      // One who stays in a room is at the room's pixels, wherever the room is drawn.
+      const home = this.config.directors.find(({ id }) => id === director.id)?.place;
+      this.placeCharacter(character, home ? { ...director, x: director.x + this.roomOrigin(home) } : director, deltaMs);
     }
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);

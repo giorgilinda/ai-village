@@ -9,13 +9,13 @@ const strings = {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta',
     'chat.close': 'Chiudi',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
-    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'language.label': 'Lingua',
+    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto',
   },
   en: {
     'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office',
     'chat.close': 'Close',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
-    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'language.label': 'Language',
+    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing',
   },
 };
 
@@ -28,6 +28,7 @@ const config: VillageConfig = {
     replies: mockReplies(strings),
   },
   nameMs: 3000,
+  feet: 40,
   map: {
     width: 1000,
     height: 2000,
@@ -95,6 +96,24 @@ describe('village core', () => {
     });
   });
 
+  describe('feet', () => {
+    // The 40 pixel figure has 10 pixels of feet, so the head goes over what the feet stand at.
+    const small: VillageConfig = { ...config, feet: 10, player: { ...config.player, spawn: { x: 650, y: 900 } } };
+
+    it('stops with the feet at the foot of a building, not the head', () => {
+      // The hall's bottom edge is at 700; the middle of the feet is half their height below it.
+      expect(step(small, createVillage(small), up(60)).player).toMatchObject({ x: 650, y: 705 });
+    });
+
+    it('goes through a gap as high as the feet', () => {
+      const gap: VillageConfig = { ...small, map: { ...small.map, trees: { image: 'tree.png', at: [{ column: 60, row: 85 }, { column: 60, row: 87 }] } } };
+      // Trees at 850-860 and 870-880, with 10 pixels between them: the feet fit, the whole body would not.
+      const state = step(gap, { ...createVillage(gap), player: { ...createVillage(gap).player, x: 580, y: 865 } }, right(0.5));
+
+      expect(state.player.x).toBeGreaterThan(620);
+    });
+  });
+
   describe('directors', () => {
     // 585-615 x 880-920, on the row the player walks along from the spawn point.
     const post = {
@@ -137,7 +156,7 @@ describe('village core', () => {
       });
 
       it('answers in the active language', () => {
-        const state = talk(tapDirector, { type: 'prompt', prompt: 'brief' }, { type: 'setLanguage', language: 'en' });
+        const state = step(withPost, createVillage(withPost, 'en'), [tapDirector, { type: 'prompt', prompt: 'brief' }]);
 
         expect(state.chat?.messages).toEqual([
           { from: 'player', author: 'Test player', text: 'The briefing?' },
@@ -400,32 +419,22 @@ describe('village core', () => {
   });
 
   describe('language', () => {
-    const english: VillageEvent = { type: 'setLanguage', language: 'en' };
-
     it('starts with the painted names in Italian', () => {
       const state = createVillage(config);
 
-      expect(state.captions).toEqual({
-        buildings: { hall: 'Municipio', post: 'Posta' },
-        languageToggle: 'Lingua',
-      });
+      expect(state.captions).toEqual({ buildings: { hall: 'Municipio', post: 'Posta' } });
     });
 
-    it('switches every visible string, and back again', () => {
-      const italian = step(config, createVillage(config), [
+    it('shows every visible string in the chosen language', () => {
+      const state = step(config, createVillage(config, 'en'), [
         { type: 'tap', building: 'hall' },
         { type: 'tapFollower' },
         { type: 'prompt', prompt: 'mail' },
       ]);
 
-      const state = step(config, italian, [english]);
-
       expect(state.language).toBe('en');
       expect(state.player.name).toBe('Test player');
-      expect(state.captions).toEqual({
-        buildings: { hall: 'Town hall', post: 'Post office' },
-        languageToggle: 'Language',
-      });
+      expect(state.captions).toEqual({ buildings: { hall: 'Town hall', post: 'Post office' } });
       expect(state.chat).toEqual({
         name: 'Aiutante',
         close: 'Close',
@@ -435,18 +444,6 @@ describe('village core', () => {
           { from: 'follower', author: 'Aiutante', text: 'Two made-up letters' },
         ],
       });
-      expect(step(config, state, [{ type: 'setLanguage', language: 'it' }])).toEqual(italian);
-    });
-
-    it('moves nobody and leaves the chat as it was', () => {
-      const before = run(...right(1), { type: 'tapFollower' });
-
-      const after = step(config, before, [english]);
-
-      expect(after.player).toMatchObject({ x: before.player.x, y: before.player.y });
-      expect(after.follower).toEqual(before.follower);
-      expect(after.camera).toEqual(before.camera);
-      expect(after.chatOpen).toBe(true);
     });
 
     it('restores the saved choice', () => {
@@ -732,6 +729,38 @@ describe('a room behind a door', () => {
     const state = step(crowded, start, [{ type: 'move', x: 0, y: 1 }, { type: 'tick', dtMs: 1000 }]);
 
     expect(state.player.y).toBeGreaterThan(150);
+  });
+
+  describe('a director who stays in the room', () => {
+    const director = { chat: config.chat, id: 'weather', name: 'Nuvola', sheet: 's.png', width: 30, height: 40, position: { x: 200, y: 200 }, place: 'hall' };
+    const withDirector = { ...housed, directors: [director] };
+
+    it('is in the way inside the room', () => {
+      const state = step(withDirector, step(withDirector, createVillage(withDirector), up(2)), up(10));
+
+      expect(state.place).toBe('hall');
+      // The player's top meets the director's bottom.
+      expect(state.player.y).toBeCloseTo(240);
+    });
+
+    it('is not in the way in the village, whatever the room pixels say', () => {
+      const out = { ...withDirector, directors: [{ ...director, position: { x: 500, y: 850 } }] };
+      const start = { ...createVillage(out), player: { ...createVillage(out).player, x: 500, y: 900 } };
+      const state = step(out, start, up(1));
+
+      expect(state.player.y).toBeCloseTo(800);
+    });
+  });
+
+  it('can have no table, for a room that does not meet', () => {
+    const { kit: _table, ...bare } = housed.buildings[0]!.interior!;
+    const open = { ...housed, buildings: [{ ...housed.buildings[0]!, interior: bare }] };
+    const start = { ...createVillage(open), place: 'hall', player: { ...createVillage(open).player, x: 200, y: 200 } };
+    const state = step(open, start, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 700 }]);
+
+    // Where the table would stand, the player walks through, up to the wall.
+    expect(state.player.y).toBeLessThan(150);
+    expect(state.player.y).toBeGreaterThanOrEqual(120);
   });
 });
 

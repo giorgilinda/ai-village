@@ -1,6 +1,7 @@
 // The settings: everything the owner may want to change, with defaults. Stored in the browser, never
 // anything secret. The storage is handed in, as the core has no browser.
 
+import type { ChatConfig } from './chat';
 import type { InteriorConfig } from './interior';
 import type { KeyValueStorage } from './language';
 import {
@@ -69,6 +70,8 @@ export interface VillageSettings {
 
 /** The village without what the settings decide. */
 export type VillageBase = Omit<VillageConfig, 'buildings' | 'directors' | 'defaultLanguage' | 'follower' | 'player'> & {
+  /** What a house's director talks about, by the house's id, where it is not the common chat. */
+  chats?: Record<string, ChatConfig>;
   follower: Omit<FollowerConfig, 'name' | 'sheet'>;
   player: Omit<VillageConfig['player'], 'sheet'>;
   /** Characters who stand in the village whichever houses are shown, such as the bodyguard. */
@@ -101,7 +104,10 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
       ...(interior ? { interior } : {}),
     })),
     directors: [
-      ...shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
+      // A director whose house has a room stays in it.
+      ...shown.flatMap(({ id, director, interior }): DirectorConfig[] =>
+        director ? [{ ...director, id, chat: base.chats?.[id] ?? base.chat, ...(interior ? { place: id } : {}) }] : [],
+      ),
       ...base.residents.map((resident): DirectorConfig => ({ ...resident, resident: true })),
     ],
   };

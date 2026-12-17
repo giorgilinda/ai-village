@@ -1,13 +1,16 @@
-import { mockReplies } from './core/chat';
+import { mockReplies, type ChatConfig } from './core/chat';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
+import type { Instruments, ScreenLayout } from './core/instruments';
 import type { InteriorConfig, TableKit } from './core/interior';
 import type { VillageConfig } from './core/village';
+import { WEATHER_QUESTIONS, weatherReplies } from './core/weather-talk';
+import type { Conditions } from './core/weather';
 
 const strings: VillageConfig['strings'] = {
   it: {
     'character.player': 'Tu',
     'building.townHall': 'Municipio',
-    'language.label': 'Lingua',
+    'building.weather': 'Casa del meteo',
     'chat.close': 'Chiudi',
     'settings.open': 'Impostazioni',
     'settings.title': 'Impostazioni',
@@ -42,6 +45,10 @@ const strings: VillageConfig['strings'] = {
     'prompt.emails': 'Ci sono email importanti?',
     'prompt.unsubscribe': 'Da cosa posso disiscrivermi?',
     'prompt.calendar': 'Cosa ho in calendario oggi?',
+    'prompt.weather-now': "Com'è il tempo adesso?",
+    'prompt.weather-today': 'Che tempo farà oggi?',
+    'prompt.weather-tomorrow': 'E domani?',
+    'prompt.weather-umbrella': "Mi serve l'ombrello?",
     'reply.emails':
       'Due email sembrano importanti: la bolletta della luce in scadenza venerdì e Mario Rossi che chiede di spostare la riunione.',
     'reply.unsubscribe':
@@ -51,7 +58,7 @@ const strings: VillageConfig['strings'] = {
   en: {
     'character.player': 'You',
     'building.townHall': 'Town hall',
-    'language.label': 'Language',
+    'building.weather': 'Weather house',
     'chat.close': 'Close',
     'settings.open': 'Settings',
     'settings.title': 'Settings',
@@ -86,6 +93,10 @@ const strings: VillageConfig['strings'] = {
     'prompt.emails': 'Any important emails?',
     'prompt.unsubscribe': 'What can I unsubscribe from?',
     'prompt.calendar': "What's in my calendar today?",
+    'prompt.weather-now': 'How is the weather now?',
+    'prompt.weather-today': 'What will it be like today?',
+    'prompt.weather-tomorrow': 'And tomorrow?',
+    'prompt.weather-umbrella': 'Do I need an umbrella?',
     'reply.emails':
       'Two emails look important: the electricity bill due on Friday, and Mario Rossi asking to move the meeting.',
     'reply.unsubscribe':
@@ -101,8 +112,10 @@ const base: VillageBase = {
     height: 1920,
     tile: 32,
     ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
-    // From the town hall's door southwards, down to the gate; the next house goes beside it.
+    // From the town hall's door southwards, down to the gate; the weather house's path joins it at the square.
     paths: [
+      { column: 5, row: 24, columns: 2, rows: 3 },
+      { column: 5, row: 27, columns: 6, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
       // The last stretch, as wide as the gate's opening.
       { column: 14, row: 55, columns: 3, rows: 5 },
@@ -131,7 +144,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -150,7 +163,7 @@ const base: VillageBase = {
           { x: 780, y: 1100, frame: 0 },
           { x: 200, y: 1400, frame: 1 },
           { x: 760, y: 1500, frame: 2 },
-          { x: 120, y: 700, frame: 0 },
+          { x: 70, y: 1000, frame: 0 },
         ],
       },
       // Each print lasts a few seconds, the oldest going first.
@@ -186,18 +199,20 @@ const base: VillageBase = {
     },
   },
   nameMs: 3000,
+  // A third of the 48 pixels of a figure: the head can go over what the feet stand beside.
+  feet: 16,
   player: {
     nameKey: 'character.player',
     width: 32,
     height: 48,
     // In the square, just below the fountain.
-    spawn: { x: 480, y: 1032 },
+    spawn: { x: 480, y: 1048 },
     speed: 176,
   },
   follower: {
     width: 32,
     height: 48,
-    spawn: { x: 416, y: 1032 },
+    spawn: { x: 416, y: 1048 },
     speed: 220,
     distance: 64,
   },
@@ -218,7 +233,7 @@ const base: VillageBase = {
       sheet: 'bodyguard-walk.png',
       width: 32,
       height: 48,
-      position: { x: 496, y: 1780 },
+      position: { x: 496, y: 1796 },
       // He says little.
       chat: {
         prompts: ['who', 'doing', 'quiet', 'exit'].map((id) => ({ id: `guard-${id}`, textKey: `prompt.guard-${id}` })),
@@ -262,8 +277,8 @@ const townHallRoom: InteriorConfig = {
   size: { width: 640, height: 384 },
   // The door in the front of the building, under the clock tower.
   door: { x: 96, width: 64 },
-  entry: { x: 320, y: 342 },
-  exit: { x: 288, y: 352, width: 64, height: 32 },
+  entry: { x: 320, y: 358 },
+  exit: { x: 288, y: 368, width: 64, height: 16 },
   walls: [
     // The back wall, the side walls, the fireplace, and the pots of the plants.
     { x: 0, y: 0, width: 640, height: 150 },
@@ -288,6 +303,61 @@ const townHallRoom: InteriorConfig = {
   },
 };
 
+/** Where each instrument sits on the house's art, in its pixels. The art's own dials are left bare for these. */
+const weatherInstruments: Instruments = {
+  thermometer: { image: 'weather-house-thermometer-12f.png', frame: { width: 4, height: 35 }, at: { x: 58, y: 129 } },
+  barometer: { image: 'weather-house-barometer-9f.png', frame: { width: 16, height: 16 }, at: { x: 113, y: 140 } },
+  vane: { image: 'weather-house-vane-8f.png', frame: { width: 40, height: 16 }, at: { x: 76, y: 0 } },
+  anemometer: { image: 'weather-house-anemometer-6f.png', frame: { width: 24, height: 16 }, at: { x: 128, y: 12 } },
+  rainGauge: { image: 'weather-house-raingauge-6f.png', frame: { width: 7, height: 10 }, at: { x: 13, y: 172 } },
+  beacon: { image: 'weather-house-beacon-2f.png', frame: { width: 10, height: 10 }, at: { x: 47, y: 17 } },
+  // The board's cells: the sun, the rain and the snow, each with its icon.
+  board: {
+    image: 'weather-house-board-highlight.png',
+    frame: { width: 20, height: 13 },
+    cells: { sun: { x: 135, y: 132 }, rain: { x: 135, y: 142 }, snow: { x: 154, y: 142 } },
+  },
+};
+
+/** In the room's own pixels, from the room's layout that came with the art. */
+/** The forecast on the big screen of the weather room; the art leaves the screen dark. */
+const weatherScreen: ScreenLayout = {
+  icons: { large: { image: 'weather-icons-32.png', size: 32 }, small: { image: 'weather-icons-16.png', size: 16 } },
+  header: { x: 212, y: 22, width: 220, height: 14 },
+  title: { x: 218, y: 24 },
+  date: { x: 426, y: 24 },
+  now: { icon: { x: 224, y: 44 }, temperature: { x: 224, y: 80 }, text: { x: 224, y: 93 }, wind: { x: 224, y: 106 } },
+  cards: { first: { x: 296, y: 40, width: 26, height: 80 }, pitch: 28, label: 4, icon: 19, range: 43 },
+};
+
+const weatherRoom: InteriorConfig = {
+  image: 'interior-weather-house-clean.png',
+  size: { width: 640, height: 384 },
+  // The door in the front of the building, with a little room either side of it.
+  door: { x: 78, width: 36 },
+  entry: { x: 320, y: 352 },
+  exit: { x: 288, y: 366, width: 64, height: 18 },
+  walls: [
+    // The back wall and the side walls, then the cabinet under the screen, the globe, the sandbag of the balloon,
+    // the umbrella stand and the plants. The rug in the middle is for walking on.
+    { x: 0, y: 0, width: 640, height: 166 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 216, y: 166, width: 208, height: 16 },
+    { x: 26, y: 204, width: 36, height: 54 },
+    { x: 588, y: 260, width: 24, height: 16 },
+    { x: 244, y: 338, width: 28, height: 26 },
+    { x: 14, y: 310, width: 42, height: 58 },
+    { x: 590, y: 308, width: 38, height: 60 },
+  ],
+  // The glass of the window in the back wall, inside its frame.
+  windows: [{ x: 468, y: 34, width: 102, height: 84 }],
+  instruments: {
+    screen: weatherScreen,
+    needle: { image: 'weather-room-needle-5f.png', frame: { width: 40, height: 40 }, at: { x: 110, y: 38 } },
+  },
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -308,6 +378,18 @@ export const defaultSettings: VillageSettings = {
       shown: true,
       alwaysShown: true,
     },
+    {
+      id: 'weather',
+      // Left of the town hall; its door, in the middle of the front, lines up with the path to the square.
+      area: { column: 3, row: 18, columns: 6, rows: 6 },
+      image: 'weather-house-clean.png',
+      nameKey: 'building.weather',
+      interior: weatherRoom,
+      decor: { instruments: weatherInstruments },
+      shown: true,
+      // Beside the rug, under the screen. The name is a choice to change in the settings, or here.
+      director: { name: 'Nuvola', sheet: 'weather-director-walk.png', width: 32, height: 48, position: { x: 380, y: 248 } },
+    },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
@@ -315,6 +397,11 @@ export const defaultSettings: VillageSettings = {
 };
 
 /** The village, built from the settings saved in the browser over the defaults. */
-export function villageConfigFrom(settings: VillageSettings): VillageConfig {
-  return applySettings(base, settings);
+export function villageConfigFrom(settings: VillageSettings, conditions: () => Conditions): VillageConfig {
+  const weather: ChatConfig = {
+    prompts: WEATHER_QUESTIONS.map((id) => ({ id, textKey: `prompt.${id}` })),
+    // The conditions are asked for at each question, as they arrive after the village is built.
+    replies: weatherReplies(conditions),
+  };
+  return applySettings({ ...base, chats: { weather } }, settings);
 }

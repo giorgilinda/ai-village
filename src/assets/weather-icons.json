@@ -1,0 +1,14 @@
+{
+ "order": [
+  "clear",
+  "partly",
+  "cloudy",
+  "rain",
+  "storm",
+  "snow",
+  "fog",
+  "wind",
+  "night"
+ ],
+ "note": "frames in this order; 32x32 for the current weather, 16x16 for the day cards"
+}

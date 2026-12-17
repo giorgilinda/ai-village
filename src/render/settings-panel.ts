@@ -16,6 +16,8 @@ export interface SettingsPanelOptions {
   opener: HTMLElement;
   /** The settings in use, to start editing from. */
   saved: VillageSettings;
+  /** The language on screen, which the language field starts from. */
+  language: Language;
   /** The text for a key, in the language on screen. */
   text: (key: string) => string;
   /** Called with checked settings; the village is expected to start over with them. */
@@ -26,13 +28,13 @@ export interface SettingsPanelOptions {
 
 /**
  * The HTML settings screen. It edits a draft, and nothing changes in the village until Apply, which
- * hands over checked settings. Changing language redraws it, keeping what was typed.
+ * hands over checked settings.
  */
-export function createSettingsPanel(options: SettingsPanelOptions): (language: Language) => void {
-  const { panel, opener, saved, text, apply, reset } = options;
+export function createSettingsPanel(options: SettingsPanelOptions): void {
+  const { panel, opener, saved, language, text, apply, reset } = options;
   let draft = saved;
   let errors: SettingsErrors = {};
-  let shown: Language = saved.language;
+  opener.setAttribute('aria-label', text('settings.open'));
 
   /** A field's caption, its control and its error message, if it has one. */
   const row = (caption: string, field: string, control: HTMLElement): HTMLElement => {
@@ -156,7 +158,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
   };
 
   onPress(opener, () => {
-    draft = { ...saved, language: shown };
+    draft = { ...saved, language };
     errors = {};
     draw();
     panel.hidden = false;
@@ -164,12 +166,4 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
     panel.tabIndex = -1;
     panel.focus();
   });
-
-  return (language) => {
-    opener.setAttribute('aria-label', text('settings.open'));
-    if (language === shown) return;
-    shown = language;
-    draft = { ...draft, language };
-    if (!panel.hidden) draw();
-  };
 }

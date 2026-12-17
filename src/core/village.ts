@@ -6,6 +6,7 @@ import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fen
 import { meeting, type InteriorConfig } from './interior';
 import { clearBetween, follow } from './follower';
 import type { FootprintsConfig } from './footprints';
+import type { Instruments } from './instruments';
 
 /** Who the chat is with when it is the chief of staff. */
 const FOLLOWER = 'follower';
@@ -64,6 +65,8 @@ export interface BuildingDecor {
   chimney?: Point;
   /** The tile a flagpole stands on; the pole is solid. */
   flagpole?: Tile;
+  /** The gauges and dials of a weather house. */
+  instruments?: Instruments;
 }
 
 export interface BuildingConfig {
@@ -101,6 +104,8 @@ export interface DirectorConfig extends Size {
   name: string;
   /** The centre of the body, in map pixels. */
   position: Point;
+  /** The building whose room they stay in, standing at `position` in the room's own pixels; none: out in the village. */
+  place?: string;
   /** Lives in the village rather than in a house, so has no seat at the meeting table. */
   resident?: true;
 }
@@ -152,6 +157,11 @@ export interface VillageConfig {
   chat: ChatConfig;
   /** How long, in milliseconds, a tapped name stays on screen. 0 shows no names. */
   nameMs: number;
+  /**
+   * How tall a character's feet are, in map pixels: the bottom of the figure, which is what bumps into things, so that
+   * the head can go over a house or a tree. A character's x and y are the middle of its feet.
+   */
+  feet: number;
   /** speed is in map pixels per second. */
   player: CharacterConfig & { spawn: Point; speed: number };
   defaultLanguage: Language;
@@ -170,7 +180,6 @@ export type VillageEvent =
   | { type: 'closeChat' }
   /** Opens the gate if it is closed, and closes it if it is open. It stays shut while someone stands in it. */
   | { type: 'toggleGate' }
-  | { type: 'setLanguage'; language: Language }
   /** A prompt chosen in the open chat, by its id. */
   | { type: 'prompt'; prompt: string }
   /** The size of the screen area the village is drawn in, in screen pixels. */
@@ -180,13 +189,12 @@ export type VillageEvent =
 export interface Captions {
   /** By building id. */
   buildings: Record<string, string>;
-  languageToggle: string;
 }
 
 export interface VillageState {
   language: Language;
   captions: Captions;
-  /** x and y are the centre of the character, in map pixels. */
+  /** x and y are the centre of the character's feet, in map pixels. */
   player: Point & { name: string };
   movement: Point;
   follower: Point & { name: string };
@@ -271,13 +279,6 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return { ...state, chatOpen: false };
     case 'toggleGate':
       return toggleGate(config, state);
-    case 'setLanguage':
-      return {
-        ...state,
-        language: event.language,
-        captions: captionsIn(config, event.language),
-        player: { ...state.player, name: translate(config, event.language, config.player.nameKey) },
-      };
     case 'prompt':
       return state.chatOpen ? withReply(config, state, event.prompt) : state;
     case 'viewport':
@@ -291,7 +292,7 @@ function toggleGate(config: VillageConfig, state: VillageState): VillageState {
   if (!state.gateOpen) return { ...state, gateOpen: true };
   const shut = gateWalls(gate, tile, false);
   const inTheWay = [state.player, state.follower].some((who) =>
-    shut.some((wall) => touches(wall, { x: who.x - config.player.width / 2, y: who.y - config.player.height / 2, width: config.player.width, height: config.player.height })),
+    shut.some((wall) => touches(wall, { x: who.x - config.player.width / 2, y: who.y - config.feet / 2, width: config.player.width, height: config.feet })),
   );
   return inTheWay ? state : { ...state, gateOpen: false };
 }
@@ -304,7 +305,6 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
   const word = (key: TranslationKey): string => translate(config, language, key);
   return {
     buildings: Object.fromEntries(config.buildings.map(({ id, nameKey }) => [id, word(nameKey)])),
-    languageToggle: word('language.label'),
   };
 }
 
@@ -314,17 +314,21 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
   const room = roomOf(config, state.place);
   const bounds: Size = room ? room.size : config.map;
   const walls = room
-    ? [...room.walls, meeting(room.kit, seatedDirectors(config)).table]
+    ? [
+        ...room.walls,
+        ...(room.kit ? [meeting(room.kit, seatedDirectors(config)).table] : []),
+        ...config.directors.filter(({ place }) => place === state.place).map((director) => bodyRect(director, config.feet)),
+      ]
     : [
         ...solidAreas(config).map((area) => areaRect(config, area)),
         ...(config.map.gate ? gateWalls(config.map.gate, config.map.tile, state.gateOpen) : []),
-        ...config.directors.map(bodyRect),
+        ...config.directors.filter(({ place }) => place === undefined).map((director) => bodyRect(director, config.feet)),
       ];
   const { player, path } = walk(config, state, walls, dtMs, bounds);
   const { position, trail } = follow(
-    config.follower,
+    { ...config.follower, height: config.feet },
     { position: state.follower, trail: state.trail },
-    { walls, map: bounds, player: { ...player, width: config.player.width, height: config.player.height }, path },
+    { walls, map: bounds, player: { ...player, width: config.player.width, height: config.feet }, path },
     dtMs,
   );
   return throughDoor(config, {
@@ -361,13 +365,14 @@ function seatedDirectors({ directors }: VillageConfig): number {
 /** Walking into a door goes in; walking into the way out goes back to the village. */
 function throughDoor(config: VillageConfig, state: VillageState): VillageState {
   const { width, height } = config.player;
+  const { feet } = config;
   const inside = findBuilding(config, state.place ?? undefined);
   if (inside?.interior) {
     const { x, y, width: w, height: h } = inside.interior.exit;
     const { player } = state;
     if (player.x < x || player.x > x + w || player.y < y || player.y > y + h) return state;
     const wall = areaRect(config, inside.area);
-    const door = { x: wall.x + inside.interior.door.x + inside.interior.door.width / 2, y: wall.y + wall.height + height / 2 + 4 };
+    const door = { x: wall.x + inside.interior.door.x + inside.interior.door.width / 2, y: wall.y + wall.height + feet / 2 + 4 };
     return arriveAt(state, null, door, { x: door.x, y: door.y + height });
   }
   for (const building of config.buildings) {
@@ -375,7 +380,7 @@ function throughDoor(config: VillageConfig, state: VillageState): VillageState {
     if (!interior || state.movement.y >= 0) continue;
     const wall = areaRect(config, building.area);
     const left = wall.x + interior.door.x;
-    const touching = Math.abs(state.player.y - height / 2 - (wall.y + wall.height)) < 1;
+    const touching = Math.abs(state.player.y - feet / 2 - (wall.y + wall.height)) < 1;
     if (touching && state.player.x >= left && state.player.x <= left + interior.door.width) {
       return arriveAt(state, building.id, interior.entry, { x: interior.entry.x - width, y: interior.entry.y });
     }
@@ -394,9 +399,9 @@ function arriveAt(state: VillageState, place: string | null, player: Point, foll
   };
 }
 
-/** The map pixels a director's body covers. */
-function bodyRect({ position, width, height }: DirectorConfig): Rect {
-  return { x: position.x - width / 2, y: position.y - height / 2, width, height };
+/** The map pixels a director's feet cover. */
+function bodyRect({ position, width }: DirectorConfig, feet: number): Rect {
+  return { x: position.x - width / 2, y: position.y - feet / 2, width, height: feet };
 }
 
 /** Everything that cannot be walked through. */
@@ -446,7 +451,7 @@ function walk(
   bounds: Size,
 ): { player: VillageState['player']; path: Point[] } {
   const { player, movement } = state;
-  const { player: body } = config;
+  const body = { ...config.player, height: config.feet };
   const distance = (body.speed * dtMs) / 1000;
   // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
   const x = advanceAlong('x', player, movement.x * distance, body, walls, bounds);

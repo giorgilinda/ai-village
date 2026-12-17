@@ -44,30 +44,8 @@
         left: calc(24px + env(safe-area-inset-left));
       }
       :root {
-        /* The height left under the language toggle, which the chat must not cover. */
+        /* The height left under the buttons along the top, which the chat must not cover. */
         --below-toggle: calc(100dvh - 60px - env(safe-area-inset-top));
-      }
-      #language {
-        position: fixed;
-        top: calc(8px + env(safe-area-inset-top));
-        right: calc(8px + env(safe-area-inset-right));
-        display: flex;
-        overflow: hidden;
-        border-radius: 22px;
-        background: #fff;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-      }
-      #language button {
-        min-width: 48px;
-        height: 44px;
-        border: 0;
-        background: none;
-        font: 600 14px system-ui, sans-serif;
-        color: #333;
-      }
-      #language button[aria-pressed='true'] {
-        background: #2f6fdb;
-        color: #fff;
       }
       #settings-open {
         position: fixed;
@@ -278,10 +256,6 @@
   </head>
   <body>
     <div id="game"></div>
-    <div id="language" role="group">
-      <button type="button" lang="it">IT</button>
-      <button type="button" lang="en">EN</button>
-    </div>
     <button type="button" id="settings-open">⚙</button>
     <button type="button" id="weather-try"></button>
     <div id="temperature-try">
