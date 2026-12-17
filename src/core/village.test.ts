@@ -38,6 +38,7 @@ const config: VillageConfig = {
   // Pixels 600-700 x 600-700 and 200-300 x 1200-1300, both clear of the spawn point's row and column.
   buildings: [building('hall', 60, 60), building('post', 20, 120)],
   follower: { name: 'Aiutante', sheet: 'follower.png', width: 30, height: 40, speed: 125, distance: 60, spawn: { x: 464, y: 948 } },
+  directors: [],
   defaultLanguage: 'it',
   strings,
 };
@@ -90,6 +91,32 @@ describe('village core', () => {
       const state = run({ type: 'move', x, y }, { type: 'tick', dtMs: 60_000 });
 
       expect(state.player).toMatchObject(stop);
+    });
+  });
+
+  describe('directors', () => {
+    // 585-615 x 880-920, on the row the player walks along from the spawn point.
+    const post = { id: 'post', name: 'Posta-san', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 } };
+    const withPost: VillageConfig = { ...config, directors: [post] };
+
+    it('stands still where the configuration puts them, under their own name', () => {
+      const state = step(withPost, createVillage(withPost), [{ type: 'tick', dtMs: 5000 }]);
+
+      expect(state.directors).toEqual([{ id: 'post', name: 'Posta-san', x: 600, y: 900 }]);
+    });
+
+    it('is solid: the player stops at them', () => {
+      const state = step(withPost, createVillage(withPost), right(60));
+
+      // Half a body from the director's left edge.
+      expect(state.player).toMatchObject({ x: 570, y: 900 });
+    });
+
+    it('is solid for the follower too', () => {
+      const village = { ...withPost, follower: { ...config.follower, spawn: { x: 540, y: 900 } } };
+      const state = step(village, createVillage(village), [{ type: 'move', x: 1, y: 0 }, { type: 'tick', dtMs: 5000 }]);
+
+      expect(Math.abs(state.follower.x - 600)).toBeGreaterThanOrEqual(30 - 1e-6);
     });
   });
 

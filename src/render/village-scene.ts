@@ -46,6 +46,8 @@ export class VillageScene extends Phaser.Scene {
   private state: VillageState;
   private playerSprite!: Character;
   private followerSprite!: Character;
+  /** By director id. */
+  private readonly directorSprites = new Map<string, Character>();
   private squareName?: Phaser.GameObjects.Text;
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
@@ -70,6 +72,7 @@ export class VillageScene extends Phaser.Scene {
     };
     sheet(player.sheet, player.width, player.height);
     sheet(follower.sheet, follower.width, follower.height);
+    for (const director of this.config.directors) sheet(director.sheet, director.width, director.height);
     if (square?.fountain) {
       const { width, height } = areaRect(this.config, square.fountain.area);
       sheet(square.fountain.image, width, height);
@@ -87,6 +90,9 @@ export class VillageScene extends Phaser.Scene {
     this.drawBuildings();
     this.drawTrees();
 
+    for (const director of this.config.directors) {
+      this.directorSprites.set(director.id, this.addCharacter(director, director.name));
+    }
     // The player is added last, to be drawn over the follower when they are level.
     this.followerSprite = this.addCharacter(follower, this.state.follower.name);
     this.playerSprite = this.addCharacter(player, this.state.player.name);
@@ -219,6 +225,9 @@ export class VillageScene extends Phaser.Scene {
     const { player, camera } = this.state;
     this.placeCharacter(this.playerSprite, player, deltaMs);
     this.placeCharacter(this.followerSprite, this.state.follower, deltaMs);
+    for (const director of this.state.directors) {
+      this.placeCharacter(this.directorSprites.get(director.id)!, director, deltaMs);
+    }
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
     this.placeLabel();
     this.showLanguageText();

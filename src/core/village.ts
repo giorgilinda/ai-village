@@ -63,6 +63,17 @@ export interface FollowerConfig extends Size {
   distance: number;
 }
 
+/** A director who stands still at a place in the village. */
+export interface DirectorConfig extends Size {
+  /** As the player's sheet. */
+  sheet: ImageName;
+  id: string;
+  /** A proper name, the same in every language. */
+  name: string;
+  /** The centre of the body, in map pixels. */
+  position: Point;
+}
+
 export interface VillageConfig {
   /** tile is the side of a grid square, in map pixels. Ground, paths and the square are only drawn. */
   map: Size & {
@@ -81,6 +92,7 @@ export interface VillageConfig {
     trees?: { image: ImageName; at: Tile[] };
   };
   buildings: BuildingConfig[];
+  directors: DirectorConfig[];
   follower: FollowerConfig;
   chat: ChatConfig;
   /** How close, in map pixels, the player has to be for a building to show its label. */
@@ -120,6 +132,8 @@ export interface VillageState {
   player: Point & { name: string };
   movement: Point;
   follower: Point & { name: string };
+  /** Where each director stands. */
+  directors: readonly (Point & { id: string; name: string })[];
   /** The places the follower has still to walk through. */
   trail: readonly Point[];
   /** The building last tapped, until the player gets farther from it than `maxGap`. */
@@ -142,6 +156,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
     follower: { ...config.follower.spawn, name: config.follower.name },
+    directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position })),
     trail: [{ ...config.player.spawn }],
     tapped: null,
     label: null,
@@ -213,7 +228,10 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
   // Nothing moves under the chat.
   if (state.chatOpen) return state;
-  const walls = solidAreas(config).map((area) => areaRect(config, area));
+  const walls = [
+    ...solidAreas(config).map((area) => areaRect(config, area)),
+    ...config.directors.map(bodyRect),
+  ];
   const { player, path } = walk(config, state, walls, dtMs);
   const { position, trail } = follow(
     config.follower,
@@ -228,6 +246,11 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
     trail,
     tapped: keepTapped(config, state.tapped, player),
   };
+}
+
+/** The map pixels a director's body covers. */
+function bodyRect({ position, width, height }: DirectorConfig): Rect {
+  return { x: position.x - width / 2, y: position.y - height / 2, width, height };
 }
 
 /** Everything that cannot be walked through. */
