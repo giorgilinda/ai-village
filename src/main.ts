@@ -19,7 +19,7 @@ const saved = settings.load();
 const villageConfig = villageConfigFrom(saved, () => tried);
 joystick.dataset.side = saved.joystick;
 
-const initial = createVillage(villageConfig, languages.load());
+const initial = createVillage(villageConfig, languages.load(), Math.floor(Math.random() * 2 ** 32));
 const { language } = initial;
 document.documentElement.lang = language;
 // The language is chosen in the settings; like the rest, it shows after a restart, which is the explicit apply.

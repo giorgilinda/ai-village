@@ -1,6 +1,23 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
-import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
+import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
+import {
+  CALL_ALL,
+  call,
+  calledBy,
+  callPrompts,
+  configOf,
+  facingToward,
+  moveDirectors,
+  nameOf,
+  release,
+  roams,
+  startDirectors,
+  type DirectorState,
+  type Places,
+  type Watch,
+  type WanderConfig,
+} from './directors';
 import type { BirdsConfig } from './birds';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { meeting, type InteriorConfig } from './interior';
@@ -93,7 +110,7 @@ export interface FollowerConfig extends Size {
   distance: number;
 }
 
-/** A director who stands still at a place in the village. */
+/** A director, who stands at a place or goes about the village. */
 export interface DirectorConfig extends Size {
   /** What the player can ask them, and where the replies come from. */
   chat: ChatConfig;
@@ -104,7 +121,7 @@ export interface DirectorConfig extends Size {
   name: string;
   /** The centre of the body, in map pixels. */
   position: Point;
-  /** The building whose room they stay in, standing at `position` in the room's own pixels; none: out in the village. */
+  /** The building they live in, with `position` in its room's own pixels. Without one they stand in the village. */
   place?: string;
   /** Lives in the village rather than in a house, so has no seat at the meeting table. */
   resident?: true;
@@ -155,6 +172,8 @@ export interface VillageConfig {
   directors: DirectorConfig[];
   follower: FollowerConfig;
   chat: ChatConfig;
+  /** How the directors who live in a house go about. Without it they stay where they are. */
+  wander?: WanderConfig;
   /** How long, in milliseconds, a tapped name stays on screen. 0 shows no names. */
   nameMs: number;
   /**
@@ -198,8 +217,10 @@ export interface VillageState {
   player: Point & { name: string };
   movement: Point;
   follower: Point & { name: string };
-  /** Where each director stands. */
-  directors: readonly (Point & { id: string; name: string; facing: Facing })[];
+  /** What each director is doing and where, wherever they are. */
+  directors: readonly DirectorState[];
+  /** The directors the follower is phoning, and the milliseconds before they set off. None when not phoning. */
+  phoning: { ids: readonly string[]; ms: number } | null;
   /** The places the follower has still to walk through. */
   trail: readonly Point[];
   /** The names on show, by building id, director id or FOLLOWER, with the milliseconds each has left. */
@@ -219,14 +240,16 @@ export interface VillageState {
   camera: Point & { zoom: number };
 }
 
-export function createVillage(config: VillageConfig, language = config.defaultLanguage): VillageState {
+/** The seed makes the directors' walks the same each time; pass a different one for each visit. */
+export function createVillage(config: VillageConfig, language = config.defaultLanguage, seed = 1): VillageState {
   return {
     language,
     captions: captionsIn(config, language),
     player: { ...config.player.spawn, name: translate(config, language, config.player.nameKey) },
     movement: { x: 0, y: 0 },
     follower: { ...config.follower.spawn, name: config.follower.name },
-    directors: config.directors.map(({ id, name, position }) => ({ id, name, ...position, facing: 'down' as const })),
+    directors: startDirectors(config, seed),
+    phoning: null,
     trail: [{ ...config.player.spawn }],
     named: {},
     chatOpen: false,
@@ -248,13 +271,14 @@ export function step(
   const next = events.reduce((current, event) => apply(config, current, event), state);
   return {
     ...next,
-    directors: next.directors.map((director) => ({ ...director, facing: facingOf(next, director) })),
+    directors: next.directors.map((director) => ({ ...director, facing: facingOf(config, next, director) })),
     chat: next.chatOpen
       ? chatView(chatOf(config, next.talkingTo), currentHistory(next), {
           player: next.player.name,
           follower: talkingToName(next),
           translate: (key) => translate(config, next.language, key),
           language: next.language,
+          extra: next.talkingTo === FOLLOWER ? callPrompts(config, (key) => translate(config, next.language, key)) : [],
         })
       : null,
     camera: frameCamera(config, next),
@@ -266,7 +290,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'move':
       return { ...state, movement: limitToUnit(event) };
     case 'tick':
-      return tick(config, fadeNames(state, event.dtMs), event.dtMs);
+      return tick(config, phone(config, fadeNames(state, event.dtMs), event.dtMs), event.dtMs);
     case 'tap':
       return findBuilding(config, event.building) ? { ...state, named: nameShown(config, state, event.building) } : state;
     case 'tapFollower':
@@ -276,11 +300,15 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
         ? { ...state, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
         : state;
     case 'closeChat':
-      return { ...state, chatOpen: false };
+      // A director who was called goes back to their own ways once the talk is over.
+      return { ...state, chatOpen: false, directors: release(state.directors, config, state.talkingTo) };
     case 'toggleGate':
       return toggleGate(config, state);
     case 'prompt':
-      return state.chatOpen ? withReply(config, state, event.prompt) : state;
+      if (!state.chatOpen) return state;
+      return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
+        ? withCall(config, state, event.prompt)
+        : withReply(config, state, event.prompt);
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -311,19 +339,7 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
   // Nothing moves under the chat.
   if (state.chatOpen) return state;
-  const room = roomOf(config, state.place);
-  const bounds: Size = room ? room.size : config.map;
-  const walls = room
-    ? [
-        ...room.walls,
-        ...(room.kit ? [meeting(room.kit, seatedDirectors(config)).table] : []),
-        ...config.directors.filter(({ place }) => place === state.place).map((director) => bodyRect(director, config.feet)),
-      ]
-    : [
-        ...solidAreas(config).map((area) => areaRect(config, area)),
-        ...(config.map.gate ? gateWalls(config.map.gate, config.map.tile, state.gateOpen) : []),
-        ...config.directors.filter(({ place }) => place === undefined).map((director) => bodyRect(director, config.feet)),
-      ];
+  const { walls, size: bounds } = groundOf(config, state.directors, state.place, state.gateOpen);
   const { player, path } = walk(config, state, walls, dtMs, bounds);
   const { position, trail } = follow(
     { ...config.follower, height: config.feet },
@@ -331,12 +347,52 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
     { walls, map: bounds, player: { ...player, width: config.player.width, height: config.feet }, path },
     dtMs,
   );
-  return throughDoor(config, {
+  const moved = throughDoor(config, {
     ...state,
     player,
     follower: { ...state.follower, ...position },
     trail,
   });
+  return { ...moved, directors: moveDirectors(config, moved.directors, watchOf(config, moved), dtMs) };
+}
+
+/** What cannot be walked through in a place, and how big it is. Directors who stay put are solid; the others give way. */
+function groundOf(
+  config: VillageConfig,
+  directors: readonly DirectorState[],
+  place: string | null,
+  gateOpen: boolean,
+): { walls: Rect[]; size: Size } {
+  const room = roomOf(config, place);
+  const fixed = directors.filter((director) => director.place === place && !roams(config, director)).map((director) => bodyRect(config, director));
+  if (room) {
+    return { walls: [...room.walls, ...(room.kit ? [meeting(room.kit, seatedDirectors(config)).table] : []), ...fixed], size: room.size };
+  }
+  const { gate, tile } = config.map;
+  return {
+    walls: [...solidAreas(config).map((area) => areaRect(config, area)), ...(gate ? gateWalls(gate, tile, gateOpen) : []), ...fixed],
+    size: config.map,
+  };
+}
+
+/** What the directors see of the village, with the gate shut so that they stay inside the fence. */
+function watchOf(config: VillageConfig, state: VillageState): Watch {
+  const interior = (building: string) => findBuilding(config, building)!.interior!;
+  const places: Places = {
+    tile: config.map.tile,
+    ground: (place) => groundOf(config, state.directors, place, false),
+    door: (building) => doorOutside(config, findBuilding(config, building)!),
+    entry: (building) => interior(building).entry,
+    exit: (building) => interior(building).exit,
+  };
+  return { place: state.place, player: { ...state.player, width: config.player.width, height: config.feet }, places };
+}
+
+/** Just outside the door of a building, with the feet a little way clear of its wall. */
+function doorOutside(config: VillageConfig, building: BuildingConfig): Point {
+  const wall = areaRect(config, building.area);
+  const { door } = building.interior!;
+  return { x: wall.x + door.x + door.width / 2, y: wall.y + wall.height + config.feet / 2 + 4 };
 }
 
 /** A tapped name is shown for `nameMs`. */
@@ -371,8 +427,7 @@ function throughDoor(config: VillageConfig, state: VillageState): VillageState {
     const { x, y, width: w, height: h } = inside.interior.exit;
     const { player } = state;
     if (player.x < x || player.x > x + w || player.y < y || player.y > y + h) return state;
-    const wall = areaRect(config, inside.area);
-    const door = { x: wall.x + inside.interior.door.x + inside.interior.door.width / 2, y: wall.y + wall.height + feet / 2 + 4 };
+    const door = doorOutside(config, inside);
     return arriveAt(state, null, door, { x: door.x, y: door.y + height });
   }
   for (const building of config.buildings) {
@@ -400,8 +455,9 @@ function arriveAt(state: VillageState, place: string | null, player: Point, foll
 }
 
 /** The map pixels a director's feet cover. */
-function bodyRect({ position, width }: DirectorConfig, feet: number): Rect {
-  return { x: position.x - width / 2, y: position.y - feet / 2, width, height: feet };
+function bodyRect(config: VillageConfig, director: DirectorState): Rect {
+  const { width } = configOf(config, director.id);
+  return { x: director.x - width / 2, y: director.y - config.feet / 2, width, height: config.feet };
 }
 
 /** Everything that cannot be walked through. */
@@ -549,13 +605,42 @@ function talkingToName(state: VillageState): string {
   return state.directors.find(({ id }) => id === state.talkingTo)?.name ?? state.follower.name;
 }
 
-/** A director faces the player while they talk, along the longer distance between them, and the front otherwise. */
-function facingOf(state: VillageState, director: Point & { id: string }): Facing {
-  if (!state.chatOpen || state.talkingTo !== director.id) return 'down';
-  const dx = state.player.x - director.x;
-  const dy = state.player.y - director.y;
-  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
-  return dy < 0 ? 'up' : 'down';
+/**
+ * A director faces the player while they talk, along the longer distance between them. Otherwise one who goes
+ * about keeps the way they last walked, and one who stays put faces the front.
+ */
+function facingOf(config: VillageConfig, state: VillageState, director: DirectorState): Facing {
+  if (!state.chatOpen || state.talkingTo !== director.id) return roams(config, director) ? director.facing : 'down';
+  return facingToward(director, state.player);
+}
+
+/** The state with the call to one director or to all of them added to the talk, which ends so that the follower can phone. */
+function withCall(config: VillageConfig, state: VillageState, prompt: string): VillageState {
+  const ids = calledBy(config, prompt);
+  const all = prompt === CALL_ALL;
+  const name = all ? undefined : nameOf(config, ids[0]!);
+  const key = all ? 'callAll' : 'call';
+  const text = Object.fromEntries(LANGUAGES.map((language) => [language, fill(translate(config, language, `reply.${key}`), name)]));
+  const reply: Reply = { text: text as Reply['text'] };
+  const entries: ChatEntry[] = [
+    ...currentHistory(state),
+    { from: 'player', textKey: `prompt.${key}`, ...(name ? { name } : {}) },
+    { from: 'follower', reply },
+  ];
+  return {
+    ...state,
+    chatOpen: false,
+    histories: { ...state.histories, [state.talkingTo]: entries },
+    phoning: { ids, ms: config.wander!.phoneMs },
+  };
+}
+
+/** The state with the phoning a little further on, and the directors on their way once the follower has put the phone away. */
+function phone(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
+  const { phoning } = state;
+  if (!phoning || state.chatOpen) return state;
+  const ms = phoning.ms - dtMs;
+  return ms > 0 ? { ...state, phoning: { ...phoning, ms } } : { ...state, phoning: null, directors: call(state.directors, config, phoning.ids) };
 }
 
 /** The state with the prompt and its reply added to the open talk. */

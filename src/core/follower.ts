@@ -44,7 +44,7 @@ export function follow(body: FollowerConfig, from: Follower, around: Surrounding
 }
 
 /** The nearest place next to the player that the follower can get straight to. */
-function spotBeside(body: Size, from: Point, { walls, map, player }: Surroundings): Point | undefined {
+export function spotBeside(body: Size, from: Point, { walls, map, player }: Surroundings): Point | undefined {
   const across = (player.width + body.width) / 2;
   const down = (player.height + body.height) / 2;
   return [

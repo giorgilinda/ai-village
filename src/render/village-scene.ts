@@ -323,13 +323,13 @@ export class VillageScene extends Phaser.Scene {
     return { id, props, walker, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
-  /** standing is the middle of the feet; the figure is drawn up from there. */
-  private placeCharacter(character: Character, standing: Point, deltaMs: number): void {
+  /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
+  private placeCharacter(character: Character, standing: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = []): void {
     const { id, props, walker, label, labelY } = character;
     const at = { x: standing.x, y: standing.y - (character.halfHeight - this.config.feet / 2) };
     walker.moveTo(at, deltaMs);
-    this.leaveFootprints(character, at, deltaMs);
-    const worn = propsFor(id, this.conditions, this.season, this.state.place !== null);
+    this.leaveFootprints(character, at, deltaMs, outdoors);
+    const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
     const { sprite } = walker;
     for (const [prop, overlay] of props) {
       // Each is drawn on the figure's own frame, just in front of it, the umbrella last.
@@ -344,11 +344,11 @@ export class VillageScene extends Phaser.Scene {
   }
 
   /** Prints on the snow, only outdoors and off the paths, once most of the snow has settled. */
-  private leaveFootprints(character: Character, at: Point, deltaMs: number): void {
+  private leaveFootprints(character: Character, at: Point, deltaMs: number, outdoors: boolean): void {
     const footprints = this.config.map.snow?.footprints;
     if (!footprints) return;
     const feet = { x: at.x, y: at.y + character.halfHeight };
-    const onSnow = this.state.place === null && this.cover >= 0.5 && !isPaved(this.config, tileAt(this.config, feet));
+    const onSnow = outdoors && this.cover >= 0.5 && !isPaved(this.config, tileAt(this.config, feet));
     character.trail = leaveTrail(character.trail, onSnow ? feet : null, character.walker.facing, deltaMs, footprints);
     character.prints.forEach((sprite, slot) => {
       const print = character.trail.prints[slot];
@@ -619,14 +619,15 @@ export class VillageScene extends Phaser.Scene {
     const { player, camera, place } = this.state;
     // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.
     const shift = place ? this.roomOrigin(place) : 0;
-    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs);
-    this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs);
+    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs, place === null);
+    this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs, place === null, this.state.phoning ? ['phone'] : []);
     for (const director of this.state.directors) {
       const character = this.directorSprites.get(director.id)!;
       character.walker.turn(director.facing);
-      // One who stays in a room is at the room's pixels, wherever the room is drawn.
-      const home = this.config.directors.find(({ id }) => id === director.id)?.place;
-      this.placeCharacter(character, home ? { ...director, x: director.x + this.roomOrigin(home) } : director, deltaMs);
+      // One in a room is at the room's pixels, wherever the room is drawn.
+      const at = director.place ? { ...director, x: director.x + this.roomOrigin(director.place) } : director;
+      // The one who is being phoned answers on a phone of their own.
+      this.placeCharacter(character, at, deltaMs, director.place === null, this.state.phoning?.ids.includes(director.id) ? ['phone'] : []);
     }
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);

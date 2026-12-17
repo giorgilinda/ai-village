@@ -11,6 +11,8 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
   const close = element.querySelector('header button')!;
   const history = element.querySelector('ol')!;
   const prompts = element.querySelector('nav')!;
+  // The prompt each button sends now: the buttons are reused when the talk changes.
+  const sends = new WeakMap<Element, string>();
 
   onPress(close, () => send({ type: 'closeChat' }));
   const showNewest = (): void => {
@@ -29,12 +31,17 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
     chat.prompts.forEach(({ id, text }, index) => {
       let button = prompts.children[index];
       if (!button) {
-        button = prompts.appendChild(document.createElement('button'));
-        button.setAttribute('type', 'button');
-        onPress(button, () => send({ type: 'prompt', prompt: id }));
+        const made = prompts.appendChild(document.createElement('button'));
+        made.setAttribute('type', 'button');
+        onPress(made, () => send({ type: 'prompt', prompt: sends.get(made)! }));
+        button = made;
       }
+      sends.set(button, id);
       setText(button, text);
     });
+    // A shorter talk or fewer prompts than the one before leave no rows of it behind.
+    while (prompts.children.length > chat.prompts.length) prompts.lastElementChild!.remove();
+    while (history.children.length > chat.messages.length) history.lastElementChild!.remove();
 
     let added = false;
     chat.messages.forEach((message, index) => {

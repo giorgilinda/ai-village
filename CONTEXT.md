@@ -20,8 +20,11 @@ The inside of a house, entered by walking up into its door and left by walking d
 The character who follows the player everywhere and chats with them. Currently Matt, who is also the mayor and so the director of the town hall.
 
 **Director**:
-A character who stays in the room of a house and looks after one subject, such as weather or radio. The player taps them to ask pre-defined questions. The only one so far is Nuvola, the weather director: they answer from the real forecast of the chosen city (now, today, tomorrow, and whether to take an umbrella), and say so calmly when the forecast cannot be fetched.
+A character who lives in a house and looks after one subject, such as weather or radio. They wander the village on their own along random paths, leaving and returning to their house, and never go into another house unless called. When the player asks Matt to call them, Matt phones, and then they walk to the player, even into a room, and stop close by to be talked to; after the chat, or a short time with no tap, they go back to wandering. The player taps them to ask pre-defined questions. The only one so far is Nuvola, the weather director: they answer from the real forecast of the chosen city (now, today, tomorrow, and whether to take an umbrella), and say so calmly when the forecast cannot be fetched.
 _Avoid_: Agent, bot (for the character)
+
+**Call**:
+The player asks the chief of staff, in their chat, to call one director or all of them. Matt takes out a phone for a moment, and then the called director walks to the player, following them into a room if need be. Once close by they stand still to be talked to; after the talk, or about 5 seconds with no tap, they go back to their own ways.
 
 **Fence**:
 The wall of marble and iron bars around the whole village, so that it reads as one enclosed place. Nobody can walk through it.

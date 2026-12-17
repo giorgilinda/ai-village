@@ -3,7 +3,7 @@ import type { Conditions } from './weather';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 /** What a character wears or carries, from the back to the front, each drawn over the walking figure. */
-export const PROPS = ['scarf', 'baseball-cap', 'straw-hat', 'winter-hat', 'umbrella'] as const;
+export const PROPS = ['scarf', 'baseball-cap', 'straw-hat', 'winter-hat', 'phone', 'umbrella'] as const;
 export type Prop = (typeof PROPS)[number];
 
 /** The sheet of a prop, drawn on the same frames as a walk sheet. */
@@ -35,7 +35,8 @@ export const COLD_BELOW_C = 10;
 /**
  * The props of a character, from the back to the front.
  * A scarf and a winter hat when it is cold; a hat against the sun when it is not; an umbrella in rain and snow.
- * Without a temperature, the season says whether it is cold: autumn and winter.
+ * Without a temperature, the season says whether it is cold: autumn and winter. The phone is never among them:
+ * it is held only while phoning, which is not the weather's to say.
  */
 export function propsFor(id: string, { weather, celsius }: Pick<Conditions, 'weather' | 'celsius'>, season: Season, indoors: boolean): Prop[] {
   const props: Prop[] = [];

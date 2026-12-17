@@ -20,7 +20,13 @@ export interface ChatConfig {
   replies: ReplySource;
 }
 
-export type ChatEntry = { from: 'player'; textKey: TranslationKey } | { from: 'follower'; reply: Reply };
+/** Puts a name where the text has `{name}`. */
+export function fill(text: string, name = ''): string {
+  return text.replace('{name}', name);
+}
+
+/** A player's line may name someone, where its text has `{name}`. */
+export type ChatEntry = { from: 'player'; textKey: TranslationKey; name?: string } | { from: 'follower'; reply: Reply };
 
 /** What the chat panel shows, in the active language. */
 export interface ChatView {
@@ -34,16 +40,23 @@ export interface ChatView {
 export function chatView(
   { prompts }: ChatConfig,
   history: readonly ChatEntry[],
-  village: { player: string; follower: string; language: Language; translate: (key: TranslationKey) => string },
+  village: {
+    player: string;
+    follower: string;
+    language: Language;
+    translate: (key: TranslationKey) => string;
+    /** Prompts that are not in the chat's configuration, as they depend on the village. */
+    extra?: { id: string; text: string }[];
+  },
 ): ChatView {
-  const { player, follower, language, translate } = village;
+  const { player, follower, language, translate, extra = [] } = village;
   return {
     name: follower,
     close: translate('chat.close'),
-    prompts: prompts.map(({ id, textKey }) => ({ id, text: translate(textKey) })),
+    prompts: [...prompts.map(({ id, textKey }) => ({ id, text: translate(textKey) })), ...extra],
     messages: history.map((entry) =>
       entry.from === 'player'
-        ? { from: entry.from, author: player, text: translate(entry.textKey) }
+        ? { from: entry.from, author: player, text: fill(translate(entry.textKey), entry.name) }
         : {
             from: entry.from,
             author: follower,

@@ -1,12 +1,8 @@
 // Birds crossing the sky: where each one is at a given moment. Pure, so the scene only draws what this says.
 // Nothing is stored: a bird's whole day follows from the seed, its slot and the time.
 
+import { between, randoms, type Range } from './random';
 import type { Animation, Point } from './village';
-
-export interface Range {
-  min: number;
-  max: number;
-}
 
 /** The sheet has a row of frames for each kind of bird, all facing right. */
 export interface BirdsConfig extends Animation {
@@ -31,19 +27,6 @@ export interface BirdAt extends Point {
 
 /** How far past each edge of the map a bird goes before it is gone, so that it enters and leaves unseen. */
 const MARGIN = 40;
-
-/** A stream of numbers from 0 up to 1, the same for the same seed. */
-function randoms(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const between = ({ min, max }: Range, random: number): number => min + (max - min) * random;
 
 /**
  * Where the bird of a slot is `seconds` after the start, or none while it is away. Time is cut into turns

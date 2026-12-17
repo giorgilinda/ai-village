@@ -125,7 +125,7 @@ describe('village core', () => {
     it('stands still where the configuration puts them, under their own name', () => {
       const state = step(withPost, createVillage(withPost), [{ type: 'tick', dtMs: 5000 }]);
 
-      expect(state.directors).toEqual([{ id: 'post', name: 'Posta-san', x: 600, y: 900, facing: 'down' }]);
+      expect(state.directors).toMatchObject([{ id: 'post', name: 'Posta-san', x: 600, y: 900, facing: 'down' }]);
     });
 
     it('is solid: the player stops at them', () => {

@@ -1,0 +1,331 @@
+import { describe, expect, it } from 'vitest';
+import { mockReplies } from './chat';
+import { callPrompts, type DirectorState } from './directors';
+import type { InteriorConfig } from './interior';
+import { areaRect, createVillage, step, type VillageConfig, type VillageEvent, type VillageState } from './village';
+
+const strings = {
+  it: {
+    'player.name': 'Giocatrice', 'hut.name': 'Capanna', 'chat.close': 'Chiudi',
+    'prompt.call': 'Chiama {name}', 'prompt.callAll': 'Chiama tutti', 'reply.call': 'Chiamo {name}.', 'reply.callAll': 'Chiamo tutti.',
+  },
+  en: {
+    'player.name': 'Player', 'hut.name': 'Hut', 'chat.close': 'Close',
+    'prompt.call': 'Call {name}', 'prompt.callAll': 'Call everyone', 'reply.call': 'Calling {name}.', 'reply.callAll': 'Calling everyone.',
+  },
+};
+
+// The room's way out is the mat at the bottom; the door in the front of the hut lines up with it.
+const room: InteriorConfig = {
+  image: 'room.png',
+  size: { width: 320, height: 192 },
+  door: { x: 48, width: 32 },
+  entry: { x: 160, y: 170 },
+  exit: { x: 144, y: 176, width: 32, height: 16 },
+  walls: [{ x: 0, y: 0, width: 320, height: 60 }],
+};
+
+const sage = {
+  id: 'sage', name: 'Sage', sheet: 'sage.png', width: 32, height: 48, position: { x: 200, y: 120 }, place: 'hut',
+  chat: { prompts: [{ id: 'hello', textKey: 'prompt.call' }], replies: mockReplies(strings) },
+};
+
+const config: VillageConfig = {
+  chat: { prompts: [], replies: mockReplies(strings) },
+  nameMs: 3000,
+  feet: 16,
+  // The hut: 160-288 x 160-256. Its door is under the first tile's second half, at x 208-240.
+  map: { width: 640, height: 640, tile: 32, ground: { image: 'g.png', grass: [0], flowers: [], path: [0] }, paths: [] },
+  player: { nameKey: 'player.name', sheet: 'p.png', width: 32, height: 48, speed: 100, spawn: { x: 500, y: 400 } },
+  buildings: [{ id: 'hut', area: { column: 5, row: 5, columns: 4, rows: 3 }, image: 'hut.png', nameKey: 'hut.name', interior: room }],
+  follower: { name: 'Matt', sheet: 'm.png', width: 32, height: 48, speed: 125, distance: 60, spawn: { x: 560, y: 400 } },
+  directors: [sage],
+  wander: {
+    speed: 100,
+    hurry: 150,
+    rest: { min: 200, max: 400 },
+    home: { min: 200, max: 400 },
+    outings: { min: 2, max: 3 },
+    reach: { min: 64, max: 160 },
+    phoneMs: 1000,
+    patienceMs: 5000,
+    giveUpMs: 30000,
+    near: 44,
+  },
+  defaultLanguage: 'en',
+  strings,
+};
+
+const hut = areaRect(config, config.buildings[0]!.area);
+
+/** Ticks the village for a while, showing each step to a function. */
+function run(
+  village: VillageConfig,
+  from: VillageState,
+  seconds: number,
+  seen: (state: VillageState) => void = () => undefined,
+  events: VillageEvent[] = [],
+): VillageState {
+  let state = step(village, from, events);
+  for (let ms = 0; ms < seconds * 1000; ms += 50) {
+    state = step(village, state, [{ type: 'tick', dtMs: 50 }]);
+    seen(state);
+  }
+  return state;
+}
+
+/** Ticks the village until something happens, which it has to within the time. */
+function until(
+  village: VillageConfig,
+  from: VillageState,
+  done: (state: VillageState) => boolean,
+  seen: (state: VillageState) => void = () => undefined,
+): VillageState {
+  let state = from;
+  for (let ms = 0; ms < 60_000; ms += 50) {
+    if (done(state)) return state;
+    state = step(village, state, [{ type: 'tick', dtMs: 50 }]);
+    seen(state);
+  }
+  throw new Error('It did not happen within a minute.');
+}
+
+const director = (state: VillageState): DirectorState => state.directors[0]!;
+
+/** The director has come: they are beside the player, in the same place. */
+const arrivedAt = (state: VillageState): boolean =>
+  director(state).place === state.place && Math.hypot(director(state).x - state.player.x, director(state).y - state.player.y) <= 46;
+
+/** Calls the director through the chief of staff's chat. */
+function called(village: VillageConfig, from: VillageState): VillageState {
+  return step(village, from, [{ type: 'tapFollower' }, { type: 'prompt', prompt: 'call:sage' }]);
+}
+
+function feetOverlap(state: DirectorState, wall: { x: number; y: number; width: number; height: number }): boolean {
+  const left = state.x - 16;
+  const top = state.y - 8;
+  return left < wall.x + wall.width - 1e-6 && wall.x < left + 32 - 1e-6 && top < wall.y + wall.height - 1e-6 && wall.y < top + 16 - 1e-6;
+}
+
+describe('a director who goes about', () => {
+  it('starts in their room, and goes out of the door into the village', () => {
+    const start = createVillage(config);
+    expect(director(start)).toMatchObject({ place: 'hut', x: 200, y: 120 });
+
+    let outside: DirectorState | undefined;
+    run(config, start, 30, (state) => {
+      if (!outside && director(state).place === null) outside = director(state);
+    });
+
+    expect(outside).toBeDefined();
+    // Just below the hut's front, under its door.
+    expect(outside!.y).toBeGreaterThan(hut.y + hut.height);
+    expect(outside!.x).toBeGreaterThanOrEqual(hut.x + 48);
+    expect(outside!.x).toBeLessThanOrEqual(hut.x + 80);
+  });
+
+  it('strolls to several places and comes home to rest in the room, then goes out again', () => {
+    const away: { x: number; y: number }[] = [];
+    const places: (string | null)[] = [];
+    run(config, createVillage(config), 120, (state) => {
+      const one = director(state);
+      if (places.at(-1) !== one.place) places.push(one.place);
+      if (one.place === null && one.doing === 'resting') away.push({ x: Math.round(one.x), y: Math.round(one.y) });
+    });
+
+    // In, out, in, out: it went home and left again.
+    expect(places.slice(0, 4)).toEqual(['hut', null, 'hut', null]);
+    expect(new Set(away.map(({ x, y }) => `${x},${y}`)).size).toBeGreaterThan(1);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6])('never walks through the hut, with seed %i', (seed) => {
+    run(config, createVillage(config, 'en', seed), 120, (state) => {
+      const one = director(state);
+      if (one.place === null) {
+        expect(feetOverlap(one, hut)).toBe(false);
+        expect(one.x).toBeGreaterThanOrEqual(16);
+        expect(one.x).toBeLessThanOrEqual(config.map.width - 16);
+        expect(one.y).toBeGreaterThanOrEqual(8);
+        expect(one.y).toBeLessThanOrEqual(config.map.height - 8);
+      } else {
+        expect(feetOverlap(one, room.walls[0]!)).toBe(false);
+      }
+    });
+  });
+
+  it('walks the same way for the same seed, and another way for another', () => {
+    const where = (seed: number) => {
+      const state = run(config, createVillage(config, 'en', seed), 40);
+      return `${director(state).x},${director(state).y},${director(state).place}`;
+    };
+
+    expect(where(7)).toBe(where(7));
+    expect(new Set([1, 2, 3, 4, 5].map(where)).size).toBeGreaterThan(1);
+  });
+
+  it('faces the way they walk', () => {
+    const faced = new Set<string>();
+    run(config, createVillage(config), 60, (state) => faced.add(director(state).facing));
+
+    expect(faced.size).toBeGreaterThan(1);
+  });
+
+  it('stays put without wandering settings', () => {
+    const { wander: _wander, ...still } = config;
+    const state = run(still, createVillage(still), 30);
+
+    expect(director(state)).toMatchObject({ place: 'hut', x: 200, y: 120 });
+  });
+
+  it('gives way when the player walks into them', () => {
+    const start = createVillage(config);
+    const outside = { ...start, directors: [{ ...director(start), place: null, x: 500, y: 500, doing: 'resting' as const, ms: 5000 }] };
+    const state = run(config, { ...outside, player: { ...outside.player, x: 500, y: 460 } }, 2, undefined, [{ type: 'move', x: 0, y: 1 }]);
+
+    const dx = Math.abs(director(state).x - state.player.x);
+    const dy = Math.abs(director(state).y - state.player.y);
+    expect(dx >= 32 - 1e-6 || dy >= 16 - 1e-6).toBe(true);
+  });
+});
+
+it('rests and tries again when the way home is shut, instead of standing there for good', () => {
+  const walled: VillageConfig = {
+    ...config,
+    buildings: [...config.buildings, { id: 'wall', area: { column: 0, row: 14, columns: 20, rows: 1 }, image: 'w.png', nameKey: 'hut.name' }],
+  };
+  const start = createVillage(walled);
+  const homeless = { ...start, directors: [{ ...director(start), place: null, x: 120, y: 560, doing: 'homing' as const }] };
+  const seen = new Set<string>();
+  run(walled, homeless, 20, (state) => seen.add(director(state).doing));
+
+  expect(seen.has('resting')).toBe(true);
+});
+
+describe('calling a director', () => {
+  const outside = (at: { x: number; y: number }): VillageState => {
+    const start = createVillage(config);
+    return { ...start, directors: [{ ...director(start), place: null, ...at }] };
+  };
+
+  it('lists a prompt for each director in the chat with the chief of staff, and none in theirs', () => {
+    const start = step(config, createVillage(config), [{ type: 'tapFollower' }]);
+    expect(start.chat!.prompts).toEqual([{ id: 'call:sage', text: 'Call Sage' }]);
+
+    const theirs = step(config, createVillage(config), [{ type: 'tapDirector', id: 'sage' }]);
+    expect(theirs.chat!.prompts.map(({ id }) => id)).toEqual(['hello']);
+  });
+
+  it('offers to call everyone once there are two or more', () => {
+    const two: VillageConfig = { ...config, directors: [sage, { ...sage, id: 'other', name: 'Other' }] };
+
+    expect(callPrompts(config, (key) => strings.en[key as keyof typeof strings.en]).map(({ id }) => id)).toEqual(['call:sage']);
+    expect(callPrompts(two, (key) => strings.en[key as keyof typeof strings.en]).map(({ id }) => id)).toEqual([
+      'call:sage', 'call:other', 'call-all',
+    ]);
+  });
+
+  it('answers the call in the chat history and closes the chat, so that the village goes on', () => {
+    const state = called(config, createVillage(config));
+
+    expect(state.chatOpen).toBe(false);
+    const reopened = step(config, state, [{ type: 'tapFollower' }]);
+    expect(reopened.chat!.messages.map(({ from, text }) => [from, text])).toEqual([
+      ['player', 'Call Sage'],
+      ['follower', 'Calling Sage.'],
+    ]);
+  });
+
+  it('has the chief of staff phone first, and the director set off only once the phone is away', () => {
+    const start = called(config, outside({ x: 120, y: 500 }));
+    expect(start.phoning).toMatchObject({ ids: ['sage'], ms: 1000 });
+    expect(director(start).doing).not.toBe('coming');
+
+    const phoning = run(config, start, 0.5);
+    expect(phoning.phoning).not.toBeNull();
+    expect(director(phoning).doing).not.toBe('coming');
+
+    const set = run(config, phoning, 0.6);
+    expect(set.phoning).toBeNull();
+    expect(director(set).doing).toBe('coming');
+  });
+
+  it('keeps the phone in hand while the chat with the chief of staff is open', () => {
+    const phoning = called(config, outside({ x: 120, y: 500 }));
+    const reopened = run(config, step(config, phoning, [{ type: 'tapFollower' }]), 5);
+
+    expect(reopened.phoning!.ms).toBe(1000);
+  });
+
+  it('has the director walk to the player and come close by', () => {
+    const state = until(config, called(config, outside({ x: 120, y: 500 })), arrivedAt);
+
+    expect(director(state).doing).not.toBe('coming');
+  });
+
+  it('walks round the hut on the way', () => {
+    // The hut is between them and the player.
+    const start = { ...outside({ x: 224, y: 120 }), player: { ...createVillage(config).player, x: 224, y: 330 } };
+    until(config, called(config, start), arrivedAt, (state) => expect(feetOverlap(director(state), hut)).toBe(false));
+  });
+
+  it('has a director in their room walk out of the door first', () => {
+    const places: (string | null)[] = [];
+    until(config, called(config, createVillage(config)), arrivedAt, (one) => {
+      if (places.at(-1) !== director(one).place) places.push(director(one).place);
+    });
+
+    expect(places).toEqual(['hut', null]);
+  });
+
+  it('has the director follow the player into a room', () => {
+    // The player stands in the hut; the director is out in the village.
+    const start = outside({ x: 224, y: 300 });
+    const inside = { ...start, place: 'hut', player: { ...start.player, x: 160, y: 120 } };
+    const places: (string | null)[] = [];
+    const state = until(config, called(config, inside), arrivedAt, (one) => {
+      if (places.at(-1) !== director(one).place) places.push(director(one).place);
+    });
+
+    expect(places).toEqual([null, 'hut']);
+    expect(director(state).place).toBe('hut');
+    expect(Math.hypot(director(state).x - state.player.x, director(state).y - state.player.y)).toBeLessThanOrEqual(46);
+  });
+
+  it('stands by the player once they have come, to be tapped, and goes back to wandering after the talk', () => {
+    const arrived = until(config, called(config, outside({ x: 120, y: 500 })), arrivedAt);
+    expect(director(arrived).doing).toBe('waiting');
+
+    const still = run(config, arrived, 3);
+    expect(director(still)).toMatchObject({ doing: 'waiting', x: director(arrived).x, y: director(arrived).y });
+
+    const talking = step(config, still, [{ type: 'tapDirector', id: 'sage' }]);
+    expect(talking.chatOpen).toBe(true);
+    // Nothing moves under the chat, and they are not let go while it is open.
+    expect(director(run(config, talking, 30)).doing).toBe('waiting');
+
+    const done = step(config, talking, [{ type: 'closeChat' }]);
+    expect(director(done).doing).toBe('resting');
+    expect(director(done).legs).toBeGreaterThan(0);
+  });
+
+  it('goes back to wandering when no one taps them for a while', () => {
+    const arrived = until(config, called(config, outside({ x: 120, y: 500 })), arrivedAt);
+
+    expect(['resting', 'strolling', 'homing']).toContain(director(run(config, arrived, 8)).doing);
+  });
+
+  it('gives up when there is no way to the player', () => {
+    // A wall of tiles across the whole map, at row 14, keeps the director from the player at row 12.
+    const walled: VillageConfig = {
+      ...config,
+      buildings: [
+        ...config.buildings,
+        { id: 'wall', area: { column: 0, row: 14, columns: 20, rows: 1 }, image: 'w.png', nameKey: 'hut.name' },
+      ],
+    };
+    const start = { ...createVillage(walled), directors: [{ ...director(createVillage(walled)), place: null, x: 120, y: 560 }] };
+    const state = run(walled, called(walled, start), 40);
+
+    expect(['resting', 'strolling', 'homing']).toContain(director(state).doing);
+  });
+});
