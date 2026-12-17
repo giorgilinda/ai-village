@@ -128,16 +128,16 @@ const base: VillageBase = {
     },
     // Around the whole map, from the third row so that the fence's top is not cut off by the map's edge.
     fence: { area: { column: 0, row: 2, columns: 30, rows: 58 } },
-    // Two swallows and a gull, spread out along their way across the sky.
+    // Three birds, each crossing the sky now and then, at a height, speed and direction of its own.
     birds: {
       image: 'birds-fly.png',
       frame: { width: 16, height: 14 },
       framesPerSecond: 10,
-      flights: [
-        { kind: 0, y: 300, speed: 40, start: 0.1, direction: 'right' },
-        { kind: 0, y: 340, speed: 46, start: 0.2, direction: 'right' },
-        { kind: 1, y: 1100, speed: 30, start: 0.6, direction: 'left' },
-      ],
+      slots: 3,
+      kinds: 2,
+      speed: { min: 30, max: 50 },
+      wait: { min: 0, max: 90 },
+      sky: { min: 200, max: 1500 },
     },
     ambient: {
       smoke: { image: 'smoke-8f.png', frame: { width: 32, height: 56 }, framesPerSecond: 6 },

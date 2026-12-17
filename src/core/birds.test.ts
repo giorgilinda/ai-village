@@ -1,26 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { birdAt, type Flight } from './birds';
+import { birdAt, type BirdsConfig } from './birds';
 
-const flight: Flight = { kind: 0, y: 100, speed: 100, start: 0, direction: 'right' };
+const config: BirdsConfig = {
+  image: 'birds.png',
+  frame: { width: 16, height: 14 },
+  framesPerSecond: 10,
+  slots: 3,
+  kinds: 2,
+  speed: { min: 30, max: 50 },
+  wait: { min: 0, max: 60 },
+  sky: { min: 100, max: 400 },
+};
+const sightings = (slot: number, seed: number) =>
+  Array.from({ length: 2000 }, (_, second) => birdAt(config, 1000, slot, seed, second));
 
 describe('birdAt', () => {
-  it('starts off the left edge and moves right at its speed', () => {
-    expect(birdAt(flight, 1000, 0)).toEqual({ x: -40, y: 100, flipped: false });
-    expect(birdAt(flight, 1000, 2).x).toBe(160);
+  it('is the same for the same seed, slot and time', () => {
+    expect(sightings(0, 7)).toEqual(sightings(0, 7));
   });
 
-  it('comes back in from the other side after leaving', () => {
-    // The way across is 1080 pixels long, including the margins.
-    expect(birdAt(flight, 1000, 10.8).x).toBe(-40);
-    expect(birdAt(flight, 1000, 11).x).toBe(-20);
+  it('differs between seeds and between slots', () => {
+    expect(sightings(0, 7)).not.toEqual(sightings(0, 8));
+    expect(sightings(0, 7)).not.toEqual(sightings(1, 7));
   });
 
-  it('flies the other way, flipped, when it goes left', () => {
-    const left = birdAt({ ...flight, direction: 'left' }, 1000, 2);
-    expect(left).toEqual({ x: 840, y: 100, flipped: true });
+  it('is away part of the time and in the sky part of it', () => {
+    const seen = sightings(0, 7).filter((bird) => bird !== null);
+    expect(seen.length).toBeGreaterThan(100);
+    expect(seen.length).toBeLessThan(1900);
   });
 
-  it('starts part of the way along, so that birds are spread out', () => {
-    expect(birdAt({ ...flight, start: 0.5 }, 1000, 0).x).toBe(500);
+  it('flies at a height, a kind and a side within the bounds', () => {
+    for (const bird of sightings(2, 3).filter((seen) => seen !== null)) {
+      expect(bird.y).toBeGreaterThanOrEqual(100);
+      expect(bird.y).toBeLessThanOrEqual(400);
+      expect([0, 1]).toContain(bird.kind);
+      expect(bird.x).toBeGreaterThanOrEqual(-40);
+      expect(bird.x).toBeLessThanOrEqual(1040);
+    }
+  });
+
+  it('moves one way across the map and is flipped when it goes left', () => {
+    const seen = sightings(0, 7).filter((bird) => bird !== null);
+    const [first, second] = seen;
+    expect(first!.flipped).toBe(second!.x < first!.x);
+    expect(second!.x).not.toBe(first!.x);
+  });
+
+  it('uses both directions and both kinds over time', () => {
+    const seen = [0, 1, 2].flatMap((slot) => sightings(slot, 5)).filter((bird) => bird !== null);
+    expect(new Set(seen.map((bird) => bird.flipped))).toEqual(new Set([true, false]));
+    expect(new Set(seen.map((bird) => bird.kind))).toEqual(new Set([0, 1]));
   });
 });

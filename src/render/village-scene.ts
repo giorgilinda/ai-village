@@ -59,6 +59,8 @@ export class VillageScene extends Phaser.Scene {
   private squareName?: Phaser.GameObjects.Text;
   private gateSprite?: Phaser.GameObjects.Image;
   private birds: Phaser.GameObjects.Sprite[] = [];
+  /** Different each visit, so the birds do not repeat. */
+  private readonly birdSeed = Math.floor(Math.random() * 2 ** 31);
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
 
@@ -168,32 +170,36 @@ export class VillageScene extends Phaser.Scene {
     this.drawFountain();
   }
 
-  /** The birds, each beating its wings from a different frame so that they do not flap together. */
+  /** One sprite for each bird slot, hidden until its bird is in the sky. */
   private drawBirds(): void {
     const { birds } = this.config.map;
     if (!birds) return;
     const perRow = Math.floor(this.textures.get(birds.image).getSourceImage().width / birds.frame.width);
-    this.birds = birds.flights.map((flight, index) => {
-      const key = `${birds.image}:${flight.kind}`;
-      if (!this.anims.exists(key)) {
-        this.anims.create({
-          key,
-          frames: this.anims.generateFrameNumbers(birds.image, { start: flight.kind * perRow, end: flight.kind * perRow + perRow - 1 }),
-          frameRate: birds.framesPerSecond,
-          repeat: -1,
-        });
-      }
-      const sprite = this.add.sprite(0, 0, birds.image).setDepth(BIRD_DEPTH);
-      sprite.play({ key, startFrame: index % perRow });
-      return sprite;
-    });
+    for (let kind = 0; kind < birds.kinds; kind++) {
+      this.anims.create({
+        key: this.birdKey(kind),
+        frames: this.anims.generateFrameNumbers(birds.image, { start: kind * perRow, end: kind * perRow + perRow - 1 }),
+        frameRate: birds.framesPerSecond,
+        repeat: -1,
+      });
+    }
+    this.birds = Array.from({ length: birds.slots }, () => this.add.sprite(0, 0, birds.image).setDepth(BIRD_DEPTH).setVisible(false));
+  }
+
+  private birdKey(kind: number): string {
+    return `${this.config.map.birds?.image}:${kind}`;
   }
 
   private flyBirds(seconds: number): void {
     const { birds, width } = this.config.map;
-    birds?.flights.forEach((flight, index) => {
-      const { x, y, flipped } = birdAt(flight, width, seconds);
-      this.birds[index]?.setPosition(x, y).setFlipX(flipped);
+    if (!birds) return;
+    this.birds.forEach((sprite, slot) => {
+      const bird = birdAt(birds, width, slot, this.birdSeed, seconds);
+      sprite.setVisible(bird !== null);
+      if (!bird) return;
+      sprite.setPosition(bird.x, bird.y).setFlipX(bird.flipped);
+      const key = this.birdKey(bird.kind);
+      if (sprite.anims.currentAnim?.key !== key) sprite.play({ key, startFrame: slot });
     });
   }
 
