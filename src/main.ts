@@ -3,6 +3,7 @@ import { defaultSettings, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
+import { fetchWeather, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createLanguageToggle } from './render/language-toggle';
 import { createMoveInput } from './render/move-input';
@@ -47,9 +48,30 @@ const showLanguage: typeof showToggle = (next, label) => {
   showToggle(next, label);
   setSettingsLanguage(next);
 };
+const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showChat,
   showLanguage,
+  weather,
+});
+
+// A button to try each weather, starting from the real one.
+const WEATHER_ICONS: Record<Weather, string> = { sun: '☀️', rain: '🌧️', snow: '❄️' };
+const WEATHER_ORDER: Weather[] = ['sun', 'rain', 'snow'];
+const weatherTry = document.getElementById('weather-try')!;
+const showTried = (next: Weather): void => {
+  weatherTry.textContent = WEATHER_ICONS[next];
+  scene.showWeather(next);
+};
+let tried: Weather = 'sun';
+weatherTry.textContent = WEATHER_ICONS[tried];
+void weather.then((real) => {
+  tried = real;
+  weatherTry.textContent = WEATHER_ICONS[real];
+});
+weatherTry.addEventListener('click', () => {
+  tried = WEATHER_ORDER[(WEATHER_ORDER.indexOf(tried) + 1) % WEATHER_ORDER.length]!;
+  showTried(tried);
 });
 
 new Phaser.Game({

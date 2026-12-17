@@ -14,11 +14,13 @@ import {
 import { birdAt } from '../core/birds';
 import { meeting } from '../core/interior';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
+import type { Weather } from '../core/weather';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import { drawGround } from './ground';
 import type { ShowLanguage } from './language-toggle';
 import { Walker } from './walker';
+import { WeatherLayer } from './weather-layer';
 
 /** Over everything that is sorted by how far down the map it is. */
 const NAME_DEPTH = 1_000_000;
@@ -42,6 +44,8 @@ interface Character {
 export interface Overlays {
   showChat: ShowChat;
   showLanguage: ShowLanguage;
+  /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
+  weather: Promise<Weather>;
 }
 
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
@@ -56,6 +60,7 @@ export class VillageScene extends Phaser.Scene {
   private followerSprite!: Character;
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
+  private weatherLayer!: WeatherLayer;
   private gateSprite?: Phaser.GameObjects.Image;
   private birds: Phaser.GameObjects.Sprite[] = [];
   /** Different each visit, so the birds do not repeat. */
@@ -140,7 +145,14 @@ export class VillageScene extends Phaser.Scene {
     for (const part of [this.followerSprite.walker.sprite, this.followerSprite.label]) {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
     }
+    this.weatherLayer = new WeatherLayer(this);
+    void this.overlays.weather.then((weather) => this.showWeather(weather));
     this.advance([], 0);
+  }
+
+  /** Shows this weather instead of the real one, to try it out. */
+  showWeather(weather: Weather): void {
+    this.weatherLayer.show(weather);
   }
 
   /** Queues input from outside the canvas for the next step. */
@@ -356,6 +368,8 @@ export class VillageScene extends Phaser.Scene {
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x + shift, camera.y);
+    this.weatherLayer.setIndoors(place !== null);
+    this.weatherLayer.follow(this.cameras.main.worldView);
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
