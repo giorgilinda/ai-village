@@ -1,5 +1,5 @@
 import { mockReplies } from './core/chat';
-import { applySettings, FOLLOWER_ID, type VillageBase, type VillageSettings } from './core/settings';
+import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { VillageConfig } from './core/village';
 
 const strings: VillageConfig['strings'] = {
@@ -23,20 +23,14 @@ const strings: VillageConfig['strings'] = {
     'settings.joystick': 'Joystick',
     'settings.left': 'Sinistra',
     'settings.right': 'Destra',
-    'settings.directors': 'Direttori',
-    'settings.directorName': 'Nome del direttore',
     'settings.houses': 'Case',
-    'settings.purpose': 'A cosa serve',
+    'settings.show': 'Mostra la casa',
     'settings.director': 'Direttore',
-    'settings.noDirector': 'Nessuno',
     'settings.error.empty': 'Non può essere vuoto.',
     'settings.error.tooLong': 'È troppo lungo.',
     'settings.error.unknown': 'Scelta non valida.',
     'service.met-norway': 'MET Norway',
     'service.open-meteo': 'Open-Meteo',
-    'purpose.coming-soon': 'Prossimamente',
-    'purpose.weather': 'Meteo',
-    'purpose.radio': 'Radio',
     'chat.sample': 'Dati di esempio',
     'prompt.emails': 'Ci sono email importanti?',
     'prompt.unsubscribe': 'Da cosa posso disiscrivermi?',
@@ -67,20 +61,14 @@ const strings: VillageConfig['strings'] = {
     'settings.joystick': 'Joystick',
     'settings.left': 'Left',
     'settings.right': 'Right',
-    'settings.directors': 'Directors',
-    'settings.directorName': 'Director name',
     'settings.houses': 'Houses',
-    'settings.purpose': 'What it is for',
+    'settings.show': 'Show the house',
     'settings.director': 'Director',
-    'settings.noDirector': 'None',
     'settings.error.empty': 'This cannot be empty.',
     'settings.error.tooLong': 'This is too long.',
     'settings.error.unknown': 'This choice is not valid.',
     'service.met-norway': 'MET Norway',
     'service.open-meteo': 'Open-Meteo',
-    'purpose.coming-soon': 'Coming soon',
-    'purpose.weather': 'Weather',
-    'purpose.radio': 'Radio',
     'chat.sample': 'Sample data',
     'prompt.emails': 'Any important emails?',
     'prompt.unsubscribe': 'What can I unsubscribe from?',
@@ -155,8 +143,7 @@ export const defaultSettings: VillageSettings = {
   player: { sheet: 'player-walk.png' },
   // The chief of staff. To rename him, change the name here.
   follower: { name: 'Matt', sheet: 'follower-walk.png' },
-  // No directors yet; add them here.
-  directors: [],
+  // Each house comes with its director, if it has one; add houses and directors here.
   houses: [
     {
       id: 'town-hall',
@@ -164,9 +151,9 @@ export const defaultSettings: VillageSettings = {
       image: 'town-hall.png',
       nameKey: 'building.townHall',
       labelKey: 'building.comingSoon',
-      purpose: 'coming-soon',
-      // The mayor, who is also the chief of staff.
-      directorId: FOLLOWER_ID,
+      // The mayor is the chief of staff, so the town hall has no director of its own.
+      shown: true,
+      alwaysShown: true,
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },

@@ -6,7 +6,6 @@ const defaults: VillageSettings = {
   language: 'it',
   player: { sheet: 'player.png' },
   follower: { name: 'Matt', sheet: 'matt.png' },
-  directors: [{ id: 2, name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } }],
   houses: [
     {
       id: 'hall',
@@ -14,7 +13,17 @@ const defaults: VillageSettings = {
       image: 'hall.png',
       nameKey: 'hall.name',
       labelKey: 'soon',
-      purpose: 'coming-soon',
+      shown: true,
+      alwaysShown: true,
+    },
+    {
+      id: 'post',
+      area: { column: 6, row: 2, columns: 3, rows: 4 },
+      image: 'post.png',
+      nameKey: 'post.name',
+      labelKey: 'soon',
+      shown: true,
+      director: { name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } },
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
@@ -80,18 +89,38 @@ describe('parseSettings', () => {
     expect(parsed).toEqual(defaults);
   });
 
-  it('accepts a list of houses and directors only when every entry is valid', () => {
-    const house = { ...defaults.houses[0]!, id: 'radio', purpose: 'radio', directorId: 2 };
-    const director = { ...defaults.directors[0]!, id: 3, position: { x: 5, y: 6 } };
-
-    expect(parseSettings({ houses: [house], directors: [director] }, defaults)).toMatchObject({
-      houses: [house],
-      directors: [director],
-    });
-    expect(parseSettings({ houses: [house, { ...house, area: { column: -1, row: 0, columns: 1, rows: 1 } }] }, defaults).houses).toEqual(
-      defaults.houses,
+  it('takes from a stored house only whether it is shown and its director\'s name', () => {
+    const parsed = parseSettings(
+      {
+        houses: [
+          { id: 'hall', shown: false, area: { column: 0, row: 0, columns: 1, rows: 1 } },
+          { id: 'post', shown: false, director: { name: 'Dj', sheet: 'other.png' } },
+          { id: 'unknown-house', shown: true },
+        ],
+      },
+      defaults,
     );
-    expect(parseSettings({ houses: [house, { ...house }] }, defaults).houses).toEqual(defaults.houses);
+
+    expect(parsed.houses[0]).toEqual(defaults.houses[0]);
+    expect(parsed.houses[1]).toEqual({ ...defaults.houses[1], shown: false, director: { ...defaults.houses[1]!.director, name: 'Dj' } });
+    expect(parsed.houses).toHaveLength(2);
+  });
+
+  it('keeps the default for a house whose stored entry is broken or missing', () => {
+    const parsed = parseSettings({ houses: [{ id: 'post', shown: 'yes', director: { name: '' } }, 7, null] }, defaults);
+
+    expect(parsed.houses).toEqual(defaults.houses);
+    expect(parseSettings({ houses: 'many' }, defaults).houses).toEqual(defaults.houses);
+  });
+
+  it('still loads settings saved before houses carried their directors', () => {
+    const old = {
+      follower: { name: 'Rosa', sheet: 'rosa.png' },
+      directors: [{ id: 2, name: 'Old', sheet: 'old.png', width: 1, height: 1, position: { x: 0, y: 0 } }],
+      houses: [{ id: 'hall', purpose: 'radio', directorId: 2, area: { column: 1, row: 2, columns: 3, rows: 4 } }],
+    };
+
+    expect(parseSettings(old, defaults)).toEqual({ ...defaults, follower: { name: 'Rosa', sheet: 'rosa.png' } });
   });
 
   it('never carries unknown or secret-looking fields', () => {
@@ -143,15 +172,20 @@ describe('applySettings', () => {
     const config = applySettings(base, defaults);
 
     expect(config.defaultLanguage).toBe('it');
-    expect(config.buildings).toEqual([
-      { id: 'hall', area: defaults.houses[0]!.area, image: 'hall.png', nameKey: 'hall.name', labelKey: 'soon' },
-    ]);
+    expect(config.buildings.map(({ id }) => id)).toEqual(['hall', 'post']);
     expect(config.follower).toEqual({ ...base.follower, name: 'Matt', sheet: 'matt.png' });
     expect(config.player).toEqual({ ...base.player, sheet: 'player.png' });
     expect(config.directors).toEqual([
-      { id: '2', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
+      { id: 'post', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
     ]);
     expect(config.strings).toEqual(base.strings);
+  });
+
+  it('leaves a hidden house out, with its director', () => {
+    const config = applySettings(base, { ...defaults, houses: defaults.houses.map((house) => ({ ...house, shown: house.alwaysShown === true })) });
+
+    expect(config.buildings.map(({ id }) => id)).toEqual(['hall']);
+    expect(config.directors).toEqual([]);
   });
 
   it('follows changed settings', () => {
@@ -160,7 +194,6 @@ describe('applySettings', () => {
       language: 'en',
       follower: { name: 'Rosa', sheet: 'rosa.png' },
       houses: [],
-      directors: [],
     });
 
     expect(config.defaultLanguage).toBe('en');

@@ -6,7 +6,6 @@ const draft: VillageSettings = {
   language: 'it',
   player: { sheet: 'player.png' },
   follower: { name: 'Matt', sheet: 'matt.png' },
-  directors: [{ id: 2, name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 1, y: 2 } }],
   houses: [
     {
       id: 'hall',
@@ -14,7 +13,17 @@ const draft: VillageSettings = {
       image: 'hall.png',
       nameKey: 'hall.name',
       labelKey: 'soon',
-      purpose: 'coming-soon',
+      shown: true,
+      alwaysShown: true,
+    },
+    {
+      id: 'post',
+      area: { column: 6, row: 2, columns: 3, rows: 4 },
+      image: 'post.png',
+      nameKey: 'post.name',
+      labelKey: 'soon',
+      shown: true,
+      director: { name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 } },
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
@@ -64,21 +73,18 @@ describe('checkSettings', () => {
     expect(errorsOf({ ...draft, language: bad('fr') })).toEqual({ language: 'unknown' });
     expect(errorsOf({ ...draft, joystick: bad('middle') })).toEqual({ joystick: 'unknown' });
     expect(errorsOf({ ...draft, weather: { city: 'Rome', service: bad('other') } })).toEqual({ 'weather.service': 'unknown' });
-    expect(errorsOf({ ...draft, houses: [{ ...draft.houses[0]!, purpose: bad('casino') }] })).toEqual({
-      'house.hall.purpose': 'unknown',
-    });
   });
 
-  it('refuses a house that uses a director who does not exist, and accepts one who does', () => {
-    expect(errorsOf({ ...draft, houses: [{ ...draft.houses[0]!, directorId: 99 }] })).toEqual({
-      'house.hall.directorId': 'unknown',
-    });
-    expect(checkSettings({ ...draft, houses: [{ ...draft.houses[0]!, directorId: 2 }] }).ok).toBe(true);
-    expect(checkSettings({ ...draft, houses: [{ ...draft.houses[0]!, directorId: 1 }] }).ok).toBe(true);
+  it('refuses to hide a house that is always shown, and lets the others be hidden', () => {
+    expect(errorsOf(writeField(draft, 'house.hall.shown', 'false'))).toEqual({ 'house.hall.shown': 'unknown' });
+    expect(checkSettings(writeField(draft, 'house.post.shown', 'false')).ok).toBe(true);
   });
 
-  it('checks each director name', () => {
-    expect(errorsOf({ ...draft, directors: [{ ...draft.directors[0]!, name: '' }] })).toEqual({ 'director.2.name': 'empty' });
+  it('checks and trims each director name', () => {
+    expect(errorsOf(writeField(draft, 'house.post.director', ' '))).toEqual({ 'house.post.director': 'empty' });
+    expect(errorsOf(writeField(draft, 'house.post.director', 'x'.repeat(21)))).toEqual({ 'house.post.director': 'tooLong' });
+    const trimmed = checkSettings(writeField(draft, 'house.post.director', ' Dj '));
+    expect(trimmed.ok && trimmed.settings.houses[1]!.director!.name).toBe('Dj');
   });
 
   it('reports every problem at once', () => {
@@ -96,9 +102,9 @@ describe('readField and writeField', () => {
     ['weather.service', 'open-meteo', 'open-meteo'],
     ['language', 'en', 'en'],
     ['joystick', 'left', 'left'],
-    ['director.2.name', 'Dj', 'Dj'],
-    ['house.hall.purpose', 'radio', 'radio'],
-    ['house.hall.directorId', '2', '2'],
+    ['house.post.director', 'Dj', 'Dj'],
+    ['house.post.shown', 'false', 'false'],
+    ['house.hall.shown', 'true', 'true'],
   ];
 
   it.each(fields)('reads back what it wrote in %s', (field, value, expected) => {
@@ -106,10 +112,11 @@ describe('readField and writeField', () => {
   });
 
   it('changes only the field it is given', () => {
-    const changed = writeField(writeField(draft, 'house.hall.purpose', 'radio'), 'house.hall.directorId', '2');
+    const changed = writeField(writeField(draft, 'house.post.shown', 'false'), 'house.post.director', 'Dj');
 
-    expect(changed.houses[0]).toMatchObject({ purpose: 'radio', directorId: 2 });
-    expect(writeField(changed, 'house.hall.directorId', '').houses[0]).toEqual({ ...draft.houses[0], purpose: 'radio' });
+    expect(changed.houses[0]).toEqual(draft.houses[0]);
+    expect(changed.houses[1]).toMatchObject({ shown: false, director: { name: 'Dj', sheet: 'sky.png' } });
+    expect(writeField(draft, 'house.hall.director', 'Dj')).toEqual(draft);
     expect(writeField(draft, 'weather.city', 'Oslo').weather).toEqual({ city: 'Oslo', service: 'met-norway' });
   });
 

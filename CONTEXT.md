@@ -15,4 +15,4 @@ A character who stands in a house and looks after one subject, such as weather o
 _Avoid_: Agent, bot (for the character)
 
 **House**:
-A building in the village. Every house is free to use: nobody signs in, and nothing in the village is private.
+A building in the village, which comes with its director. Every house is free to use: nobody signs in, and nothing in the village is private. The owner chooses which houses to show; the town hall is always shown. A hidden house is left out of the village, director and all.

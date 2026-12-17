@@ -6,13 +6,7 @@ import {
   writeField,
   type SettingsErrors,
 } from '../core/settings-form';
-import {
-  FOLLOWER_ID,
-  HOUSE_PURPOSES,
-  JOYSTICK_SIDES,
-  WEATHER_SERVICES,
-  type VillageSettings,
-} from '../core/settings';
+import { JOYSTICK_SIDES, WEATHER_SERVICES, type VillageSettings } from '../core/settings';
 import { LANGUAGES, type Language } from '../core/village';
 import { onPress } from './on-press';
 
@@ -84,6 +78,16 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
     return row(caption, field, control);
   };
 
+  /** A tick box, held in the draft as 'true' or 'false'. */
+  const tickRow = (caption: string, field: string, locked: boolean): HTMLElement => {
+    const control = document.createElement('input');
+    control.type = 'checkbox';
+    control.checked = readField(draft, field) === 'true';
+    control.disabled = locked;
+    control.addEventListener('change', () => write(field, String(control.checked)));
+    return row(caption, field, control);
+  };
+
   const named = (values: readonly string[], key: (value: string) => string) =>
     values.map((value) => [value, text(key(value))] as const);
 
@@ -99,12 +103,6 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
     const element = document.createElement('h3');
     element.textContent = text(key);
     return element;
-  };
-
-  /** "Name (#2, Town hall)": who they are in the village's small table of characters. */
-  const whoCaption = (key: string, id: number): string => {
-    const houses = draft.houses.filter((house) => house.directorId === id).map((house) => text(house.nameKey));
-    return `${text(key)} (#${id}${houses.length ? `, ${houses.join(', ')}` : ''})`;
   };
 
   const draw = (): void => {
@@ -123,33 +121,20 @@ export function createSettingsPanel(options: SettingsPanelOptions): (language: L
     const form = document.createElement('div');
     form.append(
       textRow(text('settings.player'), 'player.name', MAX_NAME_LENGTH),
-      textRow(whoCaption('settings.follower', FOLLOWER_ID), 'follower.name', MAX_NAME_LENGTH),
+      textRow(text('settings.follower'), 'follower.name', MAX_NAME_LENGTH),
       textRow(text('settings.city'), 'weather.city', MAX_CITY_LENGTH),
       choiceRow(text('settings.service'), 'weather.service', named(WEATHER_SERVICES, (value) => `service.${value}`)),
       choiceRow(text('settings.language'), 'language', LANGUAGES.map((value) => [value, value.toUpperCase()] as const)),
       choiceRow(text('settings.joystick'), 'joystick', named(JOYSTICK_SIDES, (value) => `settings.${value}`)),
     );
 
-    if (draft.directors.length > 0) {
-      form.append(heading('settings.directors'));
-      for (const { id } of draft.directors) {
-        form.append(textRow(whoCaption('settings.directorName', id), `director.${id}.name`, MAX_NAME_LENGTH));
-      }
-    }
-
-    if (draft.houses.length > 0) {
+    // Nothing to choose while the town hall is the only house.
+    if (draft.houses.some((house) => !house.alwaysShown)) {
       form.append(heading('settings.houses'));
-      // Whoever can look after a house: the chief of staff, then the directors; '' is nobody.
-      const people = [
-        ['', text('settings.noDirector')],
-        [String(FOLLOWER_ID), draft.follower.name],
-        ...draft.directors.map(({ id, name }) => [String(id), name] as const),
-      ] as const;
-      for (const { id, nameKey } of draft.houses) {
-        form.append(
-          choiceRow(`${text(nameKey)}: ${text('settings.purpose')}`, `house.${id}.purpose`, named(HOUSE_PURPOSES, (value) => `purpose.${value}`)),
-          choiceRow(`${text(nameKey)}: ${text('settings.director')}`, `house.${id}.directorId`, [...people]),
-        );
+      for (const { id, nameKey, alwaysShown, director } of draft.houses) {
+        form.append(tickRow(`${text('settings.show')}: ${text(nameKey)}`, `house.${id}.shown`, alwaysShown === true));
+        // The town hall has none: its director is the chief of staff, named above.
+        if (director) form.append(textRow(`${text(nameKey)}: ${text('settings.director')}`, `house.${id}.director`, MAX_NAME_LENGTH));
       }
     }
 

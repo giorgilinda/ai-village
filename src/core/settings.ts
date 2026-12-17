@@ -26,32 +26,27 @@ export const JOYSTICK_SIDES = ['left', 'right'] as const;
 
 export type JoystickSide = (typeof JOYSTICK_SIDES)[number];
 
-export const HOUSE_PURPOSES = ['coming-soon', 'weather', 'radio'] as const;
+/** The director of a house, who walks the village. The house's id is also theirs. */
+export interface DirectorSettings extends Size {
+  name: string;
+  sheet: ImageName;
+  position: Point;
+}
 
-export type HousePurpose = (typeof HOUSE_PURPOSES)[number];
-
-/** The chief of staff's id in the village's small table of characters; directors are numbered from 2. */
-export const FOLLOWER_ID = 1;
-
-/** A house: where it is, what it looks like, and what it is for. */
+/**
+ * A house, and with it its director. A hidden house is left out of the village, director and all. The
+ * town hall has no director of its own: the mayor is the chief of staff, the village's follower.
+ */
 export interface HouseSettings {
   id: string;
   area: TileArea;
   image: ImageName;
   nameKey: TranslationKey;
   labelKey: TranslationKey;
-  /** What the house does. */
-  purpose: HousePurpose;
-  /** Who looks after the house: the chief of staff (FOLLOWER_ID) or a director's id. */
-  directorId?: number;
-}
-
-export interface DirectorSettings extends Size {
-  /** A whole number from 2, unique among directors. */
-  id: number;
-  name: string;
-  sheet: ImageName;
-  position: Point;
+  shown: boolean;
+  /** A house that cannot be hidden. */
+  alwaysShown?: true;
+  director?: DirectorSettings;
 }
 
 export interface VillageSettings {
@@ -60,7 +55,7 @@ export interface VillageSettings {
   /** A name, when set, replaces the translated "You" in every language. */
   player: { sheet: ImageName; name?: string };
   follower: { name: string; sheet: ImageName };
-  directors: DirectorSettings[];
+  /** The houses there can be, shown or not. Which houses exist, and where, is for the defaults to say. */
   houses: HouseSettings[];
   weather: { city: string; service: WeatherService };
   /** Which side of the screen the joystick sits on. */
@@ -77,6 +72,7 @@ export type VillageBase = Omit<VillageConfig, 'buildings' | 'directors' | 'defau
 
 /** The village as the settings describe it. Directors answer as the base's chat does. */
 export function applySettings(base: VillageBase, settings: VillageSettings): VillageConfig {
+  const shown = settings.houses.filter((house) => house.shown);
   const playerName = settings.player.name;
   const strings = playerName
     ? (Object.fromEntries(
@@ -90,8 +86,8 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: settings.houses.map(({ id, area, image, nameKey, labelKey }): BuildingConfig => ({ id, area, image, nameKey, labelKey })),
-    directors: settings.directors.map((director): DirectorConfig => ({ ...director, id: String(director.id), chat: base.chat })),
+    buildings: shown.map(({ id, area, image, nameKey, labelKey }): BuildingConfig => ({ id, area, image, nameKey, labelKey })),
+    directors: shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
   };
 }
 
@@ -105,45 +101,25 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-function whole(value: unknown, least: number): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= least;
-}
-
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function readArea(raw: unknown): TileArea | undefined {
-  if (!isRecord(raw)) return undefined;
-  const { column, row, columns, rows } = raw;
-  return whole(column, 0) && whole(row, 0) && whole(columns, 1) && whole(rows, 1) ? { column, row, columns, rows } : undefined;
+/**
+ * A stored house over the default one with the same id. Only what the owner can change is taken: whether
+ * it is shown, and its director's name. Which houses exist, and where, is for the defaults to say.
+ */
+function readHouse(raw: unknown, byDefault: HouseSettings): HouseSettings {
+  if (!isRecord(raw)) return byDefault;
+  const shown = byDefault.alwaysShown ? true : typeof raw.shown === 'boolean' ? raw.shown : byDefault.shown;
+  const name = isRecord(raw.director) && text(raw.director.name) ? raw.director.name : undefined;
+  const director = byDefault.director && name ? { ...byDefault.director, name } : byDefault.director;
+  return { ...byDefault, shown, ...(director ? { director } : {}) };
 }
 
-function readHouse(raw: unknown): HouseSettings | undefined {
-  if (!isRecord(raw)) return undefined;
-  const { id, image, nameKey, labelKey, directorId } = raw;
-  const purpose = HOUSE_PURPOSES.find((candidate) => candidate === raw.purpose);
-  const area = readArea(raw.area);
-  if (!text(id) || !area || !text(image) || !text(nameKey) || !text(labelKey) || !purpose) return undefined;
-  if (directorId === undefined) return { id, area, image, nameKey, labelKey, purpose };
-  return whole(directorId, FOLLOWER_ID) ? { id, area, image, nameKey, labelKey, purpose, directorId } : undefined;
-}
-
-function readDirector(raw: unknown): DirectorSettings | undefined {
-  if (!isRecord(raw) || !isRecord(raw.position)) return undefined;
-  const { id, name, sheet, width, height } = raw;
-  const { x, y } = raw.position;
-  if (!whole(id, FOLLOWER_ID + 1) || !text(name) || !text(sheet) || !whole(width, 1) || !whole(height, 1) || !finite(x) || !finite(y)) return undefined;
-  return { id, name, sheet, width, height, position: { x, y } };
-}
-
-/** All or nothing, and no id twice: a list with one bad entry is a broken list. */
-function readList<T extends { id: string | number }>(raw: unknown, read: (entry: unknown) => T | undefined): T[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const entries = raw.map(read);
-  if (entries.some((entry) => entry === undefined)) return undefined;
-  const list = entries as T[];
-  return new Set(list.map(({ id }) => id)).size === list.length ? list : undefined;
+function readHouses(raw: unknown, defaults: HouseSettings[]): HouseSettings[] {
+  const stored = Array.isArray(raw) ? raw.filter(isRecord) : [];
+  return defaults.map((house) => readHouse(stored.find(({ id }) => id === house.id), house));
 }
 
 /** Stored settings over the defaults. Each setting that is missing or broken keeps its default. */
@@ -169,8 +145,7 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     language,
     player,
     follower,
-    directors: readList(raw.directors, readDirector) ?? defaults.directors,
-    houses: readList(raw.houses, readHouse) ?? defaults.houses,
+    houses: readHouses(raw.houses, defaults.houses),
     weather,
     joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
     coldBelowC: finite(raw.coldBelowC) ? raw.coldBelowC : defaults.coldBelowC,

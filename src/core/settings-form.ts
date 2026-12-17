@@ -1,12 +1,6 @@
 // Checking the settings a person has typed in, before they are applied.
 
-import {
-  FOLLOWER_ID,
-  HOUSE_PURPOSES,
-  JOYSTICK_SIDES,
-  WEATHER_SERVICES,
-  type VillageSettings,
-} from './settings';
+import { JOYSTICK_SIDES, WEATHER_SERVICES, type VillageSettings } from './settings';
 import { LANGUAGES } from './village';
 
 export const MAX_NAME_LENGTH = 20;
@@ -16,7 +10,7 @@ export type FieldError = 'empty' | 'tooLong' | 'unknown';
 
 /**
  * By field: 'player.name', 'follower.name', 'weather.city', 'weather.service', 'language', 'joystick',
- * 'director.<id>.name', 'house.<id>.purpose' and 'house.<id>.directorId'.
+ * 'house.<id>.shown' ('true' or 'false') and 'house.<id>.director' (the director's name).
  */
 export type SettingsErrors = Record<string, FieldError>;
 
@@ -44,18 +38,13 @@ export function checkSettings(draft: VillageSettings): Checked {
   if (!LANGUAGES.includes(draft.language)) errors.language = 'unknown';
   if (!JOYSTICK_SIDES.includes(draft.joystick)) errors.joystick = 'unknown';
 
-  const directors = draft.directors.map((director) => {
-    const name = director.name.trim();
-    refuse(`director.${director.id}.name`, lengthError(name, MAX_NAME_LENGTH));
-    return { ...director, name };
+  const houses = draft.houses.map((house) => {
+    if (house.alwaysShown && !house.shown) errors[`house.${house.id}.shown`] = 'unknown';
+    if (!house.director) return house;
+    const name = house.director.name.trim();
+    refuse(`house.${house.id}.director`, lengthError(name, MAX_NAME_LENGTH));
+    return { ...house, director: { ...house.director, name } };
   });
-  for (const house of draft.houses) {
-    if (!HOUSE_PURPOSES.includes(house.purpose)) errors[`house.${house.id}.purpose`] = 'unknown';
-    const known = house.directorId === FOLLOWER_ID || draft.directors.some(({ id }) => id === house.directorId);
-    if (house.directorId !== undefined && !known) {
-      errors[`house.${house.id}.directorId`] = 'unknown';
-    }
-  }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
@@ -65,12 +54,12 @@ export function checkSettings(draft: VillageSettings): Checked {
       player: { sheet: draft.player.sheet, ...(playerName ? { name: playerName } : {}) },
       follower: { ...draft.follower, name: followerName },
       weather: { ...draft.weather, city },
-      directors,
+      houses,
     },
   };
 }
 
-/** A field's current value as the text of its input; no director is ''. */
+/** A field's current value as the text of its input; a house is shown as 'true' or 'false'. */
 export function readField(settings: VillageSettings, field: string): string {
   const [kind, a, b] = field.split('.') as [string, string, string | undefined];
   switch (kind) {
@@ -84,11 +73,9 @@ export function readField(settings: VillageSettings, field: string): string {
       return settings.language;
     case 'joystick':
       return settings.joystick;
-    case 'director':
-      return settings.directors.find(({ id }) => String(id) === a)?.name ?? '';
     case 'house': {
       const house = settings.houses.find(({ id }) => id === a);
-      return b === 'purpose' ? (house?.purpose ?? '') : String(house?.directorId ?? '');
+      return b === 'shown' ? String(house?.shown ?? false) : (house?.director?.name ?? '');
     }
     default:
       return '';
@@ -112,16 +99,13 @@ export function writeField(settings: VillageSettings, field: string, value: stri
       return { ...settings, language: value as VillageSettings['language'] };
     case 'joystick':
       return { ...settings, joystick: value as VillageSettings['joystick'] };
-    case 'director':
-      return { ...settings, directors: settings.directors.map((d) => (String(d.id) === a ? { ...d, name: value } : d)) };
     case 'house':
       return {
         ...settings,
         houses: settings.houses.map((house) => {
           if (house.id !== a) return house;
-          if (b === 'purpose') return { ...house, purpose: value as typeof house.purpose };
-          const { directorId: _removed, ...rest } = house;
-          return value === '' ? rest : { ...rest, directorId: Number(value) };
+          if (b === 'shown') return { ...house, shown: value === 'true' };
+          return house.director ? { ...house, director: { ...house.director, name: value } } : house;
         }),
       };
     default:
