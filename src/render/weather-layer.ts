@@ -10,6 +10,10 @@ const MAX_PARTICLES = 150;
 /** Average fall speeds, in map pixels per second. */
 const RAIN_SPEED = 470;
 const SNOW_SPEED = 60;
+/** The night's wash of dark blue at its darkest. */
+const NIGHT = { color: 0x0a1233, alpha: 0.55 };
+/** The orange wash at sunrise and sunset, at its strongest halfway between day and night. */
+const TWILIGHT = { color: 0xff8a3d, alpha: 0.3 };
 
 /** A wash of colour over the whole view, per weather. */
 const TINTS: Record<Weather, { color: number; alpha: number }> = {
@@ -21,6 +25,10 @@ const TINTS: Record<Weather, { color: number; alpha: number }> = {
 /** Rain, snow or a sunny tint over an area, drawn with no art. */
 export class WeatherLayer {
   private readonly tint: Phaser.GameObjects.Rectangle;
+  /** Over the sun's tint, under the rain and snow, which stay bright at night. */
+  private readonly night: Phaser.GameObjects.Rectangle;
+  private readonly twilight: Phaser.GameObjects.Rectangle;
+  private dark = 0;
   private readonly rain: Phaser.GameObjects.Particles.ParticleEmitter;
   private readonly snow: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Where the drops and flakes start: a line along the top of the view, resized with it. */
@@ -37,7 +45,9 @@ export class WeatherLayer {
     this.makeTexture(DROP, 2, 9, 0xbcd4ff);
     this.makeTexture(FLAKE, 3, 3, 0xffffff);
     this.tint = scene.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setDepth(DEPTH);
-    if (options.mask) this.tint.setMask(options.mask);
+    this.night = scene.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setDepth(DEPTH - 0.5);
+    this.twilight = scene.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setDepth(DEPTH - 0.6);
+    for (const rectangle of [this.tint, this.night, this.twilight]) if (options.mask) rectangle.setMask(options.mask);
     this.rain = this.emitter(DROP, { speedY: { min: 420, max: 520 }, speedX: -40, frequency: 18, alpha: 0.7 });
     this.snow = this.emitter(FLAKE, {
       speedY: { min: 40, max: 80 },
@@ -53,6 +63,13 @@ export class WeatherLayer {
     this.apply();
   }
 
+  /** How dark the night is, from 0 (day) to 1 (night). */
+  setDark(dark: number): void {
+    if (dark === this.dark) return;
+    this.dark = dark;
+    this.apply();
+  }
+
   setShown(shown: boolean): void {
     if (shown === this.shown) return;
     this.shown = shown;
@@ -61,7 +78,7 @@ export class WeatherLayer {
 
   /** Keeps the layer over this area, such as the part of the village the camera shows. */
   follow(view: Phaser.Geom.Rectangle): void {
-    this.tint.setPosition(view.x, view.y).setSize(view.width, view.height);
+    for (const rectangle of [this.tint, this.night, this.twilight]) rectangle.setPosition(view.x, view.y).setSize(view.width, view.height);
     this.top.width = view.width;
     for (const emitter of [this.rain, this.snow]) emitter.setPosition(view.x, view.y - 10);
     if (view.height === this.height) return;
@@ -75,6 +92,9 @@ export class WeatherLayer {
     const { shown } = this;
     const { color, alpha } = TINTS[this.weather];
     this.tint.setFillStyle(color, Math.min(1, alpha * (this.options.tintScale ?? 1))).setVisible(shown);
+    this.night.setFillStyle(NIGHT.color, NIGHT.alpha * this.dark).setVisible(shown && this.dark > 0);
+    const glow = Math.sin(Math.PI * this.dark);
+    this.twilight.setFillStyle(TWILIGHT.color, TWILIGHT.alpha * glow).setVisible(shown && glow > 0.001);
     this.rain.setVisible(shown && this.weather === 'rain').setActive(shown && this.weather === 'rain');
     this.snow.setVisible(shown && this.weather === 'snow').setActive(shown && this.weather === 'snow');
   }

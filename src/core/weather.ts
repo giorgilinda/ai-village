@@ -1,4 +1,5 @@
 import type { VillageSettings } from './settings';
+import { polarDayAt, sunAt } from './sun';
 
 /** What the village shows. Cloud and fog count as sun: the village stays calm. */
 export type Weather = 'sun' | 'rain' | 'snow';
@@ -38,6 +39,12 @@ export interface Day {
   rainMm: number;
 }
 
+/** Today's sunrise and sunset in the city, in milliseconds since 1970. */
+export interface Sun {
+  sunrise: number;
+  sunset: number;
+}
+
 /** What the sky is doing and how warm it is; the temperature is null when not known. */
 export interface Conditions {
   weather: Weather;
@@ -45,13 +52,17 @@ export interface Conditions {
   sky: Sky;
   celsius: number | null;
   air: Air;
+  /** Whether the sun is up in the city now, null when not known. */
+  isDay: boolean | null;
+  /** When the sun rises and sets today, null when not known. */
+  sun: Sun | null;
   /** Today, from now on, and the days after it; fewer when the service does not say. */
   days: Day[];
 }
 
 const NO_AIR: Air = { windKmh: null, windFrom: null, hPa: null, rainMm: null };
 
-export const CALM_CONDITIONS: Conditions = { weather: CALM_WEATHER, sky: 'clear', celsius: null, air: NO_AIR, days: [] };
+export const CALM_CONDITIONS: Conditions = { weather: CALM_WEATHER, sky: 'clear', celsius: null, air: NO_AIR, isDay: null, sun: null, days: [] };
 
 /** Whether the service said anything at all. */
 export const isKnown = ({ celsius, days }: Conditions): boolean => celsius !== null || days.length > 0;
@@ -88,7 +99,7 @@ export function forecastUrl(service: VillageSettings['weather']['service'], { la
   // The browser does not let a page set its own User-Agent, which MET Norway asks for; its calls from a page still work.
   return service === 'met-norway'
     ? `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${latitude.toFixed(4)}&lon=${longitude.toFixed(4)}`
-    : `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=${DAYS_AHEAD}&timezone=auto`;
+    : `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset&forecast_days=${DAYS_AHEAD}&timezone=auto`;
 }
 
 export function coordinatesFrom(geocoding: unknown): Coordinates | undefined {
@@ -131,6 +142,32 @@ export function skyFrom(service: VillageSettings['weather']['service'], forecast
   }
   const sky = skyFromCode(dig(forecast, 'current', 'weather_code'));
   return sky && atNight(sky, dig(forecast, 'current', 'is_day') === 0);
+}
+
+/** Whether the sun is up now, from MET Norway's symbol or Open-Meteo's is_day. */
+export function isDayFrom(service: VillageSettings['weather']['service'], forecast: unknown): boolean | null {
+  if (service === 'met-norway') {
+    const symbol = dig(forecast, ...MET_NOW, 'next_1_hours', 'summary', 'symbol_code');
+    // Only the clear and partly cloudy symbols say; the rest do not.
+    if (typeof symbol !== 'string') return null;
+    return symbol.endsWith('_night') ? false : symbol.endsWith('_day') ? true : null;
+  }
+  const isDay = dig(forecast, 'current', 'is_day');
+  return isDay === 1 ? true : isDay === 0 ? false : null;
+}
+
+/** Today's sunrise and sunset: Open-Meteo's, whose times are the city's own clock, as 2026-12-17T07:52, with its offset from UTC. */
+export function sunFrom(service: VillageSettings['weather']['service'], forecast: unknown, coordinates: Coordinates, nowMs: number): Sun | null {
+  // MET Norway gives no sun times, so they are worked out from the place.
+  if (service === 'met-norway') return sunAt(coordinates, nowMs);
+  const offset = dig(forecast, 'utc_offset_seconds');
+  const toMs = (local: unknown): number | null => {
+    const ms = typeof local === 'string' && typeof offset === 'number' ? Date.parse(`${local}:00Z`) - offset * 1000 : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const sunrise = toMs(dig(forecast, 'daily', 'sunrise', 0));
+  const sunset = toMs(dig(forecast, 'daily', 'sunset', 0));
+  return sunrise !== null && sunset !== null && sunrise < sunset ? { sunrise, sunset } : null;
 }
 
 type Reading = 'celsius' | keyof Air;
@@ -213,7 +250,7 @@ export function daysFrom(service: VillageSettings['weather']['service'], forecas
 }
 
 /** The city's weather now. Anything that goes wrong gives the calm default, so the village keeps working. */
-export async function fetchWeather(getJson: GetJson, { city, service }: VillageSettings['weather']): Promise<Conditions> {
+export async function fetchWeather(getJson: GetJson, { city, service }: VillageSettings['weather'], now: () => number = Date.now): Promise<Conditions> {
   try {
     const coordinates = coordinatesFrom(await getJson(geocodingUrl(city)));
     if (!coordinates) return CALM_CONDITIONS;
@@ -225,6 +262,9 @@ export async function fetchWeather(getJson: GetJson, { city, service }: VillageS
       sky,
       celsius: read('celsius'),
       air: { windKmh: read('windKmh'), windFrom: read('windFrom'), hPa: read('hPa'), rainMm: read('rainMm') },
+      // MET Norway's symbols mostly do not say; at the poles the place does.
+      isDay: isDayFrom(service, forecast) ?? (service === 'met-norway' ? polarDayAt(coordinates, now()) : null),
+      sun: sunFrom(service, forecast, coordinates, now()),
       days: daysFrom(service, forecast),
     };
   } catch {

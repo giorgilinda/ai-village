@@ -84,6 +84,18 @@ const changeTemperature = (by: number) => (): void => {
 colder!.addEventListener('click', changeTemperature(-TEMPERATURE_STEP));
 warmer!.addEventListener('click', changeTemperature(TEMPERATURE_STEP));
 
+// A third button forces night, then day, and then follows the sun of the city again.
+const NIGHT_TRIES: (boolean | null)[] = [null, true, false];
+const NIGHT_ICONS = ['🕐', '🌙', '🌞'];
+const nightTry = document.getElementById('night-try')!;
+let nightTried = 0;
+nightTry.textContent = NIGHT_ICONS[nightTried]!;
+nightTry.addEventListener('click', () => {
+  nightTried = (nightTried + 1) % NIGHT_TRIES.length;
+  nightTry.textContent = NIGHT_ICONS[nightTried]!;
+  scene.forceNight(NIGHT_TRIES[nightTried]!);
+});
+
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',

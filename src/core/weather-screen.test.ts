@@ -9,6 +9,8 @@ const real: Conditions = {
   sky: 'snow',
   celsius: -2.4,
   air: { windKmh: 12.3, windFrom: 90, hPa: 1010, rainMm: 0 },
+  isDay: true,
+  sun: null,
   days: [
     day('2026-12-17', 'snow', -3, 0),
     day('2026-12-18', 'cloudy', -3, 0.4),

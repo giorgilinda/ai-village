@@ -3,6 +3,8 @@ import {
   coordinatesFrom,
   daysFrom,
   fetchWeather,
+  isDayFrom,
+  sunFrom,
   forecastUrl,
   geocodingUrl,
   readingFrom,
@@ -35,7 +37,7 @@ const serving = (forecast: unknown, geocoding: unknown = rome): GetJson => async
   url.includes('geocoding') ? geocoding : forecast;
 
 const noAir = { windKmh: null, windFrom: null, hPa: null, rainMm: null };
-const calm = { weather: 'sun', sky: 'clear', celsius: null, air: noAir, days: [] };
+const calm = { weather: 'sun', sky: 'clear', celsius: null, air: noAir, isDay: null, sun: null, days: [] };
 
 describe('skyFromSymbol', () => {
   it('reads the sky from MET Norway symbols, whatever the time of day', () => {
@@ -105,7 +107,7 @@ describe('addresses', () => {
   it('asks each service in its own way, with no key', () => {
     const at = { latitude: 41.89, longitude: 12.48 };
     expect(forecastUrl('met-norway', at)).toBe('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=41.8900&lon=12.4800');
-    expect(forecastUrl('open-meteo', at)).toBe('https://api.open-meteo.com/v1/forecast?latitude=41.89&longitude=12.48&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=6&timezone=auto');
+    expect(forecastUrl('open-meteo', at)).toBe('https://api.open-meteo.com/v1/forecast?latitude=41.89&longitude=12.48&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset&forecast_days=6&timezone=auto');
   });
 });
 
@@ -222,11 +224,11 @@ describe('daysFrom', () => {
 
 describe('fetchWeather', () => {
   it('gives the weather and the temperature of the city from MET Norway', async () => {
-    expect(await fetchWeather(serving(met('rain', 7)), { city: 'Rome', service: 'met-norway' })).toEqual({ weather: 'rain', sky: 'rain', celsius: 7, air: noAir, days: [] });
+    expect(await fetchWeather(serving(met('rain', 7)), { city: 'Rome', service: 'met-norway' })).toEqual({ weather: 'rain', sky: 'rain', celsius: 7, air: noAir, isDay: null, sun: expect.objectContaining({ sunrise: expect.any(Number) }), days: [] });
   });
 
   it('gives the weather and the temperature of the city from Open-Meteo', async () => {
-    expect(await fetchWeather(serving(openMeteo(73, -2)), { city: 'Rome', service: 'open-meteo' })).toEqual({ weather: 'snow', sky: 'snow', celsius: -2, air: noAir, days: [] });
+    expect(await fetchWeather(serving(openMeteo(73, -2)), { city: 'Rome', service: 'open-meteo' })).toEqual({ weather: 'snow', sky: 'snow', celsius: -2, air: noAir, isDay: null, sun: null, days: [] });
   });
 
   it('stays calm when the service cannot be reached', async () => {
@@ -238,6 +240,49 @@ describe('fetchWeather', () => {
 
   it('stays calm when the city is unknown or the answer is odd', async () => {
     expect(await fetchWeather(serving(met('rain'), { results: [] }), { city: 'Nowhere', service: 'met-norway' })).toEqual(calm);
-    expect(await fetchWeather(serving({ unexpected: true }), { city: 'Rome', service: 'met-norway' })).toEqual(calm);
+    // The sun is the place's, not the service's, so it is still known.
+    expect(await fetchWeather(serving({ unexpected: true }), { city: 'Rome', service: 'met-norway' })).toEqual({ ...calm, sun: expect.any(Object) });
+  });
+});
+
+describe('isDayFrom', () => {
+  it('reads is_day from Open-Meteo', () => {
+    expect(isDayFrom('open-meteo', { current: { is_day: 1 } })).toBe(true);
+    expect(isDayFrom('open-meteo', { current: { is_day: 0 } })).toBe(false);
+  });
+
+  it('reads the symbol of MET Norway', () => {
+    const symbol = (code: string) => ({ properties: { timeseries: [{ data: { next_1_hours: { summary: { symbol_code: code } } } }] } });
+    expect(isDayFrom('met-norway', symbol('clearsky_day'))).toBe(true);
+    expect(isDayFrom('met-norway', symbol('rain'))).toBeNull();
+    expect(isDayFrom('met-norway', symbol('clearsky_night'))).toBe(false);
+  });
+
+  it('is not known without them', () => {
+    expect(isDayFrom('open-meteo', {})).toBeNull();
+    expect(isDayFrom('met-norway', null)).toBeNull();
+  });
+});
+
+describe('sunFrom', () => {
+  const here = { latitude: 48.137, longitude: 11.575 };
+  const daily = { sunrise: ['2026-12-17T07:52'], sunset: ['2026-12-17T16:30'] };
+
+  it('turns the times of the city into moments, by its offset from UTC', () => {
+    expect(sunFrom('open-meteo', { utc_offset_seconds: 3600, daily }, here, 0)).toEqual({
+      sunrise: Date.UTC(2026, 11, 17, 6, 52),
+      sunset: Date.UTC(2026, 11, 17, 15, 30),
+    });
+  });
+
+  it('is not known without the times or the offset', () => {
+    expect(sunFrom('open-meteo', { daily }, here, 0)).toBeNull();
+    expect(sunFrom('open-meteo', { utc_offset_seconds: 0, daily: { sunrise: ['x'], sunset: ['y'] } }, here, 0)).toBeNull();
+  });
+
+  it('is worked out from the place for MET Norway, which gives none', () => {
+    const sun = sunFrom('met-norway', {}, here, Date.UTC(2026, 11, 17, 21))!;
+    expect(sun.sunset - sun.sunrise).toBeGreaterThan(7 * 3_600_000);
+    expect(sun.sunset - sun.sunrise).toBeLessThan(10 * 3_600_000);
   });
 });

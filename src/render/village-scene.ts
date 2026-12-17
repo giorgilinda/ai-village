@@ -17,6 +17,7 @@ import { birdAt } from '../core/birds';
 import { meeting } from '../core/interior';
 import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
+import { darknessAfter, darknessAt } from '../core/night';
 import { coverAfter, snowy } from '../core/snow';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import {
@@ -119,6 +120,9 @@ export class VillageScene extends Phaser.Scene {
   /** One for each window of each room. */
   private readonly windowLayers: WeatherLayer[] = [];
   private conditions = CALM_CONDITIONS;
+  /** How dark the night is, from 0 to 1; it follows the sun of the city, or what is being tried. */
+  private dark = 0;
+  private forcedNight: boolean | null = null;
   private readonly instruments: InstrumentSprites[] = [];
   /** The needles of the barometers on the walls of the weather rooms. */
   private readonly needles: Phaser.GameObjects.Sprite[] = [];
@@ -239,6 +243,11 @@ export class VillageScene extends Phaser.Scene {
     this.drawWindowWeather();
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
     this.advance([], 0);
+  }
+
+  /** Forces night or day to try them out, or null to follow the city's sun again. */
+  forceNight(night: boolean | null): void {
+    this.forcedNight = night;
   }
 
   /** Shows these conditions instead of the real ones, to try them out. */
@@ -635,6 +644,9 @@ export class VillageScene extends Phaser.Scene {
     this.weatherLayer.setShown(place === null);
     for (const layer of this.windowLayers) layer.setShown(place !== null);
     this.weatherLayer.follow(this.cameras.main.worldView);
+    const target = this.forcedNight === null ? darknessAt(this.conditions, Date.now()) : this.forcedNight ? 1 : 0;
+    this.dark = darknessAfter(this.dark, target, deltaMs);
+    for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.setDark(this.dark);
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);

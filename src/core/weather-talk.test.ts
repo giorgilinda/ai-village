@@ -7,6 +7,8 @@ const real: Conditions = {
   sky: 'rain',
   celsius: 7.4,
   air: { windKmh: 18.2, windFrom: 200, hPa: 1008.4, rainMm: 1 },
+  isDay: true,
+  sun: null,
   days: [
     { date: '2026-12-17', sky: 'rain', minC: 5, maxC: 9, rainMm: 3.26 },
     { date: '2026-12-18', sky: 'cloudy', minC: 2, maxC: 12, rainMm: 0 },
