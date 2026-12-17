@@ -1,5 +1,5 @@
 import { patternLabel } from '../core/breathing';
-import { POMODORO, bellsBetween, cuesBetween, matOf, spaView, startSession, type Session, type SpaConfig, type SpaView } from '../core/spa';
+import { POMODORO, bellsBetween, cuesBetween, isBreathing, spaView, startSession, type Session, type SpaConfig, type SpaView } from '../core/spa';
 import { onPress } from './on-press';
 import { setText } from './set-text';
 import { BOWL, chimeName, createSounds } from './sounds';
@@ -22,9 +22,9 @@ const clock = (ms: number): string => {
 /**
  * The HTML panel of the spa room: pick a breathing pattern or the pomodoro, then watch it. It is called on every
  * frame with the room the player is in; a session lasts only while they stay, and starts from the time of the tap.
- * It answers with the mat of the breathing session being done, if there is one, for the player to lie down on.
+ * It answers whether a breathing session is being done, for the player to lie down on a mat.
  */
-export function createSpaPanel({ panel, config, building, text, onBell }: SpaPanelOptions): (place: string | null) => number | null {
+export function createSpaPanel({ panel, config, building, text, onBell }: SpaPanelOptions): (place: string | null) => boolean {
   const sounds = createSounds();
   let session: Session | null = null;
   let lastMs = 0;
@@ -78,7 +78,7 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
       session = null;
     }
     panel.hidden = place !== building;
-    if (panel.hidden) return null;
+    if (panel.hidden) return false;
 
     setText(title, text('spa.title'));
     const now = performance.now();
@@ -96,7 +96,7 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
     running.hidden = shown === null;
     if (!shown) {
       for (const { button, label } of choiceButtons) setText(button, label());
-      return null;
+      return false;
     }
     const current = describe(shown);
     setText(word, current.word);
@@ -105,6 +105,6 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
     setText(stop, text('spa.stop'));
     // The circle grows and shrinks with the breath; the pomodoro has a calm circle that only breathes slowly.
     circle.style.transform = `scale(${shown.kind === 'breathing' ? 0.45 + 0.55 * shown.scale : 1})`;
-    return session ? matOf(config, session) : null;
+    return session ? isBreathing(config, session) : false;
   };
 }

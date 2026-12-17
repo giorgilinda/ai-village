@@ -60,8 +60,7 @@ export function cuesBetween(config: SpaConfig, { what, startedMs }: Session, fro
   return breathCues(pattern, at(fromMs), Math.min(at(toMs), config.sessionMinutes * MINUTE));
 }
 
-/** Which mat to lie on for a breathing session, counted from the first pattern; the pomodoro has none. */
-export function matOf(config: SpaConfig, { what }: Session): number | null {
-  const index = config.patterns.findIndex(({ id }) => id === what);
-  return index >= 0 ? index : null;
+/** Whether this is a breathing session, which is done lying on a mat; the pomodoro is work, done standing. */
+export function isBreathing(config: SpaConfig, { what }: Session): boolean {
+  return config.patterns.some(({ id }) => id === what);
 }

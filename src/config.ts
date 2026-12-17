@@ -486,6 +486,7 @@ const spaRoom: InteriorConfig = {
     // singing bowl on the mat. The mat itself is for walking on.
     { x: 0, y: 0, width: 640, height: 166 },
     { x: 288, y: 168, width: 66, height: 28 },
+    { x: 68, y: 170, width: 160, height: 14 },
     { x: 305, y: 240, width: 32, height: 20 },
     { x: 0, y: 0, width: 12, height: 384 },
     { x: 628, y: 0, width: 12, height: 384 },
@@ -498,8 +499,13 @@ const spaRoom: InteriorConfig = {
   bowl: { animation: { image: 'singing-bowl-4f.png', frame: { width: 28, height: 18 }, framesPerSecond: 4 }, at: { x: 307, y: 240 } },
   // The koi of the bath: the picture is made to lie over the water, with its lily and flower where the room's own are.
   pond: { animation: { image: 'yoga-room-koi-48f.png', frame: { width: 146, height: 92 }, framesPerSecond: 6 }, at: { x: 461, y: 192 } },
-  // One mat for each breathing pattern, in the order of the patterns: purple, green, pink, blue.
-  mats: { image: 'yoga-mats.png', frame: { width: 32, height: 88 } },
+  // Four mats: purple, green, pink and blue. One is picked for each session, and is missing from the rolled ones
+  // that lie along the back wall until it is rolled up again.
+  mats: {
+    image: 'yoga-mats.png',
+    frame: { width: 32, height: 88 },
+    rolled: { image: 'yoga-mats-rolled.png', frame: { width: 40, height: 14 }, at: { x: 68, y: 170 } },
+  },
 };
 
 /** What the owner can change, and what it is until they do. */
@@ -575,6 +581,8 @@ export const defaultSettings: VillageSettings = {
       ],
       // The pond at the front left is part of the picture; the koi swim round it, small to fit its water.
       decor: {
+        // Hung from the hook under the right eave.
+        chime: { animation: { image: 'yoga-house-chime-4f.png', frame: { width: 12, height: 22 }, framesPerSecond: 3 }, at: { x: 178, y: 97 } },
         koi: {
           pond: { x: 36, y: 163, radiusX: 22, radiusY: 3 },
           image: 'koi-swim-6f.png',

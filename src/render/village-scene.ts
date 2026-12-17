@@ -124,8 +124,8 @@ interface InstrumentSprites {
 export interface Overlays {
   showChat: ShowChat;
   /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
-   * Answers with the mat of the breathing session being done, if there is one, for the player to lie on. */
-  showSpa: (place: string | null) => number | null;
+   * Answers whether a breathing session is being done, for the player to lie on a mat. */
+  showSpa: (place: string | null) => boolean;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -161,10 +161,12 @@ export class VillageScene extends Phaser.Scene {
   private readonly koi: { sprite: Phaser.GameObjects.Sprite; pond: Pond; swim: Swim }[] = [];
   /** The directors' sitting figures, by director id, drawn in place of the walking ones while they rest. */
   private readonly seatedSprites = new Map<string, Phaser.GameObjects.Sprite>();
-  /** The mat the player lies on, and where they lay down, in room pixels; they get up by moving. */
-  private lying: { at: Point; mat: Phaser.GameObjects.Image } | null = null;
-  /** The mat of the session of the last frame. */
-  private lastMat: number | null = null;
+  /** The mat the player lies on, which of the four it is, and where they lay down, in room pixels; they get up by moving. */
+  private lying: { at: Point; mat: Phaser.GameObjects.Image; index: number } | null = null;
+  /** Whether a breathing session was on in the last frame. */
+  private wasBreathing = false;
+  /** The mats rolled up along the wall of a spa room, in the order of the sheet. */
+  private readonly rolledMats: Phaser.GameObjects.Sprite[] = [];
   /** The forecast on the big screen of each weather room. */
   private readonly screens: WeatherScreen[] = [];
   /** How far the anemometer's cups have turned, in frames. */
@@ -246,14 +248,19 @@ export class VillageScene extends Phaser.Scene {
       for (const animation of [interior.bowl?.animation, interior.pond?.animation]) {
         if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
       }
-      if (interior.mats) sheet(interior.mats.image, interior.mats.frame.width, interior.mats.frame.height);
+      if (interior.mats) {
+        const { image, frame, rolled } = interior.mats;
+        sheet(image, frame.width, frame.height);
+        sheet(rolled.image, rolled.frame.width, rolled.frame.height);
+      }
       for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
         sheet(image, frame.width, frame.height);
       }
     }
     for (const { decor } of buildings) {
-      const { instruments, koi } = decor ?? {};
+      const { instruments, koi, chime } = decor ?? {};
       if (koi) sheet(koi.image, koi.frame.width, koi.frame.height);
+      if (chime) sheet(chime.animation.image, chime.animation.frame.width, chime.animation.frame.height);
       if (!instruments) continue;
       const { board, ...strips } = instruments;
       for (const { image, frame } of [board, ...Object.values(strips)]) sheet(image, frame.width, frame.height);
@@ -620,21 +627,25 @@ export class VillageScene extends Phaser.Scene {
   }
 
   /** The player lies on a mat for a breathing session, where they stood, until they move. */
-  private layDown(mat: number | null, place: string | null, player: Point): void {
-    const started = mat !== null && this.lastMat === null;
-    this.lastMat = mat;
+  private layDown(breathing: boolean, place: string | null, player: Point): void {
+    const started = breathing && !this.wasBreathing;
+    this.wasBreathing = breathing;
     const sprite = this.playerSprite.walker.sprite;
     const mats = this.config.buildings.find(({ id }) => id === place)?.interior?.mats;
-    if (mat === null || !mats) {
+    if (!breathing || !mats) {
       this.lying?.mat.destroy();
       this.lying = null;
     } else if (started) {
-      const lying = this.add.image(sprite.x, sprite.y + LYING_DROP, mats.image, mat % this.textures.get(mats.image).frameTotal).setAngle(90).setDepth(MAT_DEPTH);
-      this.lying = { at: player, mat: lying };
+      // Any of the mats, as the player likes none better than another.
+      const index = Math.floor(Math.random() * this.rolledMats.length);
+      const lying = this.add.image(sprite.x, sprite.y + LYING_DROP, mats.image, index).setAngle(90).setDepth(MAT_DEPTH);
+      this.lying = { at: player, mat: lying, index };
     } else if (this.lying && Math.hypot(player.x - this.lying.at.x, player.y - this.lying.at.y) > STAND_UP_DISTANCE) {
       this.lying.mat.destroy();
       this.lying = null;
     }
+    // The mat in use is not among the rolled ones.
+    this.rolledMats.forEach((rolled, index) => rolled.setVisible(this.lying?.index !== index));
     // On the back, face up to the viewer, head to the left, on the mat; whichever way they came in.
     if (this.lying) this.playerSprite.walker.faceViewer();
     sprite.setAngle(this.lying ? -90 : 0);
@@ -670,6 +681,14 @@ export class VillageScene extends Phaser.Scene {
       const { fire, instruments, bowl, pond } = interior;
       // Under the bowl and whoever walks about, over the room's own picture of the water.
       if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
+      if (interior.mats) {
+        const { rolled } = interior.mats;
+        const frames = this.textures.get(rolled.image).frameTotal - 1;
+        for (let index = 0; index < frames; index += 1) {
+          const at = { x: origin + rolled.at.x + index * rolled.frame.width, y: rolled.at.y };
+          this.rolledMats.push(this.add.sprite(at.x, at.y, rolled.image, index).setOrigin(0).setDepth(-0.5));
+        }
+      }
       if (bowl) {
         const sprite = this.add.sprite(origin + bowl.at.x, bowl.at.y, bowl.animation.image, 0).setOrigin(0).setDepth(-0.5);
         this.bowls.push({ sprite, frames: this.textures.get(bowl.animation.image).frameTotal - 1, ringMs: 0 });
@@ -713,6 +732,7 @@ export class VillageScene extends Phaser.Scene {
     }
     if (decor.instruments) this.drawInstruments(decor.instruments, x, y);
     if (decor.koi) this.drawKoi(decor.koi, x, y);
+    if (decor.chime) this.loop(decor.chime.animation, x + decor.chime.at.x, y + decor.chime.at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
     if (decor.flagpole) {
       const { column, row } = decor.flagpole;
       const foot = { x: column * tile + tile / 2, y: (row + 1) * tile };

@@ -97,7 +97,7 @@ describe('the spa house', () => {
     const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
     const sounds = [BOWL, ...spaConfig.patterns.flatMap(({ in: breathIn, out }) => [chimeName('in', breathIn), chimeName('out', out)])].map((name) => `${name}.mp3`);
     const room = spa.interior!;
-    const pictures = [spa.image, room.image, room.pond!.animation.image, room.mats!.image, room.bowl!.animation.image, eirene.sheet, eirene.seated!.sheet, spa.decor!.koi!.image];
+    const pictures = [spa.image, room.image, room.pond!.animation.image, room.mats!.image, room.bowl!.animation.image, eirene.sheet, eirene.seated!.sheet, spa.decor!.koi!.image, spa.decor!.chime!.animation.image, room.mats!.rolled.image];
     for (const name of [...sounds, ...pictures]) expect(files, name).toContain(name);
   });
 

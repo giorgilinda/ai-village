@@ -32,5 +32,17 @@ The wall of marble and iron bars around the whole village, so that it reads as o
 **Gate**:
 The one way through the fence, at the south edge. It is closed, and blocks walking, until it is opened. The player starts inside the village.
 
+**Spa house**:
+The house of Eirene, the director of calm. Her room has a green mat to walk on, a low table, a singing bowl, a bath with koi, and four mats rolled up along the back wall. Outside, a wind chime hangs from the eave and koi swim in the pond at the front. Eirene greets the player, suggests a breathing pattern for tension, sleep or focus, and offers the pomodoro for work, in Italian and English. While she rests at home she sits and meditates. Nothing here is fetched or secret.
+
+**Breathing circle**:
+A circle in the spa room that grows on the breath in, holds, shrinks on the breath out and holds, with the words in, hold and out inside it. A session lasts 5 minutes, with one of three patterns (in, hold, out, hold in seconds): Relax 4-4-4-4, Sleep 4-7-8 (no hold after the breath out) and Concentration 5-0-5. A chime sounds at each breath in and each breath out, as long as the breath, and a singing bowl rings when the session ends. The player lies on a mat, chosen at random, which is missing from the rolled ones until they get up by moving. Stopping the session silences the chime at once.
+
+**Pomodoro**:
+The spa's timer for work: 25 minutes of work and a 5-minute break, and after four rounds a 15-minute break. The singing bowl rings at each change. The lengths are values in the spa's configuration.
+
+**Session**:
+One breathing pattern or the pomodoro, running in the spa room. It runs from the time in the page, not from a clock of its own, and ends when the player stops it or leaves the room: nothing keeps running in the background. A sound can only start from a tap, so the tap that starts a session unlocks them, also on Android.
+
 **House**:
 A building in the village, which comes with its director. Every house is free to use: nobody signs in, and nothing in the village is private. The owner chooses which houses to show; the town hall is always shown. A hidden house is left out of the village, director and all.

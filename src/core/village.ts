@@ -93,6 +93,8 @@ export interface BuildingDecor {
   instruments?: Instruments;
   /** Koi swimming round the pond of a house, which is part of its picture. */
   koi?: KoiPond;
+  /** A wind chime hung from the eave: its top left corner, from the top left of the building's picture. */
+  chime?: { animation: Animation; at: Point };
 }
 
 /** The fish's picture has a row of frames for each kind of koi, which all face right. */

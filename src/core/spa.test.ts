@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bellsBetween, cuesBetween, matOf, spaView, startSession, type SpaConfig } from './spa';
+import { bellsBetween, cuesBetween, isBreathing, spaView, startSession, type SpaConfig } from './spa';
 
 const MIN = 60_000;
 const config: SpaConfig = {
@@ -70,12 +70,13 @@ describe('the chimes of a breathing session', () => {
   });
 });
 
-describe('the mat a session is done on', () => {
-  it('is the one of the breathing pattern, by its place in the list', () => {
-    expect(matOf(config, startSession('focus', 0))).toBe(2);
+describe('lying on a mat', () => {
+  it('is for the breathing sessions', () => {
+    expect(isBreathing(config, startSession('focus', 0))).toBe(true);
   });
 
-  it('is none for the pomodoro, which is work at a desk', () => {
-    expect(matOf(config, startSession('pomodoro', 0))).toBeNull();
+  it('is not for the pomodoro, which is work, nor for a pattern the spa does not have', () => {
+    expect(isBreathing(config, startSession('pomodoro', 0))).toBe(false);
+    expect(isBreathing(config, startSession('nap', 0))).toBe(false);
   });
 });
