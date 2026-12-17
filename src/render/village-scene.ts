@@ -13,6 +13,7 @@ import {
   type VillageState,
 } from '../core/village';
 import { birdAt } from '../core/birds';
+import { meeting } from '../core/interior';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import type { ShowLabel } from './building-label';
 import { assetUrl } from './asset-url';
@@ -25,6 +26,8 @@ import { Walker } from './walker';
 const NAME_DEPTH = 1_000_000;
 /** Above every character and roof, under the lettering. */
 const BIRD_DEPTH = NAME_DEPTH - 1;
+/** The rooms are drawn this far to the east of the village, out of its way: the player is moved there to go inside. */
+const ROOM_ORIGIN = 10_000;
 /** How far below the top of a pole the flag starts, in map pixels. */
 const FLAG_DROP = 6;
 const FOUNTAIN_FRAMES_PER_SECOND = 8;
@@ -98,6 +101,14 @@ export class VillageScene extends Phaser.Scene {
       this.load.image(map.ambient.pole, assetUrl(map.ambient.pole));
       for (const { image, frame } of [smoke, flag]) sheet(image, frame.width, frame.height);
     }
+    for (const { interior } of buildings) {
+      if (!interior) continue;
+      for (const { image } of meeting(interior.kit, interior.kit.maxDirectors).pieces) this.load.image(image, assetUrl(image));
+      this.load.image(interior.image, assetUrl(interior.image));
+      for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
+        sheet(image, frame.width, frame.height);
+      }
+    }
     if (map.birds) sheet(map.birds.image, map.birds.frame.width, map.birds.frame.height);
     if (square?.fountain) {
       const { width, height } = areaRect(this.config, square.fountain.area);
@@ -115,6 +126,7 @@ export class VillageScene extends Phaser.Scene {
     this.drawSquare();
     this.drawBirds();
     this.drawBuildings();
+    this.drawRooms();
     this.drawTrees();
     this.drawFence();
 
@@ -234,6 +246,22 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Each room, with its table laid for the directors of the houses, and its fire. */
+  private drawRooms(): void {
+    const seated = this.config.directors.filter(({ resident }) => !resident).length;
+    for (const { interior } of this.config.buildings) {
+      if (!interior) continue;
+      this.add.image(ROOM_ORIGIN, 0, interior.image).setOrigin(0).setDepth(-1);
+      for (const { image, x, y, depth } of meeting(interior.kit, seated).pieces) {
+        this.add.image(ROOM_ORIGIN + x, y, image).setOrigin(0).setDepth(depth);
+      }
+      const { fire } = interior;
+      if (!fire) continue;
+      this.loop(fire.glow, ROOM_ORIGIN + fire.glowAt.x, fire.glowAt.y, 0, 0).setDepth(1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
+      this.loop(fire.flames, ROOM_ORIGIN + fire.flamesAt.x, fire.flamesAt.y, 0, 0).setDepth(150);
+    }
+  }
+
   /** The smoke over a chimney and the flag on a pole, for a building that has them. */
   private drawDecor({ decor }: BuildingConfig, x: number, y: number): void {
     const { ambient, tile } = this.config.map;
@@ -328,9 +356,11 @@ export class VillageScene extends Phaser.Scene {
     };
     this.state = step(this.config, this.state, [viewport, ...events]);
 
-    const { player, camera } = this.state;
-    this.placeCharacter(this.playerSprite, player, deltaMs);
-    this.placeCharacter(this.followerSprite, this.state.follower, deltaMs);
+    const { player, camera, place } = this.state;
+    // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.
+    const shift = place ? ROOM_ORIGIN : 0;
+    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs);
+    this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs);
     for (const director of this.state.directors) {
       const character = this.directorSprites.get(director.id)!;
       character.walker.turn(director.facing);
@@ -338,7 +368,7 @@ export class VillageScene extends Phaser.Scene {
     }
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
-    this.cameras.main.setZoom(camera.zoom).centerOn(camera.x, camera.y);
+    this.cameras.main.setZoom(camera.zoom).centerOn(camera.x + shift, camera.y);
     this.placeLabel();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);

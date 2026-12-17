@@ -1,5 +1,6 @@
 import { mockReplies } from './core/chat';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
+import type { InteriorConfig, TableKit } from './core/interior';
 import type { VillageConfig } from './core/village';
 
 const strings: VillageConfig['strings'] = {
@@ -201,6 +202,60 @@ const base: VillageBase = {
   strings,
 };
 
+const strip = (name: string, endWidth: number, midWidth: number, height: number) => ({
+  left: `${name}-left.png`,
+  mid: `${name}-mid.png`,
+  right: `${name}-right.png`,
+  endWidth,
+  midWidth,
+  height,
+});
+
+/** The table is drawn from these pieces and grows with the directors; see the table kit that came with the art. */
+const meetingKit: TableKit = {
+  table: strip('table', 32, 64, 92),
+  rug: strip('rug', 70, 64, 150),
+  chairs: {
+    north: { image: 'chair-north.png', size: { width: 28, height: 33 } },
+    south: { image: 'chair-south.png', size: { width: 28, height: 29 } },
+    headWest: { image: 'chair-head-west.png', size: { width: 29, height: 45 } },
+    headEast: { image: 'chair-head-east.png', size: { width: 29, height: 45 } },
+  },
+  notepad: { image: 'notepad.png', size: { width: 14, height: 10 } },
+  centerpiece: { image: 'table-centerpiece.png', size: { width: 28, height: 18 } },
+  tableTop: 224,
+  rugTop: 186,
+  centreX: 320,
+  maxDirectors: 14,
+};
+
+/** In the room's own pixels: the way out is the doormat at the bottom. */
+const townHallRoom: InteriorConfig = {
+  image: 'interior-town-hall-v3-empty.png',
+  size: { width: 640, height: 384 },
+  // The door in the front of the building, under the clock tower.
+  door: { x: 96, width: 64 },
+  entry: { x: 320, y: 342 },
+  exit: { x: 288, y: 352, width: 64, height: 32 },
+  walls: [
+    // The back wall, the side walls, the fireplace, and the pots of the plants.
+    { x: 0, y: 0, width: 640, height: 150 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 288, y: 150, width: 64, height: 18 },
+    { x: 24, y: 158, width: 34, height: 36 },
+    { x: 582, y: 158, width: 34, height: 36 },
+    { x: 28, y: 330, width: 34, height: 32 },
+  ],
+  kit: meetingKit,
+  fire: {
+    flames: { image: 'fire-flames-6f.png', frame: { width: 32, height: 44 }, framesPerSecond: 8 },
+    flamesAt: { x: 304, y: 109 },
+    glow: { image: 'fire-glow-6f.png', frame: { width: 96, height: 56 }, framesPerSecond: 8 },
+    glowAt: { x: 272, y: 163 },
+  },
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -216,6 +271,7 @@ export const defaultSettings: VillageSettings = {
       nameKey: 'building.townHall',
       labelKey: 'building.comingSoon',
       // The chimney is on the right of the roof; the pole stands on the lawn beside the building.
+      interior: townHallRoom,
       decor: { chimney: { x: 205, y: 26 }, flagpole: { column: 19, row: 23 } },
       // The mayor is the chief of staff, so the town hall has no director of its own.
       shown: true,

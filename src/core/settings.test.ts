@@ -178,7 +178,7 @@ describe('applySettings', () => {
     expect(config.player).toEqual({ ...base.player, sheet: 'player.png' });
     expect(config.directors).toEqual([
       { id: 'post', name: 'Sky', sheet: 'sky.png', width: 32, height: 48, position: { x: 100, y: 200 }, chat: base.chat },
-      ...base.residents,
+      ...base.residents.map((resident) => ({ ...resident, resident: true })),
     ]);
     expect(config.strings).toEqual(base.strings);
   });

@@ -1,0 +1,77 @@
+{
+  "room": "interior-town-hall-v3-empty.png",
+  "tableX_center": 320,
+  "tableTopY": 224,
+  "rugTopY": 186,
+  "formula": "k = max(1, ceil(directors/2)); tableWidth = 64 + 64*k; rugWidth = 140 + 64*k; max directors = 14 (k=7)",
+  "pieces": {
+    "table": {
+      "left": [
+        32,
+        92
+      ],
+      "mid": [
+        64,
+        92
+      ],
+      "right": [
+        32,
+        92
+      ]
+    },
+    "rug": {
+      "left": [
+        70,
+        150
+      ],
+      "mid": [
+        64,
+        150
+      ],
+      "right": [
+        70,
+        150
+      ]
+    },
+    "chairs": {
+      "north": [
+        28,
+        33
+      ],
+      "south": [
+        28,
+        29
+      ],
+      "headWest": [
+        29,
+        45
+      ],
+      "headEast": [
+        29,
+        45
+      ]
+    },
+    "notepad": [
+      14,
+      10
+    ],
+    "centerpiece": [
+      28,
+      18
+    ]
+  },
+  "fireplace": {
+    "sprite": [
+      288,
+      87
+    ],
+    "flames": [
+      304,
+      109
+    ],
+    "glow": [
+      272,
+      163
+    ]
+  }
+}

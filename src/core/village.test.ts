@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
+import type { TableKit } from './interior';
 import { areaRect, createVillage, step, tileArea, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
@@ -656,6 +657,95 @@ describe('fence and gate', () => {
   it('starts with the gate closed, and tapping with no gate changes nothing else', () => {
     expect(createVillage(fenced).gateOpen).toBe(false);
     expect(step(config, createVillage(config), [{ type: 'toggleGate' }]).player).toEqual(createVillage(config).player);
+  });
+});
+
+describe('a room behind a door', () => {
+  const strip = (name: string) => ({ left: name + '-l.png', mid: name + '-m.png', right: name + '-r.png', endWidth: 10, midWidth: 20, height: 30 });
+  const piece = { image: 'p.png', size: { width: 10, height: 10 } };
+  const kit: TableKit = {
+    table: strip('table'),
+    rug: strip('rug'),
+    chairs: { north: piece, south: piece, headWest: piece, headEast: piece },
+    notepad: piece,
+    centerpiece: piece,
+    tableTop: 150,
+    rugTop: 140,
+    centreX: 200,
+    maxDirectors: 14,
+  };
+  // The hall is at pixels 600-700 x 600-700; its door is the middle 40 of its front.
+  const housed: VillageConfig = {
+    ...config,
+    buildings: [
+      {
+        ...building('hall', 60, 60),
+        interior: {
+          image: 'room.png',
+          size: { width: 400, height: 300 },
+          door: { x: 30, width: 40 },
+          entry: { x: 200, y: 250 },
+          exit: { x: 180, y: 275, width: 40, height: 25 },
+          walls: [{ x: 0, y: 0, width: 400, height: 100 }],
+          kit,
+        },
+      },
+    ],
+    player: { ...config.player, spawn: { x: 650, y: 800 } },
+  };
+  const walk = (events: VillageEvent[], from = createVillage(housed)) => step(housed, from, events);
+  const inside = () => walk(up(2));
+
+  it('starts in the village', () => {
+    expect(createVillage(housed).place).toBeNull();
+  });
+
+  it('goes into the room on walking up into the door', () => {
+    const state = inside();
+
+    expect(state.place).toBe('hall');
+    expect(state.player).toMatchObject({ x: 200, y: 250 });
+    expect(state.follower).toMatchObject({ y: 250 });
+  });
+
+  it('stays out when walking into the wall beside the door', () => {
+    const beside = { ...createVillage(housed), player: { ...createVillage(housed).player, x: 610, y: 800 } };
+
+    expect(walk(up(2), beside).place).toBeNull();
+  });
+
+  it('does not show a building label inside', () => {
+    expect(inside().label).toBeNull();
+  });
+
+  it('keeps the player in the room, and out of the table and the walls', () => {
+    expect(walk(left(10), inside()).player.x).toBe(15);
+    expect(walk(up(10), inside()).player.y).toBeGreaterThanOrEqual(120);
+  });
+
+  it('frames the camera on the room, not on the village', () => {
+    const state = walk([{ type: 'viewport', width: 400, height: 300 }, { type: 'tick', dtMs: 16 }], inside());
+
+    expect(state.camera).toMatchObject({ x: 200, y: 150, zoom: 1 });
+  });
+
+  it('goes back out on walking into the exit, below the door', () => {
+    const state = walk(down(2), inside());
+
+    expect(state.place).toBeNull();
+    expect(state.player).toMatchObject({ x: 650, y: 724 });
+  });
+
+  it('sizes the table for the directors of the houses, not the residents', () => {
+    const director = (id: string, resident?: true) => ({
+      chat: config.chat, id, name: id, sheet: 's.png', width: 30, height: 40, position: { x: 1, y: 1 }, ...(resident ? { resident } : {}),
+    });
+    const crowded = { ...housed, directors: [director('a'), director('b'), director('guard', true)] };
+    // Two directors make a table 180-220 wide; a third seat would make it 170-230 and block x = 240.
+    const start = { ...createVillage(crowded), place: 'hall', player: { ...createVillage(crowded).player, x: 240, y: 125 } };
+    const state = step(crowded, start, [{ type: 'move', x: 0, y: 1 }, { type: 'tick', dtMs: 1000 }]);
+
+    expect(state.player.y).toBeGreaterThan(150);
   });
 });
 

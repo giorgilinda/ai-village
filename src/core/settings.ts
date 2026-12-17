@@ -1,6 +1,7 @@
 // The settings: everything the owner may want to change, with defaults. Stored in the browser, never
 // anything secret. The storage is handed in, as the core has no browser.
 
+import type { InteriorConfig } from './interior';
 import type { KeyValueStorage } from './language';
 import {
   LANGUAGES,
@@ -45,6 +46,7 @@ export interface HouseSettings {
   nameKey: TranslationKey;
   labelKey: TranslationKey;
   decor?: BuildingDecor;
+  interior?: InteriorConfig;
   shown: boolean;
   /** A house that cannot be hidden. */
   alwaysShown?: true;
@@ -90,17 +92,18 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, labelKey, decor }): BuildingConfig => ({
+    buildings: shown.map(({ id, area, image, nameKey, labelKey, decor, interior }): BuildingConfig => ({
       id,
       area,
       image,
       nameKey,
       labelKey,
       ...(decor ? { decor } : {}),
+      ...(interior ? { interior } : {}),
     })),
     directors: [
       ...shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
-      ...base.residents,
+      ...base.residents.map((resident): DirectorConfig => ({ ...resident, resident: true })),
     ],
   };
 }

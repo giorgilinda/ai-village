@@ -3,6 +3,7 @@
 import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
 import type { BirdsConfig } from './birds';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
+import { meeting, type InteriorConfig } from './interior';
 import { clearBetween, follow } from './follower';
 
 /** Who the chat is with when it is the chief of staff. */
@@ -72,6 +73,8 @@ export interface BuildingConfig {
   nameKey: TranslationKey;
   labelKey: TranslationKey;
   decor?: BuildingDecor;
+  /** The room behind the door. */
+  interior?: InteriorConfig;
 }
 
 /** No bigger than the player, whose path it walks, or it would clip walls. */
@@ -98,6 +101,8 @@ export interface DirectorConfig extends Size {
   name: string;
   /** The centre of the body, in map pixels. */
   position: Point;
+  /** Lives in the village rather than in a house, so has no seat at the meeting table. */
+  resident?: true;
 }
 
 export interface VillageConfig {
@@ -180,6 +185,8 @@ export interface VillageState {
   label: { building: string; name: string; text: string } | null;
   chatOpen: boolean;
   gateOpen: boolean;
+  /** The building whose room the player is in, or none out in the village. Positions are in the room's own pixels while inside. */
+  place: string | null;
   /** Who the open chat is with: a director's id, or FOLLOWER. */
   talkingTo: string;
   /** Each talk kept apart, by who it is with. */
@@ -204,6 +211,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     label: null,
     chatOpen: false,
     gateOpen: false,
+    place: null,
     talkingTo: FOLLOWER,
     histories: {},
     chat: null,
@@ -292,24 +300,75 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
 function tick(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
   // Nothing moves under the chat.
   if (state.chatOpen) return state;
-  const walls = [
-    ...solidAreas(config).map((area) => areaRect(config, area)),
-    ...(config.map.gate ? gateWalls(config.map.gate, config.map.tile, state.gateOpen) : []),
-    ...config.directors.map(bodyRect),
-  ];
-  const { player, path } = walk(config, state, walls, dtMs);
+  const room = roomOf(config, state.place);
+  const bounds: Size = room ? room.size : config.map;
+  const walls = room
+    ? [...room.walls, meeting(room.kit, seatedDirectors(config)).table]
+    : [
+        ...solidAreas(config).map((area) => areaRect(config, area)),
+        ...(config.map.gate ? gateWalls(config.map.gate, config.map.tile, state.gateOpen) : []),
+        ...config.directors.map(bodyRect),
+      ];
+  const { player, path } = walk(config, state, walls, dtMs, bounds);
   const { position, trail } = follow(
     config.follower,
     { position: state.follower, trail: state.trail },
-    { walls, map: config.map, player: { ...player, width: config.player.width, height: config.player.height }, path },
+    { walls, map: bounds, player: { ...player, width: config.player.width, height: config.player.height }, path },
     dtMs,
   );
-  return {
+  return throughDoor(config, {
     ...state,
     player,
     follower: { ...state.follower, ...position },
     trail,
-    tapped: keepTapped(config, state.tapped, player),
+    tapped: room ? null : keepTapped(config, state.tapped, player),
+  });
+}
+
+/** The room the player is in, if any. */
+function roomOf(config: VillageConfig, place: string | null): InteriorConfig | undefined {
+  return findBuilding(config, place ?? undefined)?.interior;
+}
+
+/** The directors who have a seat at the table: those of the houses, not the residents. */
+function seatedDirectors({ directors }: VillageConfig): number {
+  return directors.filter(({ resident }) => !resident).length;
+}
+
+/** Walking into a door goes in; walking into the way out goes back to the village. */
+function throughDoor(config: VillageConfig, state: VillageState): VillageState {
+  const { width, height } = config.player;
+  const inside = findBuilding(config, state.place ?? undefined);
+  if (inside?.interior) {
+    const { x, y, width: w, height: h } = inside.interior.exit;
+    const { player } = state;
+    if (player.x < x || player.x > x + w || player.y < y || player.y > y + h) return state;
+    const wall = areaRect(config, inside.area);
+    const door = { x: wall.x + inside.interior.door.x + inside.interior.door.width / 2, y: wall.y + wall.height + height / 2 + 4 };
+    return arriveAt(state, null, door, { x: door.x, y: door.y + height });
+  }
+  for (const building of config.buildings) {
+    const { interior } = building;
+    if (!interior || state.movement.y >= 0) continue;
+    const wall = areaRect(config, building.area);
+    const left = wall.x + interior.door.x;
+    const touching = Math.abs(state.player.y - height / 2 - (wall.y + wall.height)) < 1;
+    if (touching && state.player.x >= left && state.player.x <= left + interior.door.width) {
+      return arriveAt(state, building.id, interior.entry, { x: interior.entry.x - width, y: interior.entry.y });
+    }
+  }
+  return state;
+}
+
+/** Puts the player and the follower in a place, with the follower's trail starting afresh. */
+function arriveAt(state: VillageState, place: string | null, player: Point, follower: Point): VillageState {
+  return {
+    ...state,
+    place,
+    player: { ...state.player, ...player },
+    follower: { ...state.follower, ...follower },
+    trail: [{ ...player }],
+    tapped: null,
   };
 }
 
@@ -341,13 +400,14 @@ function walk(
   state: VillageState,
   walls: readonly Rect[],
   dtMs: number,
+  bounds: Size,
 ): { player: VillageState['player']; path: Point[] } {
   const { player, movement } = state;
-  const { map, player: body } = config;
+  const { player: body } = config;
   const distance = (body.speed * dtMs) / 1000;
   // One axis at a time, so that a wall stopping one of them leaves the other free to slide.
-  const x = advanceAlong('x', player, movement.x * distance, body, walls, map);
-  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, map);
+  const x = advanceAlong('x', player, movement.x * distance, body, walls, bounds);
+  const y = advanceAlong('y', { x, y: player.y }, movement.y * distance, body, walls, bounds);
   // The path is the straight line, or goes by the corner between the two moves where that line would
   // cut a wall. Recording the corner every time would make a diagonal trail longer than the walk.
   const to = { x, y };
@@ -420,7 +480,8 @@ function keepTapped(
 }
 
 /** The tapped building, or else the nearest one within range. */
-function labelFor(config: VillageConfig, { language, player, tapped }: VillageState): VillageState['label'] {
+function labelFor(config: VillageConfig, { language, player, tapped, place }: VillageState): VillageState['label'] {
+  if (place) return null;
   const [nearest] = config.buildings
     .map((building) => ({ building, gap: gapTo(config, building, player) }))
     .filter(({ gap }) => gap <= config.labelRange)
@@ -446,7 +507,8 @@ function gapTo(config: VillageConfig, building: BuildingConfig, player: Point): 
 }
 
 /** Follows the player without ever showing space beyond the map. */
-function frameCamera({ map }: VillageConfig, { player, viewport }: VillageState): VillageState['camera'] {
+function frameCamera(config: VillageConfig, { player, viewport, place }: VillageState): VillageState['camera'] {
+  const map: Size = roomOf(config, place)?.size ?? config.map;
   // A screen larger than the map is zoomed in until the map covers it.
   const zoom = Math.max(1, viewport.width / map.width, viewport.height / map.height);
   const halfWidth = viewport.width / zoom / 2;
