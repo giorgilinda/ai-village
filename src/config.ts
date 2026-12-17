@@ -245,6 +245,11 @@ const townHallRoom: InteriorConfig = {
     { x: 28, y: 330, width: 34, height: 32 },
   ],
   kit: meetingKit,
+  // The two panes in the back wall, inside their frames.
+  windows: [
+    { x: 54, y: 36, width: 116, height: 88 },
+    { x: 470, y: 36, width: 116, height: 88 },
+  ],
   fire: {
     flames: { image: 'fire-flames-6f.png', frame: { width: 32, height: 44 }, framesPerSecond: 8 },
     flamesAt: { x: 304, y: 109 },

@@ -66,6 +66,8 @@ export class VillageScene extends Phaser.Scene {
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
   private weatherLayer!: WeatherLayer;
+  /** One for each window of each room. */
+  private readonly windowLayers: WeatherLayer[] = [];
   private weather: Weather = 'sun';
   private readonly season = seasonOf(new Date());
   private gateSprite?: Phaser.GameObjects.Image;
@@ -155,6 +157,7 @@ export class VillageScene extends Phaser.Scene {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
     }
     this.weatherLayer = new WeatherLayer(this);
+    this.drawWindowWeather();
     void this.overlays.weather.then((weather) => this.showWeather(weather));
     this.advance([], 0);
   }
@@ -162,7 +165,7 @@ export class VillageScene extends Phaser.Scene {
   /** Shows this weather instead of the real one, to try it out. */
   showWeather(weather: Weather): void {
     this.weather = weather;
-    this.weatherLayer.show(weather);
+    for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.show(weather);
   }
 
   /** Queues input from outside the canvas for the next step. */
@@ -290,6 +293,20 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** The weather outside, seen through the glass of each room's windows. */
+  private drawWindowWeather(): void {
+    for (const { interior } of this.config.buildings) {
+      for (const { x, y, width, height } of interior?.windows ?? []) {
+        const glass = new Phaser.Geom.Rectangle(ROOM_ORIGIN + x, y, width, height);
+        const shape = this.make.graphics({}, false).fillRect(glass.x, glass.y, glass.width, glass.height);
+        const layer = new WeatherLayer(this, { mask: shape.createGeometryMask(), tintScale: 2.5 });
+        layer.follow(glass);
+        layer.setShown(false);
+        this.windowLayers.push(layer);
+      }
+    }
+  }
+
   /** The smoke over a chimney and the flag on a pole, for a building that has them. */
   private drawDecor({ decor }: BuildingConfig, x: number, y: number): void {
     const { ambient, tile } = this.config.map;
@@ -390,7 +407,8 @@ export class VillageScene extends Phaser.Scene {
     const { gate } = this.config.map;
     if (gate) this.gateSprite?.setTexture(this.state.gateOpen ? gate.openImage : gate.closedImage);
     this.cameras.main.setZoom(camera.zoom).centerOn(camera.x + shift, camera.y);
-    this.weatherLayer.setIndoors(place !== null);
+    this.weatherLayer.setShown(place === null);
+    for (const layer of this.windowLayers) layer.setShown(place !== null);
     this.weatherLayer.follow(this.cameras.main.worldView);
     this.showNames();
     this.showLanguageText();

@@ -18,7 +18,7 @@ const TINTS: Record<Weather, { color: number; alpha: number }> = {
   snow: { color: 0xdde8ff, alpha: 0.12 },
 };
 
-/** Rain, snow or a sunny tint over the view, drawn with no art. Out of sight indoors. */
+/** Rain, snow or a sunny tint over an area, drawn with no art. */
 export class WeatherLayer {
   private readonly tint: Phaser.GameObjects.Rectangle;
   private readonly rain: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -27,12 +27,17 @@ export class WeatherLayer {
   private readonly top = new Phaser.Geom.Rectangle(0, 0, 1, 1);
   private height = 0;
   private weather: Weather = 'sun';
-  private indoors = false;
+  private shown = true;
 
-  constructor(private readonly scene: Phaser.Scene) {
+  /** `mask` keeps it within a shape, such as a window; `tintScale` strengthens the tint, for glass that has a sunny sky painted on it. */
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly options: { mask?: Phaser.Display.Masks.GeometryMask; tintScale?: number } = {},
+  ) {
     this.makeTexture(DROP, 2, 9, 0xbcd4ff);
     this.makeTexture(FLAKE, 3, 3, 0xffffff);
     this.tint = scene.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setDepth(DEPTH);
+    if (options.mask) this.tint.setMask(options.mask);
     this.rain = this.emitter(DROP, { speedY: { min: 420, max: 520 }, speedX: -40, frequency: 18, alpha: 0.7 });
     this.snow = this.emitter(FLAKE, {
       speedY: { min: 40, max: 80 },
@@ -48,14 +53,13 @@ export class WeatherLayer {
     this.apply();
   }
 
-  /** Inside a room it is neither raining nor snowing. */
-  setIndoors(indoors: boolean): void {
-    if (indoors === this.indoors) return;
-    this.indoors = indoors;
+  setShown(shown: boolean): void {
+    if (shown === this.shown) return;
+    this.shown = shown;
     this.apply();
   }
 
-  /** Keeps the layer over the part of the village the camera shows. */
+  /** Keeps the layer over this area, such as the part of the village the camera shows. */
   follow(view: Phaser.Geom.Rectangle): void {
     this.tint.setPosition(view.x, view.y).setSize(view.width, view.height);
     this.top.width = view.width;
@@ -68,9 +72,9 @@ export class WeatherLayer {
   }
 
   private apply(): void {
-    const shown = !this.indoors;
+    const { shown } = this;
     const { color, alpha } = TINTS[this.weather];
-    this.tint.setFillStyle(color, alpha).setVisible(shown);
+    this.tint.setFillStyle(color, Math.min(1, alpha * (this.options.tintScale ?? 1))).setVisible(shown);
     this.rain.setVisible(shown && this.weather === 'rain').setActive(shown && this.weather === 'rain');
     this.snow.setVisible(shown && this.weather === 'snow').setActive(shown && this.weather === 'snow');
   }
@@ -81,10 +85,13 @@ export class WeatherLayer {
   ): Phaser.GameObjects.Particles.ParticleEmitter {
     // Phaser types the source more narrowly than a rectangle, which it accepts.
     const emitZone = { type: 'random', source: this.top } as unknown as Phaser.Types.GameObjects.Particles.EmitZoneData;
-    return this.scene.add.particles(0, 0, texture, { ...config, emitZone, maxAliveParticles: MAX_PARTICLES }).setDepth(DEPTH);
+    const emitter = this.scene.add.particles(0, 0, texture, { ...config, emitZone, maxAliveParticles: MAX_PARTICLES }).setDepth(DEPTH);
+    if (this.options.mask) emitter.setMask(this.options.mask);
+    return emitter;
   }
 
   private makeTexture(key: string, width: number, height: number, color: number): void {
+    if (this.scene.textures.exists(key)) return;
     const graphics = this.scene.make.graphics({}, false).fillStyle(color).fillRect(0, 0, width, height);
     graphics.generateTexture(key, width, height);
     graphics.destroy();

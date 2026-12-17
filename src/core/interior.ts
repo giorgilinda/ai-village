@@ -138,6 +138,8 @@ export interface InteriorConfig {
   /** What cannot be walked through, apart from the table. */
   walls: Rect[];
   kit: TableKit;
+  /** The glass of the windows, which show the weather outside. */
+  windows?: Rect[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
 }
