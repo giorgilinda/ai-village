@@ -4,12 +4,15 @@ import {
   findBuilding,
   step,
   tileArea,
+  type Animation,
+  type BuildingConfig,
   type ImageName,
   type Point,
   type VillageConfig,
   type VillageEvent,
   type VillageState,
 } from '../core/village';
+import { birdAt } from '../core/birds';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import type { ShowLabel } from './building-label';
 import { assetUrl } from './asset-url';
@@ -20,7 +23,11 @@ import { Walker } from './walker';
 
 /** Over everything that is sorted by how far down the map it is. */
 const NAME_DEPTH = 1_000_000;
-const FOUNTAIN_FRAMES_PER_SECOND = 6;
+/** Above every character and roof, under the lettering. */
+const BIRD_DEPTH = NAME_DEPTH - 1;
+/** How far below the top of a pole the flag starts, in map pixels. */
+const FLAG_DROP = 6;
+const FOUNTAIN_FRAMES_PER_SECOND = 8;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
 
@@ -51,6 +58,7 @@ export class VillageScene extends Phaser.Scene {
   private readonly directorSprites = new Map<string, Character>();
   private squareName?: Phaser.GameObjects.Text;
   private gateSprite?: Phaser.GameObjects.Image;
+  private birds: Phaser.GameObjects.Sprite[] = [];
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
 
@@ -83,6 +91,12 @@ export class VillageScene extends Phaser.Scene {
     sheet(player.sheet, player.width, player.height);
     sheet(follower.sheet, follower.width, follower.height);
     for (const director of this.config.directors) sheet(director.sheet, director.width, director.height);
+    if (map.ambient) {
+      const { smoke, flag } = map.ambient;
+      this.load.image(map.ambient.pole, assetUrl(map.ambient.pole));
+      for (const { image, frame } of [smoke, flag]) sheet(image, frame.width, frame.height);
+    }
+    if (map.birds) sheet(map.birds.image, map.birds.frame.width, map.birds.frame.height);
     if (square?.fountain) {
       const { width, height } = areaRect(this.config, square.fountain.area);
       sheet(square.fountain.image, width, height);
@@ -97,6 +111,7 @@ export class VillageScene extends Phaser.Scene {
     }
     drawGround(this, this.config);
     this.drawSquare();
+    this.drawBirds();
     this.drawBuildings();
     this.drawTrees();
     this.drawFence();
@@ -123,7 +138,8 @@ export class VillageScene extends Phaser.Scene {
     this.pending.push(event);
   }
 
-  update(_time: number, deltaMs: number): void {
+  update(time: number, deltaMs: number): void {
+    this.flyBirds(time / 1000);
     const dtMs = Math.min(deltaMs, MAX_TICK_MS);
     this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
   }
@@ -150,6 +166,35 @@ export class VillageScene extends Phaser.Scene {
     // Named near its top edge, clear of a player standing in the middle.
     this.squareName = this.addName(x + width / 2, y + 8, this.state.captions.square!).setOrigin(0.5, 0);
     this.drawFountain();
+  }
+
+  /** The birds, each beating its wings from a different frame so that they do not flap together. */
+  private drawBirds(): void {
+    const { birds } = this.config.map;
+    if (!birds) return;
+    const perRow = Math.floor(this.textures.get(birds.image).getSourceImage().width / birds.frame.width);
+    this.birds = birds.flights.map((flight, index) => {
+      const key = `${birds.image}:${flight.kind}`;
+      if (!this.anims.exists(key)) {
+        this.anims.create({
+          key,
+          frames: this.anims.generateFrameNumbers(birds.image, { start: flight.kind * perRow, end: flight.kind * perRow + perRow - 1 }),
+          frameRate: birds.framesPerSecond,
+          repeat: -1,
+        });
+      }
+      const sprite = this.add.sprite(0, 0, birds.image).setDepth(BIRD_DEPTH);
+      sprite.play({ key, startFrame: index % perRow });
+      return sprite;
+    });
+  }
+
+  private flyBirds(seconds: number): void {
+    const { birds, width } = this.config.map;
+    birds?.flights.forEach((flight, index) => {
+      const { x, y, flipped } = birdAt(flight, width, seconds);
+      this.birds[index]?.setPosition(x, y).setFlipX(flipped);
+    });
   }
 
   private drawFountain(): void {
@@ -179,7 +224,35 @@ export class VillageScene extends Phaser.Scene {
         .setAlign('center')
         .setWordWrapWidth(width - 16);
       this.buildingNames.set(building.id, name);
+      this.drawDecor(building, x, y);
     }
+  }
+
+  /** The smoke over a chimney and the flag on a pole, for a building that has them. */
+  private drawDecor({ decor }: BuildingConfig, x: number, y: number): void {
+    const { ambient, tile } = this.config.map;
+    if (!ambient || !decor) return;
+    if (decor.chimney) {
+      // Over the roof, which is drawn at the building's own depth.
+      this.loop(ambient.smoke, x + decor.chimney.x, y + decor.chimney.y, 0.5, 1).setDepth(NAME_DEPTH - 2);
+    }
+    if (decor.flagpole) {
+      const { column, row } = decor.flagpole;
+      const foot = { x: column * tile + tile / 2, y: (row + 1) * tile };
+      this.add.image(foot.x, foot.y, ambient.pole).setOrigin(0.5, 1).setDepth(foot.y);
+      const top = foot.y - this.textures.get(ambient.pole).getSourceImage().height;
+      // The flag hangs from the ball at the top of the pole, streaming to the right.
+      this.loop(ambient.flag, foot.x, top + FLAG_DROP, 0, 0).setDepth(foot.y);
+    }
+  }
+
+  /** A sprite that plays all the frames of its image, over and over. */
+  private loop(animation: Animation, x: number, y: number, originX: number, originY: number): Phaser.GameObjects.Sprite {
+    const { image, framesPerSecond } = animation;
+    if (!this.anims.exists(image)) {
+      this.anims.create({ key: image, frames: this.anims.generateFrameNumbers(image, {}), frameRate: framesPerSecond, repeat: -1 });
+    }
+    return this.add.sprite(x, y, image).setOrigin(originX, originY).play(image);
   }
 
   /** Each stands in the middle of its tile and rises above it, partly hiding whoever is behind. */

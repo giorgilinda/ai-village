@@ -191,7 +191,7 @@ describe('village core', () => {
     it('stops the player at the fountain in the village square', () => {
       // The fountain spans 450-550 x 700-800, right above the spawn point.
       const area = { column: 45, row: 70, columns: 10, rows: 10 };
-      const square = { area, image: 'square.png', nameKey: 'square.name', fountain: { area, image: 'fountain.png' } };
+      const square = { area, image: 'square.png', nameKey: 'square.name', fountain: { area, image: 'fountain-6f.png' } };
       const withSquare = { ...config, map: { ...config.map, square } };
 
       const state = step(withSquare, createVillage(withSquare), up(60));

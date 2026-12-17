@@ -5,6 +5,7 @@ import type { KeyValueStorage } from './language';
 import {
   LANGUAGES,
   type BuildingConfig,
+  type BuildingDecor,
   type DirectorConfig,
   type FollowerConfig,
   type ImageName,
@@ -43,6 +44,7 @@ export interface HouseSettings {
   image: ImageName;
   nameKey: TranslationKey;
   labelKey: TranslationKey;
+  decor?: BuildingDecor;
   shown: boolean;
   /** A house that cannot be hidden. */
   alwaysShown?: true;
@@ -88,7 +90,14 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, labelKey }): BuildingConfig => ({ id, area, image, nameKey, labelKey })),
+    buildings: shown.map(({ id, area, image, nameKey, labelKey, decor }): BuildingConfig => ({
+      id,
+      area,
+      image,
+      nameKey,
+      labelKey,
+      ...(decor ? { decor } : {}),
+    })),
     directors: [
       ...shown.flatMap(({ id, director }): DirectorConfig[] => (director ? [{ ...director, id, chat: base.chat }] : [])),
       ...base.residents,

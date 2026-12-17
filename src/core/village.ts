@@ -1,6 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, type ChatConfig, type ChatEntry, type ChatView } from './chat';
+import type { BirdsConfig } from './birds';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { clearBetween, follow } from './follower';
 
@@ -48,6 +49,21 @@ export interface TileArea {
   rows: number;
 }
 
+/** A looping strip of equal frames, side by side, in one image. */
+export interface Animation {
+  image: ImageName;
+  frame: Size;
+  framesPerSecond: number;
+}
+
+/** What a building has, drawn over and beside it. Each is only drawn for a building that has it. */
+export interface BuildingDecor {
+  /** Where smoke rises from the chimney: its top, in map pixels from the top left of the building. */
+  chimney?: Point;
+  /** The tile a flagpole stands on; the pole is solid. */
+  flagpole?: Tile;
+}
+
 export interface BuildingConfig {
   id: string;
   area: TileArea;
@@ -55,6 +71,7 @@ export interface BuildingConfig {
   image: ImageName;
   nameKey: TranslationKey;
   labelKey: TranslationKey;
+  decor?: BuildingDecor;
 }
 
 /** No bigger than the player, whose path it walks, or it would clip walls. */
@@ -103,6 +120,10 @@ export interface VillageConfig {
     fence?: FenceConfig;
     /** Solid while closed. Stands in the fence, which leaves out the tiles it covers. */
     gate?: GateConfig;
+    /** Flying over everything, and never in the way. */
+    birds?: BirdsConfig;
+    /** What buildings with a chimney or a flagpole show. */
+    ambient?: { smoke: Animation; flag: Animation; pole: ImageName };
   };
   buildings: BuildingConfig[];
   directors: DirectorConfig[];
@@ -302,6 +323,7 @@ function solidAreas({ buildings, map }: VillageConfig): TileArea[] {
   const fountain = map.square?.fountain;
   return [
     ...buildings.map((building) => building.area),
+    ...buildings.flatMap(({ decor }) => (decor?.flagpole ? [tileArea(decor.flagpole)] : [])),
     ...(fountain ? [fountain.area] : []),
     ...(map.trees?.at.map(tileArea) ?? []),
     ...(map.fence ? fencePieces(map.fence, map.tile, map.gate).map(({ tile }) => tileArea(tile)) : []),

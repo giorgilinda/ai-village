@@ -115,7 +115,7 @@ const base: VillageBase = {
       nameKey: 'place.square',
       fountain: {
         area: { column: 14, row: 29, columns: 2, rows: 2 },
-        image: 'fountain.png',
+        image: 'fountain-6f.png',
       },
     },
     // Either side of the square.
@@ -128,6 +128,22 @@ const base: VillageBase = {
     },
     // Around the whole map, from the third row so that the fence's top is not cut off by the map's edge.
     fence: { area: { column: 0, row: 2, columns: 30, rows: 58 } },
+    // Two swallows and a gull, spread out along their way across the sky.
+    birds: {
+      image: 'birds-fly.png',
+      frame: { width: 16, height: 14 },
+      framesPerSecond: 10,
+      flights: [
+        { kind: 0, y: 300, speed: 40, start: 0.1, direction: 'right' },
+        { kind: 0, y: 340, speed: 46, start: 0.2, direction: 'right' },
+        { kind: 1, y: 1100, speed: 30, start: 0.6, direction: 'left' },
+      ],
+    },
+    ambient: {
+      smoke: { image: 'smoke-8f.png', frame: { width: 32, height: 56 }, framesPerSecond: 6 },
+      flag: { image: 'flag-red-6f.png', frame: { width: 24, height: 44 }, framesPerSecond: 8 },
+      pole: 'flagpole.png',
+    },
     // At the south edge, on the line of the path; the player starts inside.
     gate: {
       // Centred on a tile, so that its wings end on the edges of the fence tiles beside it.
@@ -199,6 +215,8 @@ export const defaultSettings: VillageSettings = {
       image: 'town-hall.png',
       nameKey: 'building.townHall',
       labelKey: 'building.comingSoon',
+      // The chimney is on the right of the roof; the pole stands on the lawn beside the building.
+      decor: { chimney: { x: 205, y: 26 }, flagpole: { column: 19, row: 23 } },
       // The mayor is the chief of staff, so the town hall has no director of its own.
       shown: true,
       alwaysShown: true,
