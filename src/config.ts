@@ -277,7 +277,6 @@ export const defaultSettings: VillageSettings = {
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
   showNames: true,
-  coldBelowC: 10,
 };
 
 /** The village, built from the settings saved in the browser over the defaults. */

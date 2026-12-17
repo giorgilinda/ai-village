@@ -13,6 +13,7 @@ import {
 } from '../core/village';
 import { birdAt } from '../core/birds';
 import { meeting } from '../core/interior';
+import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { FENCE_PIECES, fenceImage, fencePieces } from '../core/fence';
 import type { Weather } from '../core/weather';
 import { assetUrl } from './asset-url';
@@ -35,6 +36,10 @@ const FOUNTAIN_FRAMES_PER_SECOND = 8;
 const MAX_TICK_MS = 100;
 
 interface Character {
+  /** Whom the props are chosen for. */
+  id: string;
+  /** Hidden until worn, by prop. */
+  props: Map<Prop, Phaser.GameObjects.Sprite>;
   walker: Walker;
   label: Phaser.GameObjects.Text;
   labelY: number;
@@ -61,6 +66,8 @@ export class VillageScene extends Phaser.Scene {
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
   private weatherLayer!: WeatherLayer;
+  private weather: Weather = 'sun';
+  private readonly season = seasonOf(new Date());
   private gateSprite?: Phaser.GameObjects.Image;
   private birds: Phaser.GameObjects.Sprite[] = [];
   /** Different each visit, so the birds do not repeat. */
@@ -96,6 +103,8 @@ export class VillageScene extends Phaser.Scene {
     };
     sheet(player.sheet, player.width, player.height);
     sheet(follower.sheet, follower.width, follower.height);
+    // The props are drawn on the walk sheets' frames, so they are as large as the player's.
+    for (const prop of PROPS) sheet(propImage(prop), player.width, player.height);
     for (const director of this.config.directors) sheet(director.sheet, director.width, director.height);
     if (map.ambient) {
       const { smoke, flag } = map.ambient;
@@ -132,15 +141,15 @@ export class VillageScene extends Phaser.Scene {
     this.drawFence();
 
     for (const director of this.config.directors) {
-      const character = this.addCharacter(director, director.name);
+      const character = this.addCharacter(director, director.name, director.id);
       this.directorSprites.set(director.id, character);
       for (const part of [character.walker.sprite, character.label]) {
         part.setInteractive().on('pointerdown', () => this.send({ type: 'tapDirector', id: director.id }));
       }
     }
     // The player is added last, to be drawn over the follower when they are level.
-    this.followerSprite = this.addCharacter(follower, this.state.follower.name);
-    this.playerSprite = this.addCharacter(player, this.state.player.name);
+    this.followerSprite = this.addCharacter(follower, this.state.follower.name, 'follower');
+    this.playerSprite = this.addCharacter(player, this.state.player.name, 'player');
     // The name is tappable too, to give a finger more to hit.
     for (const part of [this.followerSprite.walker.sprite, this.followerSprite.label]) {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
@@ -152,6 +161,7 @@ export class VillageScene extends Phaser.Scene {
 
   /** Shows this weather instead of the real one, to try it out. */
   showWeather(weather: Weather): void {
+    this.weather = weather;
     this.weatherLayer.show(weather);
   }
 
@@ -167,15 +177,27 @@ export class VillageScene extends Phaser.Scene {
   }
 
   /** A walking figure with its name above the head. */
-  private addCharacter(body: { sheet: ImageName; height: number }, name: string): Character {
+  private addCharacter(body: { sheet: ImageName; height: number }, name: string, id: string): Character {
     const walker = new Walker(this, body.sheet);
+    const props = new Map<Prop, Phaser.GameObjects.Sprite>();
+    for (const prop of PROPS) props.set(prop, this.add.sprite(0, 0, propImage(prop)).setVisible(false));
     const labelY = -body.height / 2 - 4;
     const label = this.addName(0, 0, name).setOrigin(0.5, 1);
-    return { walker, label, labelY };
+    return { id, props, walker, label, labelY };
   }
 
-  private placeCharacter({ walker, label, labelY }: Character, at: Point, deltaMs: number): void {
+  private placeCharacter({ id, props, walker, label, labelY }: Character, at: Point, deltaMs: number): void {
     walker.moveTo(at, deltaMs);
+    const worn = propsFor(id, this.weather, this.season, this.state.place !== null);
+    const { sprite } = walker;
+    for (const [prop, overlay] of props) {
+      // Each is drawn on the figure's own frame, just in front of it, the umbrella last.
+      overlay
+        .setVisible(worn.includes(prop))
+        .setPosition(sprite.x, sprite.y)
+        .setFrame(sprite.frame.name)
+        .setDepth(sprite.depth + 0.01 * (PROPS.indexOf(prop) + 1));
+    }
     // At the top edge the name slides down over the body instead of leaving the map.
     label.setPosition(at.x, Math.max(at.y + labelY, label.height));
   }

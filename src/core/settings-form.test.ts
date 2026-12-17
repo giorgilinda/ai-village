@@ -27,7 +27,6 @@ const draft: VillageSettings = {
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
   showNames: true,
-  coldBelowC: 10,
 };
 
 function errorsOf(changed: VillageSettings) {

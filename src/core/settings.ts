@@ -65,8 +65,6 @@ export interface VillageSettings {
   joystick: JoystickSide;
   /** Whether tapping a house or a character shows its name for a moment. */
   showNames: boolean;
-  /** Below this temperature, in degrees Celsius, characters wear a hat and scarf. */
-  coldBelowC: number;
 }
 
 /** The village without what the settings decide. */
@@ -119,10 +117,6 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
 /**
  * A stored house over the default one with the same id. Only what the owner can change is taken: whether
  * it is shown, and its director's name. Which houses exist, and where, is for the defaults to say.
@@ -167,7 +161,6 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     weather,
     joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
     showNames: typeof raw.showNames === 'boolean' ? raw.showNames : defaults.showNames,
-    coldBelowC: finite(raw.coldBelowC) ? raw.coldBelowC : defaults.coldBelowC,
   };
 }
 

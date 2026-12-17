@@ -27,7 +27,6 @@ const defaults: VillageSettings = {
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
   showNames: true,
-  coldBelowC: 10,
 };
 
 const base: VillageBase = {
@@ -66,7 +65,6 @@ describe('parseSettings', () => {
       weather: { city: 'Oslo', service: 'open-meteo' },
       joystick: 'left',
       showNames: false,
-      coldBelowC: 5,
     };
 
     expect(parseSettings(stored, defaults)).toEqual({ ...defaults, ...stored });
@@ -79,7 +77,6 @@ describe('parseSettings', () => {
         player: { sheet: 7 },
         follower: { name: '', sheet: 'rosa.png' },
         weather: { city: 'Oslo', service: 'unknown-service' },
-        coldBelowC: 'cold',
         joystick: 'middle',
         houses: 'many',
         directors: [{ id: 'x' }],
@@ -146,7 +143,7 @@ describe('settingsStore', () => {
   it('loads what was saved', () => {
     const storage = storageWith();
     const store = settingsStore(() => storage, defaults);
-    const changed = { ...defaults, weather: { city: 'Oslo', service: 'open-meteo' as const }, coldBelowC: 3 };
+    const changed = { ...defaults, weather: { city: 'Oslo', service: 'open-meteo' as const } };
 
     store.save(changed);
 
@@ -224,7 +221,7 @@ describe('settingsStore reset', () => {
   it('goes back to the defaults after changes were saved', () => {
     const storage = storageWith();
     const store = settingsStore(() => storage, defaults);
-    store.save({ ...defaults, coldBelowC: 1, joystick: 'left', showNames: false });
+    store.save({ ...defaults, joystick: 'left', showNames: false });
 
     store.reset();
 
