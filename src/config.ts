@@ -6,7 +6,6 @@ const strings: VillageConfig['strings'] = {
     'character.player': 'Tu',
     'place.square': 'Piazza del villaggio',
     'building.townHall': 'Municipio',
-    'building.mailHouse': 'Casa di email e calendario',
     'building.comingSoon': 'Prossimamente',
     'language.label': 'Lingua',
     'chat.close': 'Chiudi',
@@ -24,7 +23,6 @@ const strings: VillageConfig['strings'] = {
     'character.player': 'You',
     'place.square': 'Village Square',
     'building.townHall': 'Town hall',
-    'building.mailHouse': 'Email and calendar house',
     'building.comingSoon': 'Coming soon',
     'language.label': 'Language',
     'chat.close': 'Close',
@@ -47,7 +45,7 @@ export const villageConfig: VillageConfig = {
     height: 1920,
     tile: 32,
     ground: { image: 'tileset.png', grass: [0, 1, 2], flowers: [3, 4], path: [5, 6, 7] },
-    // From the town hall's door to the email and calendar house.
+    // From the town hall's door southwards; the next house goes at its end.
     paths: [{ column: 14, row: 24, columns: 2, rows: 12 }],
     // Halfway between the two buildings.
     square: {
@@ -74,13 +72,6 @@ export const villageConfig: VillageConfig = {
       area: { column: 11, row: 18, columns: 8, rows: 6 },
       image: 'town-hall.png',
       nameKey: 'building.townHall',
-      labelKey: 'building.comingSoon',
-    },
-    {
-      id: 'mail-house',
-      area: { column: 12, row: 36, columns: 6, rows: 5 },
-      image: 'mail-house.png',
-      nameKey: 'building.mailHouse',
       labelKey: 'building.comingSoon',
     },
   ],
