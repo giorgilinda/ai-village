@@ -83,6 +83,8 @@ async function lookUp(getJson: GetJson, city: string, hls: boolean): Promise<Sta
 
 export interface Offer {
   stations: Station[];
+  /** The same without the last one listened to, when it was added: the city's, or the backups. */
+  offered: Station[];
   /** Whether these are the city's own, and not the backups, so that there is no need to ask again. */
   local: boolean;
 }
@@ -91,7 +93,7 @@ export interface Offer {
 export async function findStations(getJson: GetJson, city: string, last: Station | null, hls: boolean): Promise<Offer> {
   const found = await lookUp(getJson, city, hls);
   const offered = found.length > 0 ? found : [...BACKUP_STATIONS];
-  return { stations: last && !offered.some(({ url }) => url === last.url) ? [last, ...offered] : offered, local: found.length > 0 };
+  return { stations: last && !offered.some(({ url }) => url === last.url) ? [last, ...offered] : offered, offered, local: found.length > 0 };
 }
 
 /** Where the music comes from: one at a time. */

@@ -222,6 +222,40 @@ describe('the radio house', () => {
   });
 });
 
+describe('the radio director', () => {
+  const aria = villageConfig.directors.find(({ id }) => id === 'radio')!;
+
+  it('is Aria, who lives in the radio room, clear of its walls', () => {
+    expect(aria).toMatchObject({ name: 'Aria', place: 'radio', sheet: 'radio-director-walk.png' });
+    const { walls } = villageConfig.buildings.find(({ id }) => id === 'radio')!.interior!;
+    const { x, y } = aria.position;
+    expect(walls.some((wall) => x >= wall.x && x < wall.x + wall.width && y >= wall.y && y < wall.y + wall.height)).toBe(false);
+  });
+
+  it('can be called like the others', () => {
+    const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
+    expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Aria');
+  });
+
+  it('greets, tells what is playing and suggests a station, in both languages', () => {
+    expect(aria.chat.prompts.map(({ id }) => id)).toEqual(['radio-hello', 'radio-playing', 'radio-suggest']);
+    for (const { id, textKey } of aria.chat.prompts) {
+      for (const language of ['it', 'en'] as const) {
+        expect(villageConfig.strings[language][textKey]).toBeTruthy();
+        expect(aria.chat.replies(id).text[language]).toBeTruthy();
+      }
+    }
+  });
+
+  it('can be renamed, and goes when the house is hidden', () => {
+    const house = defaultSettings.houses.find(({ id }) => id === 'radio')!;
+    const directors = (changed: typeof house) =>
+      villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'radio' ? changed : one)) }, () => CALM_CONDITIONS).directors;
+    expect(directors({ ...house, director: { ...house.director!, name: 'Eco' } }).find(({ id }) => id === 'radio')!.name).toBe('Eco');
+    expect(directors({ ...house, shown: false }).some(({ id }) => id === 'radio')).toBe(false);
+  });
+});
+
 describe('the meeting table of the town hall', () => {
   const village = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
   const hall = village.buildings.find(({ id }) => id === 'town-hall')!.interior!;

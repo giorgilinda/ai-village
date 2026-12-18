@@ -30,16 +30,16 @@ describe('the stations around the city', () => {
   });
 
   it('gives the stations found, with the last one listed too if it is not among them', async () => {
-    expect(await findStations(answers([raw('a'), raw('b')]), 'Rome', null, true)).toEqual({ stations: [station('a'), station('b')], local: true });
+    expect(await findStations(answers([raw('a'), raw('b')]), 'Rome', null, true)).toEqual({ stations: [station('a'), station('b')], offered: [station('a'), station('b')], local: true });
     expect((await findStations(answers([raw('a'), raw('b')]), 'Rome', station('b'), true)).stations).toEqual([station('a'), station('b')]);
-    expect((await findStations(answers([raw('a')]), 'Rome', station('old'), true)).stations).toEqual([station('old'), station('a')]);
+    expect(await findStations(answers([raw('a')]), 'Rome', station('old'), true)).toEqual({ stations: [station('old'), station('a')], offered: [station('a')], local: true });
   });
 
   it('offers the last station and three backups when the lookup fails or finds nothing', async () => {
     expect(BACKUP_STATIONS).toHaveLength(3);
     const offline = async () => Promise.reject(new Error('offline'));
     for (const getJson of [offline, answers([]), answers({ no: 'list' }), async () => ({})]) {
-      expect(await findStations(getJson, 'Rome', station('old'), true)).toEqual({ stations: [station('old'), ...BACKUP_STATIONS], local: false });
+      expect(await findStations(getJson, 'Rome', station('old'), true)).toEqual({ stations: [station('old'), ...BACKUP_STATIONS], offered: BACKUP_STATIONS, local: false });
       expect((await findStations(getJson, 'Rome', null, true)).stations).toEqual(BACKUP_STATIONS);
     }
   });

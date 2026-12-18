@@ -1,4 +1,5 @@
 import { findStations, loudnessAt, playable, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Source, type Station } from '../core/radio';
+import type { RadioNews } from '../core/radio-talk';
 import { make } from './make';
 import { onPress } from './on-press';
 import { setText } from './set-text';
@@ -20,6 +21,10 @@ export interface RadioPanelOptions {
 export interface RadioPanel {
   /** A speaker has been tapped. */
   open(): void;
+  /** Gets the city's stations, if they are not at hand yet, without opening the controls. */
+  lookUpStations(): void;
+  /** What the radio is doing and what it has to offer; asking changes nothing. */
+  news(): RadioNews;
   /**
    * Called on every frame with the room the player is in and how far they are from the speaker; `quiet` holds the music
    * back. The stream plays on wherever the player goes, fainter with distance; the panel shuts as they go in or out of a
@@ -55,10 +60,14 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
   let tuned: string | null = null;
   let patience = 0;
   let stations: Station[] = [];
+  let offered: Station[] = [];
   /** Whether the city's own stations have been found; until then each opening asks again. */
   let found = false;
   let searching = false;
   let opened = false;
+  /** Whether the controls have ever been opened, and whether a lookup has stations they have not yet seen. */
+  let everOpened = false;
+  let fresh = false;
   /** Where the player was in the last frame. */
   let where: string | null = null;
   /** The share of the chosen volume heard from where the player is. */
@@ -225,7 +234,14 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
     );
   };
 
-  /** Looked up when the radio is opened. */
+  /** Makes a station ready to play, once the controls are there to show it. */
+  const preselect = (): void => {
+    if (!fresh || !everOpened) return;
+    fresh = false;
+    if (!state.station || (!state.on && !remembered.station)) dispatch({ type: 'tune', station: stations[0]! });
+  };
+
+  /** Looked up when the radio is opened, or its director is tapped. */
   const search = (): void => {
     if (found || searching) return;
     searching = true;
@@ -233,10 +249,12 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
     const hls = audio.canPlayType('application/vnd.apple.mpegurl') !== '';
     void findStations(getJson, city, state.on ? state.station : remembered.station, hls).then((offer) => {
       stations = offer.stations;
+      offered = offer.offered;
       found = offer.local;
       searching = false;
       fill();
-      if (!state.station || (!state.on && !remembered.station)) dispatch({ type: 'tune', station: stations[0]! });
+      fresh = true;
+      preselect();
       draw();
     });
   };
@@ -318,11 +336,14 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
 
   return {
     open() {
-      opened = true;
+      opened = everOpened = true;
+      preselect();
       search();
       draw();
       showControls();
     },
+    lookUpStations: search,
+    news: () => ({ state, song: player?.song() ?? null, last: remembered.station, offered, local: found }),
     show(place, quiet, distance) {
       if (place !== where) {
         where = place;

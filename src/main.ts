@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
+import { SILENT_RADIO } from './core/radio-talk';
 import { createVillage } from './core/village';
 import { playlistIdFrom } from './core/youtube';
 import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
@@ -19,7 +20,7 @@ const languages = languageStore(() => window.localStorage);
 // Saved settings over the defaults; broken or missing data leaves the defaults.
 const settings = settingsStore(() => window.localStorage, defaultSettings);
 const saved = settings.load();
-const villageConfig = villageConfigFrom(saved, () => tried);
+const villageConfig = villageConfigFrom(saved, () => tried, () => radio?.news() ?? SILENT_RADIO);
 joystick.dataset.side = saved.joystick;
 
 const initial = createVillage(villageConfig, languages.load(), Math.floor(Math.random() * 2 ** 32));
@@ -67,6 +68,7 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showSpa,
   showRadio: (place, quiet, distance) => radio?.show(place, quiet, distance) ?? false,
   openRadio: () => radio?.open(),
+  lookUpRadio: () => radio?.lookUpStations(),
   weather,
   city: saved.weather.city,
 });

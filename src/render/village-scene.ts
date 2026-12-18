@@ -143,6 +143,8 @@ export interface Overlays {
   showRadio: (place: string | null, quiet: boolean, distance: number) => boolean;
   /** A speaker of the radio's, indoors or out, has been tapped. */
   openRadio: () => void;
+  /** The radio's director has been tapped, and may be asked for a station. */
+  lookUpRadio: () => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -337,7 +339,11 @@ export class VillageScene extends Phaser.Scene {
       const seat = director.seated ? this.addSeat(director.seated) : undefined;
       if (seat) this.seatedSprites.set(director.id, seat);
       for (const part of [character.walker.sprite, character.label, ...(seat ? [seat] : []), ...(character.seat ? [character.seat.figure] : [])]) {
-        part.setInteractive().on('pointerdown', () => this.send({ type: 'tapDirector', id: director.id }));
+        part.setInteractive().on('pointerdown', () => {
+          // The radio's director has the id of its house.
+          if (director.id === 'radio') this.overlays.lookUpRadio();
+          this.send({ type: 'tapDirector', id: director.id });
+        });
       }
     }
     // The player is added last, to be drawn over the follower when they are level.

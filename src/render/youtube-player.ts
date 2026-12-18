@@ -1,5 +1,7 @@
 // YouTube's official embedded player, on one playlist. Nothing of YouTube's is fetched until it is first asked to play.
 
+import type { Song } from '../core/radio-talk';
+
 export interface PlaylistEvents {
   playing(): void;
   waiting(): void;
@@ -16,6 +18,8 @@ export interface PlaylistPlayer {
   setShuffle(on: boolean): void;
   /** To the song before or after, going round the playlist's ends. */
   skip(by: 1 | -1): void;
+  /** The video it is on, or none if YouTube does not say. */
+  song(): Song | null;
   /** Takes the player away; playing again starts over. */
   drop(): void;
 }
@@ -33,6 +37,8 @@ interface Player {
   unMute(): void;
   getPlayerState(): number;
   getPlaylist(): string[] | null;
+  /** Not in the API's documentation, so it may be missing or say nothing. */
+  getVideoData?(): { title?: string; author?: string };
   destroy(): void;
 }
 
@@ -184,6 +190,10 @@ export function createPlaylistPlayer(box: HTMLElement, playlist: string, events:
       if (!ready) return;
       if (by === 1) player!.nextVideo();
       else player!.previousVideo();
+    },
+    song() {
+      const data = ready ? player!.getVideoData?.() : undefined;
+      return data?.title ? { title: data.title, author: data.author ?? '' } : null;
     },
     drop() {
       made += 1;

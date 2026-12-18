@@ -5,6 +5,7 @@ import type { InteriorConfig, TableKit } from './core/interior';
 import type { VillageConfig } from './core/village';
 import type { SpaConfig } from './core/spa';
 import { SPA_QUESTIONS, spaReplies } from './core/spa-talk';
+import { RADIO_QUESTIONS, radioReplies, SILENT_RADIO, type RadioNews } from './core/radio-talk';
 import { WEATHER_QUESTIONS, weatherReplies } from './core/weather-talk';
 import type { Conditions } from './core/weather';
 
@@ -31,6 +32,9 @@ const strings: VillageConfig['strings'] = {
     'radio.previous': 'Brano precedente',
     'radio.next': 'Brano successivo',
     'radio.source.youtube': 'YouTube',
+    'prompt.radio-hello': 'Ciao!',
+    'prompt.radio-playing': "Cosa c'è in onda?",
+    'prompt.radio-suggest': 'Che stazione mi consigli?',
     'prompt.spa-hello': 'Ciao Eirene!',
     'prompt.spa-tense': 'Mi sento teso',
     'prompt.spa-sleep': 'Non riesco a dormire',
@@ -120,6 +124,9 @@ const strings: VillageConfig['strings'] = {
     'radio.previous': 'Previous song',
     'radio.next': 'Next song',
     'radio.source.youtube': 'YouTube',
+    'prompt.radio-hello': 'Hello!',
+    'prompt.radio-playing': "What's playing?",
+    'prompt.radio-suggest': 'Which station do you suggest?',
     'prompt.spa-hello': 'Hello Eirene!',
     'prompt.spa-tense': 'I feel tense',
     'prompt.spa-sleep': "I can't sleep",
@@ -362,6 +369,7 @@ const base: VillageBase = {
       ['bodyguard-walk.png', 'bodyguard'],
       ['weather-director-walk.png', 'nuvola'],
       ['eirene-walk.png', 'eirene'],
+      ['radio-director-walk.png', 'radio'],
     ].map(([walk, who]) => [walk, { holding: `pose-${who}-walk.png`, sit: `sit-${who}.png`, sitHolding: `pose-${who}-sit.png` }]),
   ),
   // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
@@ -732,6 +740,8 @@ export const defaultSettings: VillageSettings = {
         },
       },
       shown: true,
+      // In front of the mixing desk. An aria is a song for one voice, and air is what carries it.
+      director: { name: 'Aria', sheet: 'radio-director-walk.png', width: 32, height: 48, position: { x: 360, y: 248 } },
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
@@ -740,16 +750,24 @@ export const defaultSettings: VillageSettings = {
   youtube: '',
 };
 
+/** A director's questions, whose words are under "prompt." and their id. */
+const promptsFor = (ids: readonly string[]): ChatConfig['prompts'] => ids.map((id) => ({ id, textKey: `prompt.${id}` }));
+
 /** The village, built from the settings saved in the browser over the defaults. */
-export function villageConfigFrom(settings: VillageSettings, conditions: () => Conditions): VillageConfig {
+export function villageConfigFrom(settings: VillageSettings, conditions: () => Conditions, radioNews: () => RadioNews = () => SILENT_RADIO): VillageConfig {
   const weather: ChatConfig = {
-    prompts: WEATHER_QUESTIONS.map((id) => ({ id, textKey: `prompt.${id}` })),
+    prompts: promptsFor(WEATHER_QUESTIONS),
     // The conditions are asked for at each question, as they arrive after the village is built.
     replies: weatherReplies(conditions),
   };
   const spa: ChatConfig = {
-    prompts: SPA_QUESTIONS.map((id) => ({ id, textKey: `prompt.${id}` })),
+    prompts: promptsFor(SPA_QUESTIONS),
     replies: spaReplies(spaConfig),
   };
-  return applySettings({ ...base, chats: { weather, spa } }, settings);
+  const radio: ChatConfig = {
+    prompts: promptsFor(RADIO_QUESTIONS),
+    // As with the weather, what the radio is doing is asked for at each question.
+    replies: radioReplies(radioNews),
+  };
+  return applySettings({ ...base, chats: { weather, spa, radio } }, settings);
 }
