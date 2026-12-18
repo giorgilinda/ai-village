@@ -10,6 +10,19 @@ Run these checks first, reading the ticket with its comments, labels and depende
 
 Once the ticket is clear to start, move it to **In Progress**. This applies to any work on a ticket.
 
+## Splitting into sub-tickets
+
+A ticket with several big steps gets one sub-ticket per step. A big step is one that can be reviewed and committed on its own, leaving the app working. Before writing code, propose the list in working order and wait for approval.
+
+Create each approved sub-ticket as an issue, then attach it to the parent in that order:
+
+```sh
+id=$(gh api repos/giorgilinda/ai-village/issues/<sub> --jq .id)
+gh api --method POST repos/giorgilinda/ai-village/issues/<parent>/sub_issues -F sub_issue_id="$id"
+```
+
+Work the sub-tickets one at a time: move it to **In Progress**, implement it, get the review and commit approval, commit it alone, then follow [Closing a ticket](#closing-a-ticket) before starting the next. Close the parent after its last sub-ticket. A ticket that already has sub-tickets resumes at the first open one.
+
 ## Recording a blocker
 
 When a ticket is created with, or gains, an open blocking ticket, add the `blocked` label to it. Waiting on art or information is marked `needs-art` or `needs-info` instead.
