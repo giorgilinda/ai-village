@@ -2,7 +2,7 @@
 // Pure: all that is random follows from a seed that each director carries, so the same events give the same walks.
 
 import { fill } from './chat';
-import { spotBeside } from './follower';
+import { overlapping, spotBeside } from './follower';
 import { isSeat, sameSpot, type Seat, type Spot } from './interior';
 import { between, nextSeed, randoms, type Range } from './random';
 import { routeTo } from './route';
@@ -217,20 +217,31 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
     case 'seated':
       return watch.place === one.place ? one : strollAgain(wander, one);
     case 'strolling':
-      return travel(config, wander, stillFree(one, watch.places), watch, dtMs);
+      return travel(config, wander, stillFree(config, one, watch), watch, dtMs);
     case 'homing':
       return travel(config, wander, one, watch, dtMs);
   }
 }
 
 /** A visitor whose place has been taken on the way makes for another in the same house, or gives the visit up. */
-function stillFree(director: DirectorState, places: Places): DirectorState {
+function stillFree(config: VillageConfig, director: DirectorState, watch: Watch): DirectorState {
   const { visit } = director;
   if (!visit) return director;
-  const open = places.visits(director.id).filter(({ building }) => building === visit.building);
-  if (open.some(({ spot }) => sameSpot(spot, visit.spot))) return director;
+  const open = watch.places.visits(director.id).some(({ building, spot }) => building === visit.building && sameSpot(spot, visit.spot));
+  return open ? director : anotherPlace(config, director, visit, watch);
+}
+
+/** The visitor making for another free place in the same house that there is a way to, or for none. */
+function anotherPlace(config: VillageConfig, director: DirectorState, visit: Visit, watch: Watch): DirectorState {
+  const left = watch.places.visits(director.id).filter(({ building, spot }) => building === visit.building && !sameSpot(spot, visit.spot));
   const random = randoms(director.seed);
-  return { ...director, visit: open[Math.floor(random() * open.length)] ?? null, route: [], replanMs: 0, seed: nextSeed(random) };
+  // Tried in a random order, as the player may have cut some off. Which those are shows only from inside the house.
+  let next: Visit | null = null;
+  while (!next && left.length > 0) {
+    const [one] = left.splice(Math.floor(random() * left.length), 1);
+    if (director.place !== one!.building || wayTo(config, director, one!.spot.at, watch)) next = one!;
+  }
+  return { ...director, visit: next, route: [], replanMs: 0, seed: nextSeed(random) };
 }
 
 /** What follows a rest: another stroll or a visit, or the way home, or a first stroll from home. */
@@ -276,20 +287,24 @@ function goalOf(config: VillageConfig, wander: WanderConfig, director: DirectorS
 }
 
 function travel(config: VillageConfig, wander: WanderConfig, director: DirectorState, watch: Watch, dtMs: number): DirectorState {
-  const { places } = watch;
   const goal = goalOf(config, wander, director, watch);
 
   // Out in the village with no place picked yet to go to.
-  if (goal.place === null && goal.at === null && director.place === null) return picked(config, wander, director, places);
-  if (director.place !== goal.place) return toDoor(config, wander, director, goal, places, dtMs);
+  if (goal.place === null && goal.at === null && director.place === null) return picked(config, wander, director, watch);
+  if (director.place !== goal.place) return toDoor(config, wander, director, goal, watch, dtMs);
 
   const seat = director.doing === 'coming' ? seatFor(director, watch) : undefined;
-  // The way to a seat goes round the player, who would otherwise push them off it again and again.
-  const walked = walk(config, wander, director, goal.at!, goal.within, places, dtMs, seat ? rectOf(watch.player) : undefined);
+  const walked = walk(config, wander, director, goal.at!, goal.within, watch, dtMs);
   if (walked.arrived) {
     return seat ? { ...walked.director, ...seat.at, facing: seat.facing, doing: 'seated', route: [] } : arrived(wander, walked.director);
   }
-  return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
+  if (!walked.blocked) return walked.director;
+  // A visitor with no way to their place in the house tries for another before giving up.
+  if (walked.director.visit) {
+    const other = anotherPlace(config, walked.director, walked.director.visit, watch);
+    if (other.visit) return other;
+  }
+  return gaveUp(wander, walked.director);
 }
 
 /** The seat a called director makes for: theirs at the table of the room the player is in, if there is one. */
@@ -301,27 +316,33 @@ function seatFor(director: DirectorState, { place, places }: Watch): ReturnType<
 function gaveUp(wander: WanderConfig, director: DirectorState): DirectorState {
   if (director.doing === 'coming') return director;
   const random = randoms(director.seed);
-  return { ...director, doing: 'resting', ms: between(wander.rest, random()), stroll: null, visit: null, route: [], seed: nextSeed(random) };
+  // One who could not get home strolls elsewhere before trying again.
+  const legs = director.doing === 'homing' ? 1 : director.legs;
+  return { ...director, doing: 'resting', ms: between(wander.rest, random()), legs, stroll: null, visit: null, route: [], seed: nextSeed(random) };
 }
 
 /** Heads for the way out of the room they are in, or the door of the house they have to go in. */
-function toDoor(config: VillageConfig, wander: WanderConfig, director: DirectorState, goal: Goal, places: Places, dtMs: number): DirectorState {
+function toDoor(config: VillageConfig, wander: WanderConfig, director: DirectorState, goal: Goal, watch: Watch, dtMs: number): DirectorState {
+  const { places } = watch;
   if (director.place !== null) {
     const { x, y, width, height } = places.exit(director.place);
-    const walked = walk(config, wander, director, { x: x + width / 2, y: y + height / 2 }, 0, places, dtMs);
+    const walked = walk(config, wander, director, { x: x + width / 2, y: y + height / 2 }, 0, watch, dtMs);
     if (!walked.arrived) return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
     return { ...walked.director, place: null, ...places.door(director.place), facing: 'down', route: [], replanMs: 0 };
   }
-  const walked = walk(config, wander, director, places.door(goal.place!), 0, places, dtMs);
+  const walked = walk(config, wander, director, places.door(goal.place!), 0, watch, dtMs);
   if (!walked.arrived) return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
   return { ...walked.director, place: goal.place, ...places.entry(goal.place!), facing: 'up', route: [], replanMs: 0 };
 }
 
 /** Picks somewhere in the village to stroll to, or rests a little and tries again later. */
-function picked(config: VillageConfig, wander: WanderConfig, director: DirectorState, places: Places): DirectorState {
+function picked(config: VillageConfig, wander: WanderConfig, director: DirectorState, watch: Watch): DirectorState {
+  const { places } = watch;
   const random = randoms(director.seed);
   const { walls, size } = places.ground(null);
   const body = bodyOf(config, director);
+  const player = playerInTheWay(config, director, watch);
+  const solid = player ? [...walls, player] : walls;
   for (let tries = 0; tries < 6; tries++) {
     const angle = random() * 2 * Math.PI;
     const length = between(wander.reach, random());
@@ -329,7 +350,7 @@ function picked(config: VillageConfig, wander: WanderConfig, director: DirectorS
       x: clamp(director.x + Math.cos(angle) * length, body.width / 2, size.width - body.width / 2),
       y: clamp(director.y + Math.sin(angle) * length, body.height / 2, size.height - body.height / 2),
     };
-    const route = routeTo(body, director, to, walls, size, places.tile);
+    const route = routeTo(body, director, to, solid, size, places.tile);
     if (route) return { ...director, stroll: to, route, replanMs: ROUTE_MS, seed: nextSeed(random) };
   }
   return { ...director, doing: 'resting', ms: between(wander.rest, random()), seed: nextSeed(random) };
@@ -367,10 +388,8 @@ function walk(
   director: DirectorState,
   to: Point,
   within: number,
-  places: Places,
+  watch: Watch,
   dtMs: number,
-  /** Gone round too, where there is a way round it. */
-  avoid?: Rect,
 ): { director: DirectorState; arrived: boolean; blocked: boolean } {
   if (distance(director, to) <= Math.max(within, THERE)) return { director: { ...director, route: [] }, arrived: true, blocked: false };
 
@@ -378,9 +397,7 @@ function walk(
   let replanMs = director.replanMs;
   let blocked = false;
   if (replanMs <= 0 && (route.length === 0 || director.doing === 'coming')) {
-    const { walls, size } = places.ground(director.place);
-    const wayRound = (through: readonly Rect[]) => routeTo(bodyOf(config, director), director, to, through, size, places.tile);
-    const found = (avoid && wayRound([...walls, avoid])) ?? wayRound(walls);
+    const found = wayTo(config, director, to, watch);
     route = found ?? [];
     blocked = found === null;
     replanMs = ROUTE_MS;
@@ -406,16 +423,41 @@ function walk(
   return { director: walked, arrived: distance(walked, to) <= Math.max(within, THERE), blocked };
 }
 
+/** The way for a director to a place in the room or village they are in, round the player; none when there is none. */
+function wayTo(config: VillageConfig, director: DirectorState, to: Point, watch: Watch): Point[] | null {
+  const { places } = watch;
+  const { walls, size } = places.ground(director.place);
+  const through = (solid: readonly Rect[]) => routeTo(bodyOf(config, director), director, to, solid, size, places.tile);
+  // One called to the player walks up to them, unless it is to a seat.
+  const player = director.doing === 'coming' && !seatFor(director, watch) ? undefined : playerInTheWay(config, director, watch);
+  return through(player ? [...walls, player] : walls);
+}
+
 /** A director the player has walked into gives way to the nearest free side, as the chief of staff does. */
 function givesWay(config: VillageConfig, director: DirectorState, { place, player, places }: Watch): DirectorState {
   if (director.place !== place || director.doing === 'seated' || visitorSeat(director)) return director;
   const body = bodyOf(config, director);
-  const overlapping =
-    Math.abs(director.x - player.x) < (body.width + player.width) / 2 && Math.abs(director.y - player.y) < (body.height + player.height) / 2;
-  if (!overlapping) return director;
+  if (!isOnTopOf(body, director, player)) return director;
   const { walls, size } = places.ground(place);
   const spot = spotBeside(body, director, { walls, map: size, player, path: [] });
   return spot ? { ...director, ...spot, route: [] } : director;
+}
+
+/** How far, in map pixels, a way round the player may cut into them, so that rounding does not shut it. */
+const GRAZE = 0.01;
+
+/**
+ * What a director walks round of the player: none when the player is elsewhere, or already on top of them, from
+ * where the only way is out through the player.
+ */
+function playerInTheWay(config: VillageConfig, director: DirectorState, { place, player }: Watch): Rect | undefined {
+  if (director.place !== place || isOnTopOf(bodyOf(config, director), director, player)) return undefined;
+  return rectOf({ x: player.x, y: player.y, width: player.width - 2 * GRAZE, height: player.height - 2 * GRAZE });
+}
+
+/** Whether a director has been walked into: a way round the player may run along their very edge, which does not count. */
+function isOnTopOf(body: Size, at: Point, player: Point & Size): boolean {
+  return overlapping(at, body, player, 2 * GRAZE);
 }
 
 /** The seat of a visitor who has sat down in it. */

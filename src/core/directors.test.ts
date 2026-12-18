@@ -201,6 +201,115 @@ it('rests and tries again when the way home is shut, instead of standing there f
   expect(seen.has('resting')).toBe(true);
 });
 
+describe('a director with the player standing in the way', () => {
+  /** The player stands still, and a director out in the village sets off on a stroll. */
+  function strolling(village: VillageConfig, from: { x: number; y: number }, to: { x: number; y: number }, player: { x: number; y: number }): VillageState {
+    const start = createVillage(village);
+    return {
+      ...start,
+      player: { ...start.player, ...player },
+      trail: [player],
+      directors: [{ ...director(start), place: null, ...from, doing: 'strolling', legs: 1, stroll: to }],
+    };
+  }
+
+  const touching = (state: VillageState): boolean =>
+    Math.abs(director(state).x - state.player.x) <= 32 + 1e-6 && Math.abs(director(state).y - state.player.y) <= 16 + 1e-6;
+
+  const overlapping = (state: VillageState): boolean =>
+    Math.abs(director(state).x - state.player.x) < 31.9 && Math.abs(director(state).y - state.player.y) < 15.9;
+
+  /** There, as near as counts as having got there. */
+  const expectAt = (state: VillageState, { x, y }: { x: number; y: number }): void =>
+    expect(Math.hypot(director(state).x - x, director(state).y - y)).toBeLessThanOrEqual(1.5);
+
+  it.each([
+    ['along', { x: 100, y: 400 }, { x: 420, y: 400 }],
+    ['down', { x: 300, y: 300 }, { x: 300, y: 540 }],
+    ['aslant', { x: 140, y: 330 }, { x: 460, y: 470 }],
+  ])('goes round them, going %s', (_way, from, to) => {
+    const there = until(
+      config,
+      strolling(config, from, to, { x: 300, y: 400 }),
+      (state) => director(state).doing === 'resting',
+      (state) => expect(overlapping(state)).toBe(false),
+    );
+
+    expectAt(there, to);
+  });
+
+  it('goes round them after being walked into on the way', () => {
+    const start = strolling(config, { x: 100, y: 400 }, { x: 420, y: 400 }, { x: 300, y: 500 });
+    const onTheWay = run(config, start, 0.5);
+    const moved = { ...onTheWay, player: { ...onTheWay.player, x: 300, y: 400 }, trail: [{ x: 300, y: 400 }] };
+    const there = until(config, moved, (state) => director(state).doing === 'resting');
+
+    expectAt(there, { x: 420, y: 400 });
+  });
+
+  it('gives up a stroll to where they stand, and goes elsewhere', () => {
+    const start = strolling(config, { x: 100, y: 400 }, { x: 300, y: 400 }, { x: 300, y: 400 });
+    const rested = until(config, start, (state) => director(state).doing === 'resting');
+    expect(touching(rested)).toBe(false);
+
+    const next = until(config, rested, (state) => director(state).doing !== 'resting');
+    const gone = run(config, next, 5);
+    expect(touching(gone)).toBe(false);
+  });
+
+  it('gives up, rather than push at them, when they fill the only way through', () => {
+    // A wall across the whole map at row 14, but for one tile, where the player stands.
+    const gap: VillageConfig = {
+      ...config,
+      buildings: [
+        ...config.buildings,
+        { id: 'west', area: { column: 0, row: 14, columns: 9, rows: 1 }, image: 'w.png', nameKey: 'hut.name' },
+        { id: 'east', area: { column: 10, row: 14, columns: 10, rows: 1 }, image: 'w.png', nameKey: 'hut.name' },
+      ],
+    };
+    const start = strolling(gap, { x: 304, y: 560 }, { x: 304, y: 360 }, { x: 304, y: 464 });
+    const state = until(
+      gap,
+      start,
+      (one) => director(one).doing === 'resting',
+      (one) => expect(overlapping(one)).toBe(false),
+    );
+
+    expect(director(state)).toMatchObject({ x: 304, y: 560 });
+  });
+
+  it('strolls elsewhere when they stand where home is', () => {
+    const start = strolling(config, { x: 80, y: 180 }, { x: 200, y: 120 }, { x: 200, y: 120 });
+    const homing: VillageState = { ...start, place: 'hut', directors: [{ ...director(start), place: 'hut', doing: 'homing', legs: 0, stroll: null }] };
+    const out = until(config, homing, (state) => director(state).place === null);
+
+    expect(director(out).doing).toBe('strolling');
+  });
+});
+
+it('has one called to a seat wait, rather than push at the player who fills the only way to it', () => {
+  const piece = { image: 'chair.png', size: { width: 28, height: 30 } };
+  const strip = { left: 'l.png', mid: 'm.png', right: 'r.png', endWidth: 16, midWidth: 32, height: 40 };
+  const kit = {
+    table: strip, rug: strip, chairs: { north: piece, south: piece, headWest: piece, headEast: piece },
+    notepad: piece, centerpiece: piece, tableTop: 80, rugTop: 70, centreX: 160, maxDirectors: 4,
+  };
+  // A wall across the room below the table, but for a gap as wide as the player, who stands in it.
+  const walls = [{ x: 0, y: 150, width: 144, height: 8 }, { x: 176, y: 150, width: 144, height: 8 }];
+  const split: VillageConfig = { ...config, buildings: [{ ...config.buildings[0]!, interior: { ...room, kit, walls } }] };
+  const start = createVillage(split);
+  const inside: VillageState = {
+    ...start,
+    place: 'hut',
+    player: { ...start.player, x: 160, y: 154 },
+    trail: [{ x: 160, y: 154 }],
+    directors: [{ ...director(start), x: 80, y: 180, doing: 'coming', ms: 30_000 }],
+  };
+  const waited = run(split, inside, 5, (state) => expect(director(state)).toMatchObject({ x: 80, y: 180 }));
+
+  expect(director(waited).doing).toBe('coming');
+});
+
 describe('calling a director', () => {
   const outside = (at: { x: number; y: number }): VillageState => {
     const start = createVillage(config);

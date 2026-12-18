@@ -64,10 +64,11 @@ export function spotBeside(body: Size, from: Point, { walls, map, player }: Surr
     .sort((a, b) => distance(from, a) - distance(from, b))[0];
 }
 
-function overlapping(position: Point, body: Size, player: Point & Size): boolean {
+/** Whether a body at a place cuts into another by more than the slack. */
+export function overlapping(position: Point, body: Size, other: Point & Size, slack = 0): boolean {
   return (
-    Math.abs(position.x - player.x) < (body.width + player.width) / 2 &&
-    Math.abs(position.y - player.y) < (body.height + player.height) / 2
+    Math.abs(position.x - other.x) < (body.width + other.width) / 2 - slack &&
+    Math.abs(position.y - other.y) < (body.height + other.height) / 2 - slack
   );
 }
 
