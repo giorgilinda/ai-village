@@ -17,3 +17,7 @@ Default five-label vocabulary (needs-triage, needs-info, ready-for-agent, ready-
 ### Domain docs
 
 Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Ticket workflow
+
+Before implementing or working on a ticket, when giving one a blocker, and when closing one, follow `docs/agents/ticket-workflow.md`: pre-start checks (blocked, art, information), board status, and unblocking.

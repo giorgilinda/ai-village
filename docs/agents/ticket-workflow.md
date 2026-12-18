@@ -1,0 +1,35 @@
+# Ticket workflow
+
+## Implementing a ticket
+
+Run these checks first, reading the ticket with its comments, labels and dependencies. Report everything that applies in one message, then wait for the answer.
+
+- **Blocked** (an open `blocked_by` dependency, a `blocked` label, or a "Blocked by" note naming something still outstanding): say what blocks it and ask whether to continue anyway.
+- **Needs art** (`needs-art` label, or the ticket calls for art that is not in the repo): say which art you need before you can start.
+- **Needs information** (`needs-info` label, or an open question in the ticket): ask your questions.
+
+Once the ticket is clear to start, move it to **In Progress**. This applies to any work on a ticket.
+
+## Recording a blocker
+
+When a ticket is created with, or gains, an open blocking ticket, add the `blocked` label to it. Waiting on art or information is marked `needs-art` or `needs-info` instead.
+
+## Closing a ticket
+
+1. Move it to **Done**.
+2. Find the tickets it was blocking: `gh api repos/giorgilinda/ai-village/issues/<n>/dependencies/blocking`, plus open issues whose body says "Blocked by #<n>".
+3. From each one with no other open blocker, remove the `blocked` label.
+
+## Moving a ticket on the board
+
+The board is the "AI Village" project (number 4, owner `giorgilinda`). `item-add` returns the item id, including for an issue already on the board:
+
+```sh
+item=$(gh project item-add 4 --owner giorgilinda --url https://github.com/giorgilinda/ai-village/issues/<n> --format json --jq .id)
+gh project item-edit --id "$item" --project-id PVT_kwHOAC5xls4BwLS9 --field-id PVTSSF_lAHOAC5xls4BwLS9zhuIn2k --single-select-option-id <status>
+```
+
+| Status      | `<status>` |
+| ----------- | ---------- |
+| In Progress | `47fc9ee4` |
+| Done        | `98236657` |
