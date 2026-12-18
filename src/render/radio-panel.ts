@@ -1,12 +1,17 @@
-import { findStations, loudnessAt, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Station } from '../core/radio';
+import { findStations, loudnessAt, playable, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Source, type Station } from '../core/radio';
 import { make } from './make';
 import { onPress } from './on-press';
 import { setText } from './set-text';
+import { createPlaylistPlayer } from './youtube-player';
 
 export interface RadioPanelOptions {
   panel: HTMLElement;
   /** The play button and the volume that are at hand while the panel is shut. */
   bar: HTMLElement;
+  /** Where YouTube's player is put, out of sight. */
+  video: HTMLElement;
+  /** The YouTube playlist to offer as a second source; with none it is not offered. */
+  playlist: string | null;
   /** Whose stations are offered. */
   city: string;
   text: (key: string) => string;
@@ -23,6 +28,9 @@ export interface RadioPanel {
   show(place: string | null, quiet: boolean, distance: number): boolean;
 }
 
+/** What has been tuned to while the playlist plays; a station is tuned by its address. */
+const PLAYLIST = 'youtube';
+
 /** A stream that has said nothing for this long is given up on. */
 const PATIENCE_MS = 20_000;
 /** As is a server of the station list. */
@@ -34,14 +42,16 @@ const getJson = (url: string): Promise<unknown> =>
     return response.json();
   });
 
-/** The radio itself, an audio element of the page's, and the HTML controls for it. */
-export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions): RadioPanel {
+/** The radio itself, an audio element of the page's and YouTube's player, and the HTML controls for it. */
+export function createRadioPanel({ panel, bar, video, playlist, city, text }: RadioPanelOptions): RadioPanel {
   const audio = new Audio();
   const memory = radioStore(() => window.localStorage);
   /** What is kept for the next visit: the last station heard, not one only preselected. */
   let remembered = memory.load();
+  // A playlist that has been taken out of the settings is no longer a source.
+  if (!playlist) remembered = { ...remembered, source: 'stream' };
   let state = startRadio(remembered);
-  /** The stream the audio element has been given, if any. */
+  /** The stream the audio element has been given, or the playlist, if any. */
   let tuned: string | null = null;
   let patience = 0;
   let stations: Station[] = [];
@@ -59,6 +69,23 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
   title.id = 'radio-title';
   const close = make('button', top);
   close.type = 'button';
+  const sourceLabel = make('label', panel);
+  const sourceCaption = make('span', sourceLabel);
+  const sources = make('select', sourceLabel);
+  for (const source of ['stream', 'youtube'] as const) make('option', sources).value = source;
+  sourceLabel.hidden = !playlist;
+  /** The playlist's own buttons: the song before, the random order and the song after. */
+  const songs = make('div', panel);
+  const songButton = (): HTMLButtonElement => {
+    const button = make('button', songs);
+    button.type = 'button';
+    return button;
+  };
+  const previous = songButton();
+  const shuffle = songButton();
+  const next = songButton();
+  previous.textContent = '⏮';
+  next.textContent = '⏭';
   const chooser = make('label', panel);
   const stationCaption = make('span', chooser);
   const list = make('select', chooser);
@@ -80,14 +107,22 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
   const status = make('p', panel);
   status.setAttribute('role', 'status');
 
-  const barToggle = make('button', bar);
-  barToggle.type = 'button';
+  const barButton = (): HTMLButtonElement => {
+    const button = make('button', bar);
+    button.type = 'button';
+    return button;
+  };
+  const barPrevious = barButton();
+  const barToggle = barButton();
+  const barNext = barButton();
+  barPrevious.textContent = '⏮';
+  barNext.textContent = '⏭';
   const barVolume = slider(bar);
 
   /** The panel while it is open, and otherwise the bar, once there is a station to play and no quiet is wanted. */
   const showControls = (): void => {
     panel.hidden = !opened;
-    bar.hidden = opened || state.station === null || state.held;
+    bar.hidden = opened || !playable(state) || state.held;
   };
 
   const wait = (): void => {
@@ -95,23 +130,35 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
     patience = window.setTimeout(() => dispatch({ type: 'failed' }), PATIENCE_MS);
   };
 
-  /** Brings the audio element into line with what the radio should be doing. */
-  const sync = (): void => {
+  const setVolume = (): void => {
     audio.volume = state.volume * loudness;
-    const wanted = sounding(state) ? state.station!.url : null;
+    player?.setVolume(state.volume * loudness);
+  };
+
+  /** Brings the audio element and YouTube's player into line with what the radio should be doing. */
+  const sync = (): void => {
+    setVolume();
+    const wanted = !sounding(state) ? null : state.source === 'youtube' ? PLAYLIST : state.station!.url;
     // A failed stream has been let go, so asking again tries it afresh.
     if (wanted === tuned) return;
+    const before = tuned;
     tuned = wanted;
     window.clearTimeout(patience);
-    if (wanted === null) {
+    // The playlist is paused, to go on from where it was. A live stream is let go rather than paused, so that it comes
+    // back at the present and uses no data meanwhile.
+    if (before === PLAYLIST) player?.pause();
+    else if (before !== null) {
       audio.pause();
-      // A live stream is let go rather than paused, so that it comes back at the present and uses no data meanwhile.
       audio.removeAttribute('src');
       audio.load();
+    }
+    if (wanted === null) return;
+    wait();
+    if (wanted === PLAYLIST) {
+      player?.play();
       return;
     }
     audio.src = wanted;
-    wait();
     audio.play().catch((error: unknown) => {
       // Cut short by another station or a pause, which is no failure of this one.
       if (tuned === wanted && !(error instanceof DOMException && error.name === 'AbortError')) dispatch({ type: 'failed' });
@@ -121,17 +168,32 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
   const draw = (): void => {
     setText(title, text('radio.title'));
     setText(close, text('radio.close'));
+    setText(sourceCaption, text('radio.source'));
+    for (const option of sources.options) setText(option, text(`radio.source.${option.value}`));
+    sources.value = state.source;
+    chooser.hidden = state.source !== 'stream';
+    songs.hidden = state.source !== 'youtube';
+    for (const [button, key] of [[previous, 'radio.previous'], [barPrevious, 'radio.previous'], [next, 'radio.next'], [barNext, 'radio.next']] as const) {
+      button.setAttribute('aria-label', text(key));
+      // There is no song to move from until it has been asked to play.
+      button.disabled = !state.on;
+    }
+    barPrevious.hidden = barNext.hidden = state.source !== 'youtube';
+    bar.classList.toggle('songs', state.source === 'youtube');
+    setText(shuffle, `🔀 ${text('radio.shuffle')}`);
+    shuffle.setAttribute('aria-pressed', String(state.shuffle));
     setText(stationCaption, text('radio.station'));
     setText(volumeCaption, text('radio.volume'));
     setText(toggle, text(state.on ? 'radio.pause' : 'radio.play'));
-    toggle.disabled = state.station === null;
+    toggle.disabled = !playable(state);
     setText(barToggle, state.on ? '⏸' : '▶');
     barToggle.setAttribute('aria-label', text(state.on ? 'radio.pause' : 'radio.play'));
     barVolume.setAttribute('aria-label', text('radio.volume'));
     volume.value = barVolume.value = String(state.volume);
     list.disabled = stations.length === 0;
     if (state.station) list.value = state.station.url;
-    const note = searching ? 'radio.searching' : state.status === 'loading' || state.status === 'failed' ? `radio.${state.status}` : null;
+    const failed = state.source === 'youtube' ? 'radio.failedPlaylist' : 'radio.failed';
+    const note = searching && state.source === 'stream' ? 'radio.searching' : state.status === 'loading' ? 'radio.loading' : state.status === 'failed' ? failed : null;
     setText(status, note ? text(note) : '');
   };
 
@@ -139,10 +201,14 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
     const next = radioStep(state, event);
     if (next === state) return;
     state = next;
-    if (event.type === 'started' || event.type === 'volume') {
-      remembered = { station: event.type === 'started' ? state.station : remembered.station, volume: state.volume };
+    if (event.type === 'started' || event.type === 'volume' || event.type === 'source' || event.type === 'shuffle') {
+      const heard = event.type === 'started' && state.source === 'stream';
+      remembered = { source: state.source, shuffle: state.shuffle, station: heard ? state.station : remembered.station, volume: state.volume };
       memory.save(remembered);
     }
+    // A playlist that would not play is let go, so that asking again tries it afresh.
+    if (state.status === 'failed' && state.source === 'youtube') player?.drop();
+    player?.setShuffle(state.shuffle);
     sync();
     draw();
     showControls();
@@ -170,12 +236,42 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
       found = offer.local;
       searching = false;
       fill();
-      if (!state.on && !remembered.station) dispatch({ type: 'tune', station: stations[0]! });
+      if (!state.station || (!state.on && !remembered.station)) dispatch({ type: 'tune', station: stations[0]! });
       draw();
     });
   };
 
+  /** Whether it is a station the audio element has been given. */
+  const streaming = (): boolean => tuned !== null && tuned !== PLAYLIST;
+
+  const player = playlist
+    ? createPlaylistPlayer(video, playlist, {
+        playing() {
+          // Not wanted now, so not to be heard.
+          if (state.source !== 'youtube' || state.held) return player?.pause();
+          window.clearTimeout(patience);
+          // Also when started from outside the page, as by a headset's button.
+          dispatch({ type: 'play' });
+          dispatch({ type: 'started' });
+        },
+        waiting() {
+          if (tuned !== PLAYLIST || state.status !== 'playing') return;
+          wait();
+          dispatch({ type: 'waiting' });
+        },
+        // From outside the page, or by the browser, which may not let it start.
+        paused() {
+          if (tuned !== PLAYLIST) return;
+          dispatch({ type: 'pause' });
+        },
+        failed() {
+          if (state.source === 'youtube') dispatch({ type: 'failed' });
+        },
+      })
+    : null;
+
   audio.addEventListener('playing', () => {
+    if (!streaming()) return;
     window.clearTimeout(patience);
     dispatch({ type: 'started' });
   });
@@ -186,18 +282,27 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
   });
   for (const gone of ['error', 'ended']) {
     audio.addEventListener(gone, () => {
-      if (tuned !== null) dispatch({ type: 'failed' });
+      if (streaming()) dispatch({ type: 'failed' });
     });
   }
   // Paused from outside the page, as by a call or the lock screen.
   audio.addEventListener('pause', () => {
-    if (tuned !== null && audio.paused && !audio.ended && !audio.error) dispatch({ type: 'pause' });
+    if (streaming() && audio.paused && !audio.ended && !audio.error) dispatch({ type: 'pause' });
   });
 
   for (const button of [toggle, barToggle]) onPress(button, () => dispatch({ type: state.on ? 'pause' : 'play' }));
   onPress(close, () => {
     opened = false;
     showControls();
+  });
+  player?.setShuffle(state.shuffle);
+  onPress(shuffle, () => dispatch({ type: 'shuffle', shuffle: !state.shuffle }));
+  for (const button of [previous, barPrevious]) onPress(button, () => player?.skip(-1));
+  for (const button of [next, barNext]) onPress(button, () => player?.skip(1));
+  sources.addEventListener('change', () => {
+    dispatch({ type: 'source', source: sources.value as Source });
+    // Choosing a source is asking to hear it.
+    dispatch({ type: 'play' });
   });
   list.addEventListener('change', () => {
     const station = stations.find(({ url }) => url === list.value);
@@ -207,7 +312,7 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
     if (!state.on) dispatch({ type: 'play' });
   });
 
-  // A remembered station can be played at once, from the bar.
+  // A remembered station or playlist can be played at once, from the bar.
   draw();
   showControls();
 
@@ -227,7 +332,7 @@ export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions):
       const heard = loudnessAt(distance);
       if (heard !== loudness) {
         loudness = heard;
-        audio.volume = state.volume * loudness;
+        setVolume();
       }
       dispatch({ type: 'hold', held: quiet });
       return state.status === 'playing' && !state.held;

@@ -57,7 +57,7 @@ describe('the stations around the city', () => {
 });
 
 describe('the radio', () => {
-  const off = startRadio({ station: station('a'), volume: 0.5 });
+  const off = startRadio({ station: station('a'), volume: 0.5, source: 'stream', shuffle: false });
 
   it('is silent until asked to play', () => {
     expect(off.status).toBe('off');
@@ -74,7 +74,7 @@ describe('the radio', () => {
   });
 
   it('cannot play with no station', () => {
-    expect(sounding(after(startRadio({ station: null, volume: 1 }), { type: 'play' }))).toBe(false);
+    expect(sounding(after(startRadio({ station: null, volume: 1, source: 'stream', shuffle: false }), { type: 'play' }))).toBe(false);
   });
 
   it('loads the new station when tuned while playing', () => {
@@ -108,6 +108,36 @@ describe('the radio', () => {
     expect(sounding(after(off, { type: 'hold', held: true }, { type: 'hold', held: false }))).toBe(false);
   });
 
+  it('has one source at a time, and stops the other when one is chosen', () => {
+    const chosen = after(off, { type: 'play' }, { type: 'started' }, { type: 'source', source: 'youtube' });
+    expect([chosen.source, chosen.status, sounding(chosen)]).toEqual(['youtube', 'off', false]);
+    expect(after(chosen, { type: 'source', source: 'youtube' })).toBe(chosen);
+    expect(after(chosen, { type: 'play' }, { type: 'source', source: 'stream' }).on).toBe(false);
+  });
+
+  it('plays a playlist with no station', () => {
+    const none = startRadio({ station: null, volume: 1, source: 'youtube', shuffle: false });
+    expect(sounding(after(none, { type: 'play' }))).toBe(true);
+  });
+
+  it('keeps a playlist as it was when a station is preselected meanwhile', () => {
+    const playing = after(off, { type: 'source', source: 'youtube' }, { type: 'play' }, { type: 'started' });
+    expect(after(playing, { type: 'tune', station: station('b') }).status).toBe('playing');
+  });
+
+  it('holds a playlist for a breathing session too', () => {
+    const held = after(off, { type: 'source', source: 'youtube' }, { type: 'play' }, { type: 'hold', held: true });
+    expect(sounding(held)).toBe(false);
+    expect(sounding(after(held, { type: 'hold', held: false }))).toBe(true);
+  });
+
+  it('shuffles the playlist or not, without stopping it', () => {
+    const playing = after(off, { type: 'source', source: 'youtube' }, { type: 'play' }, { type: 'started' });
+    const shuffled = after(playing, { type: 'shuffle', shuffle: true });
+    expect([shuffled.shuffle, shuffled.status]).toEqual([true, 'playing']);
+    expect(after(shuffled, { type: 'shuffle', shuffle: true })).toBe(shuffled);
+  });
+
   it('changes nothing when told what it already knows, frame after frame', () => {
     expect(radioStep(off, { type: 'hold', held: false })).toBe(off);
   });
@@ -119,17 +149,17 @@ describe('what the radio remembers', () => {
     return { getItem: () => value, setItem: (_: string, next: string) => void (value = next) };
   };
 
-  it('keeps the station and the volume, and nothing about playing', () => {
+  it('keeps the source, the station and the volume, and nothing about playing', () => {
     const storage = memory();
-    radioStore(() => storage).save(after(startRadio({ station: station('a'), volume: 0.3 }), { type: 'play' }));
-    expect(startRadio(radioStore(() => storage).load())).toEqual(startRadio({ station: station('a'), volume: 0.3 }));
+    radioStore(() => storage).save(after(startRadio({ station: station('a'), volume: 0.3, source: 'youtube', shuffle: true }), { type: 'play' }));
+    expect(startRadio(radioStore(() => storage).load())).toEqual(startRadio({ station: station('a'), volume: 0.3, source: 'youtube', shuffle: true }));
   });
 
   it('starts from no station and a middle volume when nothing good is stored', () => {
     for (const stored of [null, '{', '5', '{"volume":"loud","station":{"name":"x","url":"http://no.example"}}']) {
-      expect(radioStore(() => memory(stored)).load()).toEqual({ station: null, volume: 0.7 });
+      expect(radioStore(() => memory(stored)).load()).toEqual({ station: null, volume: 0.7, source: 'stream', shuffle: false });
     }
-    expect(radioStore(() => null).load()).toEqual({ station: null, volume: 0.7 });
+    expect(radioStore(() => null).load()).toEqual({ station: null, volume: 0.7, source: 'stream', shuffle: false });
   });
 });
 

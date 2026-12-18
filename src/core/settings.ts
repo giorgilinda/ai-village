@@ -5,6 +5,7 @@ import type { ChatConfig } from './chat';
 import type { InteriorConfig } from './interior';
 import type { PerchSpot } from './perching';
 import type { KeyValueStorage } from './language';
+import { playlistIdFrom } from './youtube';
 import {
   LANGUAGES,
   type BuildingConfig,
@@ -60,6 +61,8 @@ export interface HouseSettings {
 }
 
 export interface VillageSettings {
+  /** The link to the radio's YouTube playlist; empty for none. */
+  youtube: string;
   /** The language before the player has picked one. */
   language: Language;
   /** A name, when set, replaces the translated "You" in every language. */
@@ -175,6 +178,7 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     weather,
     joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
     showNames: typeof raw.showNames === 'boolean' ? raw.showNames : defaults.showNames,
+    youtube: typeof raw.youtube === 'string' && playlistIdFrom(raw.youtube) ? raw.youtube : defaults.youtube,
   };
 }
 

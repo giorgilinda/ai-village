@@ -1,5 +1,5 @@
-// The radio: which stations there are around the city, and whether one should be sounding. The sound itself is the
-// renderer's.
+// The radio: which stations there are around the city, its source, and whether it should be sounding. The sound
+// itself is the renderer's.
 
 import type { KeyValueStorage } from './language';
 import { coordinatesFrom, geocodingUrl, type GetJson } from './weather';
@@ -94,7 +94,13 @@ export async function findStations(getJson: GetJson, city: string, last: Station
   return { stations: last && !offered.some(({ url }) => url === last.url) ? [last, ...offered] : offered, local: found.length > 0 };
 }
 
+/** Where the music comes from: one at a time. */
+export type Source = 'stream' | 'youtube';
+
 export interface Remembered {
+  source: Source;
+  /** Whether the playlist plays in a random order. */
+  shuffle: boolean;
   station: Station | null;
   /** From 0 to 1. */
   volume: number;
@@ -111,6 +117,9 @@ export interface RadioState extends Remembered {
 export type RadioEvent =
   | { type: 'play' }
   | { type: 'pause' }
+  /** Choosing the other source stops the one in use. */
+  | { type: 'source'; source: Source }
+  | { type: 'shuffle'; shuffle: boolean }
   | { type: 'tune'; station: Station }
   | { type: 'volume'; volume: number }
   /** The stream is being heard. */
@@ -122,18 +131,27 @@ export type RadioEvent =
   | { type: 'hold'; held: boolean };
 
 /** Never playing: nothing starts by itself. */
-export const startRadio = ({ station, volume }: Remembered): RadioState => ({ station, volume, on: false, held: false, status: 'off' });
+export const startRadio = ({ source, shuffle, station, volume }: Remembered): RadioState => ({ source, shuffle, station, volume, on: false, held: false, status: 'off' });
 
-/** Whether the stream should be running now. */
-export const sounding = ({ on, held, station }: RadioState): boolean => on && !held && station !== null;
+/** Whether there is something to play: a playlist always is, a stream needs its station. */
+export const playable = ({ source, station }: RadioState): boolean => source === 'youtube' || station !== null;
+
+/** Whether the music should be running now. */
+export const sounding = (state: RadioState): boolean => state.on && !state.held && playable(state);
 
 export function radioStep(state: RadioState, event: RadioEvent): RadioState {
   switch (event.type) {
     case 'play':
-      return state.station ? { ...state, on: true, status: 'loading' } : state;
+      return playable(state) ? { ...state, on: true, status: 'loading' } : state;
     case 'pause':
       return { ...state, on: false, status: 'off' };
+    case 'source':
+      return event.source === state.source ? state : { ...state, source: event.source, on: false, status: 'off' };
+    case 'shuffle':
+      return event.shuffle === state.shuffle ? state : { ...state, shuffle: event.shuffle };
     case 'tune':
+      // While the playlist is the source, a station is only made ready.
+      if (state.source !== 'stream') return { ...state, station: event.station };
       return { ...state, station: event.station, status: state.on ? 'loading' : 'off' };
     case 'volume':
       return { ...state, volume: Math.min(1, Math.max(0, event.volume)) };
@@ -159,15 +177,17 @@ export function radioStore(storage: () => KeyValueStorage | null): { load(): Rem
       } catch {
         saved = null;
       }
-      const { station, volume } = isRecord(saved) ? saved : {};
+      const { source, shuffle, station, volume } = isRecord(saved) ? saved : {};
       return {
+        source: source === 'youtube' ? 'youtube' : 'stream',
+        shuffle: shuffle === true,
         station: isRecord(station) ? stationFrom(station.name, station.url) : null,
         volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : DEFAULT_VOLUME,
       };
     },
-    save({ station, volume }) {
+    save({ source, shuffle, station, volume }) {
       try {
-        storage()?.setItem(KEY, JSON.stringify({ station, volume }));
+        storage()?.setItem(KEY, JSON.stringify({ source, shuffle, station, volume }));
       } catch {
         // Not remembered; the radio plays on.
       }

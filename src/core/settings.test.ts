@@ -27,6 +27,7 @@ const defaults: VillageSettings = {
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
   showNames: true,
+  youtube: '',
 };
 
 const base: VillageBase = {
@@ -66,6 +67,7 @@ describe('parseSettings', () => {
       weather: { city: 'Oslo', service: 'open-meteo' },
       joystick: 'left',
       showNames: false,
+      youtube: 'https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG',
     };
 
     expect(parseSettings(stored, defaults)).toEqual({ ...defaults, ...stored });
@@ -86,6 +88,10 @@ describe('parseSettings', () => {
     );
 
     expect(parsed).toEqual(defaults);
+  });
+
+  it('drops a stored link that is not to a YouTube playlist', () => {
+    expect(parseSettings({ youtube: 'https://example.com/?list=PLx0sYbCqOb8' }, defaults).youtube).toBe('');
   });
 
   it('takes from a stored house only whether it is shown and its director\'s name', () => {

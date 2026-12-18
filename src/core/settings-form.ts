@@ -2,15 +2,16 @@
 
 import { JOYSTICK_SIDES, WEATHER_SERVICES, type VillageSettings } from './settings';
 import { LANGUAGES } from './village';
+import { playlistIdFrom } from './youtube';
 
 export const MAX_NAME_LENGTH = 20;
 export const MAX_CITY_LENGTH = 60;
 
-export type FieldError = 'empty' | 'tooLong' | 'unknown';
+export type FieldError = 'empty' | 'tooLong' | 'unknown' | 'notPlaylist';
 
 /**
  * By field: 'player.name', 'follower.name', 'weather.city', 'weather.service', 'language', 'joystick',
- * 'showNames' ('true' or 'false'), 'house.<id>.shown' ('true' or 'false') and 'house.<id>.director' (the director's name).
+ * 'showNames' ('true' or 'false'), 'youtube' (a playlist's link, or empty), 'house.<id>.shown' ('true' or 'false') and 'house.<id>.director' (the director's name).
  */
 export type SettingsErrors = Record<string, FieldError>;
 
@@ -38,6 +39,9 @@ export function checkSettings(draft: VillageSettings): Checked {
   if (!LANGUAGES.includes(draft.language)) errors.language = 'unknown';
   if (!JOYSTICK_SIDES.includes(draft.joystick)) errors.joystick = 'unknown';
 
+  const youtube = draft.youtube.trim();
+  if (youtube && !playlistIdFrom(youtube)) errors.youtube = 'notPlaylist';
+
   const houses = draft.houses.map((house) => {
     if (house.alwaysShown && !house.shown) errors[`house.${house.id}.shown`] = 'unknown';
     if (!house.director) return house;
@@ -55,6 +59,7 @@ export function checkSettings(draft: VillageSettings): Checked {
       follower: { ...draft.follower, name: followerName },
       weather: { ...draft.weather, city },
       houses,
+      youtube,
     },
   };
 }
@@ -75,6 +80,8 @@ export function readField(settings: VillageSettings, field: string): string {
       return settings.joystick;
     case 'showNames':
       return String(settings.showNames);
+    case 'youtube':
+      return settings.youtube;
     case 'house': {
       const house = settings.houses.find(({ id }) => id === a);
       return b === 'shown' ? String(house?.shown ?? false) : (house?.director?.name ?? '');
@@ -103,6 +110,8 @@ export function writeField(settings: VillageSettings, field: string, value: stri
       return { ...settings, joystick: value as VillageSettings['joystick'] };
     case 'showNames':
       return { ...settings, showNames: value === 'true' };
+    case 'youtube':
+      return { ...settings, youtube: value };
     case 'house':
       return {
         ...settings,

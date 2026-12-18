@@ -3,6 +3,7 @@ import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
 import { settingsStore } from './core/settings';
 import { createVillage } from './core/village';
+import { playlistIdFrom } from './core/youtube';
 import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createMoveInput } from './render/move-input';
@@ -55,7 +56,9 @@ const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
   ? createRadioPanel({
       panel: document.getElementById('radio')!,
       bar: document.getElementById('radio-bar')!,
+      video: document.getElementById('youtube')!,
       city: saved.weather.city,
+      playlist: playlistIdFrom(saved.youtube),
       text: (key) => villageConfig.strings[language][key] ?? key,
     })
   : null;

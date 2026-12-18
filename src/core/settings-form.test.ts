@@ -27,6 +27,7 @@ const draft: VillageSettings = {
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
   showNames: true,
+  youtube: '',
 };
 
 function errorsOf(changed: VillageSettings) {
@@ -83,6 +84,13 @@ describe('checkSettings', () => {
     expect(errorsOf(writeField(draft, 'house.post.director', 'x'.repeat(21)))).toEqual({ 'house.post.director': 'tooLong' });
     const trimmed = checkSettings(writeField(draft, 'house.post.director', ' Dj '));
     expect(trimmed.ok && trimmed.settings.houses[1]!.director!.name).toBe('Dj');
+  });
+
+  it('takes a YouTube playlist link or nothing, and refuses anything else', () => {
+    const link = 'https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG';
+    const trimmed = checkSettings(writeField(draft, 'youtube', ` ${link} `));
+    expect(trimmed.ok && readField(trimmed.settings, 'youtube')).toBe(link);
+    expect(errorsOf(writeField(draft, 'youtube', 'https://example.com'))).toEqual({ youtube: 'notPlaylist' });
   });
 
   it('reports every problem at once', () => {

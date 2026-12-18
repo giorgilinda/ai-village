@@ -351,6 +351,22 @@
         font: inherit;
         color: inherit;
       }
+      #radio button[aria-pressed='true'] {
+        border-color: #222;
+        background: #222;
+        color: #fff;
+      }
+      #radio > div {
+        display: flex;
+        gap: 8px;
+      }
+      #radio > div button:nth-child(2) {
+        flex: 1;
+      }
+      #radio > div[hidden],
+      #radio label[hidden] {
+        display: none;
+      }
       #radio label {
         display: flex;
         flex-direction: column;
@@ -404,6 +420,39 @@
         margin: 0;
         touch-action: none;
       }
+      #radio-bar button[hidden] {
+        display: none;
+      }
+      #radio-bar button:disabled {
+        opacity: 0.35;
+      }
+      /* With the playlist's buttons, too wide for one row beside the spa's choices: the volume goes under them. */
+      @media (max-width: 500px) {
+        #radio-bar.songs {
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 0;
+          width: 132px;
+          height: auto;
+          padding: 0;
+          border-radius: 22px;
+        }
+        #radio-bar.songs input {
+          width: 108px;
+          height: 36px;
+        }
+      }
+      /* YouTube's player, for its sound only: it is in the page to play, unseen and untouched. */
+      #youtube {
+        position: fixed;
+        z-index: -1;
+        left: 0;
+        bottom: 0;
+        width: 200px;
+        height: 200px;
+        opacity: 0;
+        pointer-events: none;
+      }
       /* A phone held sideways: use the width, so the prompts fit one row and the history gets room. */
       @media (max-height: 500px) {
         #chat {
@@ -449,6 +498,7 @@
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
     <div id="radio-bar" role="group" aria-label="Radio" hidden></div>
+    <div id="youtube" aria-hidden="true" inert></div>
     <section id="settings" role="dialog" aria-labelledby="settings-title" hidden></section>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>
