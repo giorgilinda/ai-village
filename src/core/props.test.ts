@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLD_BELOW_C, HANDFUL_MS, HANDFULS, handfulFor, propsFor, seasonOf, summerHatFor } from './props';
+import { COLD_BELOW_C, DYES, dyeFor, dyePixels, HANDFUL_MS, HANDFULS, handfulFor, propsFor, seasonOf, summerHatFor } from './props';
 
 describe('seasonOf', () => {
   it('follows the calendar months', () => {
@@ -64,6 +64,12 @@ describe('handfulFor', () => {
     expect(new Set(turns(20))).toEqual(new Set([null, ...HANDFULS]));
   });
 
+  it('has empty hands most of the time', () => {
+    const empty = turns(20).filter((item) => item === null).length / turns(20).length;
+    expect(empty).toBeGreaterThan(0.65);
+    expect(empty).toBeLessThan(0.85);
+  });
+
   it('keeps to one thing for a while', () => {
     let changes = 0;
     for (let ms = 1000; ms <= HANDFUL_MS * 10; ms += 1000) {
@@ -75,10 +81,32 @@ describe('handfulFor', () => {
   it('differs from one visit to another, and from one character to another', () => {
     expect(turns(20, 2)).not.toEqual(turns(20, 1));
     const ids = ['player', 'follower', 'bodyguard', 'weather', 'spa', 'radio', 'cinema'];
-    expect(new Set(ids.map((id) => handfulFor(id, 0, 1, 20, 'summer'))).size).toBeGreaterThan(1);
+    expect(new Set(ids.map((id) => Array.from({ length: 20 }, (_, turn) => handfulFor(id, turn * HANDFUL_MS, 1, 20, 'summer')).join())).size).toBeGreaterThan(1);
   });
 
   it('has no ice cream in the cold', () => {
     expect(turns(COLD_BELOW_C - 1)).not.toContain('icecream');
+  });
+});
+
+describe('dyeFor', () => {
+  const days = Array.from({ length: 200 }, (_, day) => new Date(2027, 0, 1 + day));
+
+  it('keeps the colour for a day, and brings all of them in time', () => {
+    expect(dyeFor('matt', new Date(2027, 0, 1, 8))).toBe(dyeFor('matt', new Date(2027, 0, 1, 23)));
+    expect(new Set(days.map((day) => dyeFor('matt', day)))).toEqual(new Set(Object.keys(DYES)));
+  });
+
+  it('differs from one character to another', () => {
+    expect(days.map((day) => dyeFor('matt', day))).not.toEqual(days.map((day) => dyeFor('player', day)));
+  });
+});
+
+describe('dyePixels', () => {
+  it('changes the coloured parts and leaves the rest', () => {
+    // A red, a dark red and the cream of the scarf.
+    const pixels = new Uint8ClampedArray([0xc4, 0x44, 0x40, 255, 0x9c, 0x36, 0x33, 255, 0xf0, 0xe6, 0xcc, 255]);
+    dyePixels(pixels, 'scarf', 'blue');
+    expect([...pixels]).toEqual([0x60, 0x74, 0xac, 255, 0x46, 0x55, 0x87, 255, 0xf0, 0xe6, 0xcc, 255]);
   });
 });

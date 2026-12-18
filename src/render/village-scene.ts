@@ -26,7 +26,7 @@ import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
-import { HANDFULS, PROPS, SITTING_PHONE, handfulFor, handfulImage, propImage, propsFor, seasonOf, type Prop } from '../core/props';
+import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, propImage, propsFor, seasonOf, type Dye, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
@@ -363,6 +363,7 @@ export class VillageScene extends Phaser.Scene {
 
   create(): void {
     const { player, follower } = this.config;
+    this.dyeProps();
     // The art, all loaded by now, is stretched without smoothing; the lettering drawn later is not.
     for (const key of this.textures.getTextureKeys()) {
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -506,6 +507,26 @@ export class VillageScene extends Phaser.Scene {
     return seat && { ...seat, figure: { ...seat.figure, x: seat.figure.x + shift } };
   }
 
+  /** A copy of each coloured prop's sheet in each dye, on the same frames. */
+  private dyeProps(): void {
+    const { width, height } = this.config.player;
+    for (const prop of PROPS.filter((each) => DYED_PARTS[each])) {
+      const source = this.textures.get(propImage(prop)).getSourceImage() as HTMLImageElement;
+      for (const dye of Object.keys(DYES) as Dye[]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = source.width;
+        canvas.height = source.height;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        context.drawImage(source, 0, 0);
+        const data = context.getImageData(0, 0, canvas.width, canvas.height);
+        dyePixels(data.data, prop, dye);
+        context.putImageData(data, 0, 0);
+        // A canvas does for an image here, though the types ask for one.
+        this.textures.addSpriteSheet(`${propImage(prop)}:${dye}`, canvas as unknown as HTMLImageElement, { frameWidth: width, frameHeight: height });
+      }
+    }
+  }
+
   /** A walking figure with its name above the head. */
   private addCharacter(body: { sheet: ImageName; height: number }, name: string, id: string): Character {
     const poses = this.config.poses?.[body.sheet];
@@ -514,7 +535,11 @@ export class VillageScene extends Phaser.Scene {
       ? { poses, figure: this.add.sprite(0, 0, poses.sit).setOrigin(0.5, 1).setVisible(false), held: this.add.sprite(0, 0, SITTING_PHONE).setOrigin(0.5, 1).setVisible(false) }
       : undefined;
     const props = new Map<Prop, Phaser.GameObjects.Sprite>();
-    for (const prop of PROPS) props.set(prop, this.add.sprite(0, 0, propImage(prop)).setVisible(false));
+    const dye = dyeFor(id, new Date());
+    for (const prop of PROPS) {
+      const image = DYED_PARTS[prop] ? `${propImage(prop)}:${dye}` : propImage(prop);
+      props.set(prop, this.add.sprite(0, 0, image).setVisible(false));
+    }
     const hand = this.add.sprite(0, 0, handfulImage(HANDFULS[0])).setVisible(false);
     const labelY = -body.height / 2 - 4;
     const label = this.addName(0, 0, name).setOrigin(0.5, 1);

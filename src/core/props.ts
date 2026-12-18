@@ -15,7 +15,7 @@ export function propImage(prop: Prop): string {
 export const SITTING_PHONE = 'hold-sit-phone.png';
 
 /** What a character may carry about, for no other reason than to have something in hand. */
-export const HANDFULS = ['coffee', 'mug', 'icecream', 'book', 'tablet'] as const;
+export const HANDFULS = ['coffee', 'mug', 'icecream', 'book'] as const;
 export type Handful = (typeof HANDFULS)[number];
 
 /** The sheet of a thing held while walking, or while sitting, drawn like the phone's. */
@@ -59,7 +59,7 @@ function hash(text: string): number {
 }
 
 /**
- * What a character has in hand, `ms` into a visit, or nothing, about half of the time. It looks random: the visit's
+ * What a character has in hand, `ms` into a visit, or nothing, as it is about three times in four. It looks random: the visit's
  * seed changes it from one visit to the next, and each character changes at a time of their own. No ice cream when it
  * is cold.
  */
@@ -67,7 +67,7 @@ export function handfulFor(id: string, ms: number, seed: number, celsius: number
   const turn = Math.floor((ms + (hash(id) % HANDFUL_MS)) / HANDFUL_MS);
   const draw = hash(`${seed}:${turn}:${id}`);
   // The high bits, which are the better mixed.
-  if ((draw >>> 16) % 2 === 0) return null;
+  if ((draw >>> 16) % 4 !== 0) return null;
   const items = isCold(celsius, season) ? HANDFULS.filter((item) => item !== 'icecream') : HANDFULS;
   return items[(draw >>> 20) % items.length]!;
 }
@@ -86,4 +86,49 @@ export function propsFor(id: string, { weather, celsius }: Pick<Conditions, 'wea
   else if (weather === 'sun') props.push(summerHatFor(id));
   if (weather !== 'sun') props.push('umbrella');
   return props;
+}
+
+/** The colours that hats and scarves come in, each from its lightest tone to its darkest. */
+export const DYES = {
+  red: ['#f55550', '#c44440', '#b03d39', '#9c3633'],
+  orange: ['#f59a4c', '#d4722a', '#bb6322', '#9d521b'],
+  yellow: ['#f8da62', '#d9b02c', '#c19c24', '#a3831c'],
+  teal: ['#60b8c0', '#328c96', '#2a777f', '#22626c'],
+  blue: ['#7891d7', '#6074ac', '#53649a', '#465587'],
+  green: ['#86c46c', '#569444', '#49803a', '#3c6c30'],
+  purple: ['#a985d6', '#805cab', '#715196', '#624681'],
+  pink: ['#ee8fb0', '#c8648a', '#b05879', '#984c68'],
+} as const;
+export type Dye = keyof typeof DYES;
+
+/**
+ * The colours in each prop's art that take a dye, and the tone each of them is. The rest, such as the scarf's cream
+ * stripes and the hat's straw, stays as drawn.
+ */
+export const DYED_PARTS: Partial<Record<Prop, Readonly<Record<string, number>>>> = {
+  scarf: { '#c44440': 1, '#9c3633': 3 },
+  'winter-hat': { '#f55550': 0, '#c44440': 1 },
+  'baseball-cap': { '#60b8c0': 0, '#328c96': 1, '#2a777f': 2, '#22626c': 3 },
+  // The band.
+  'straw-hat': { '#7891d7': 0, '#6074ac': 1 },
+};
+
+/** A character's colour for the day, the same for hat and scarf; it looks random, and may change from day to day. */
+export function dyeFor(id: string, date: Date): Dye {
+  const dyes = Object.keys(DYES) as Dye[];
+  const day = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  return dyes[(hash(`${day}:${id}`) >>> 16) % dyes.length]!;
+}
+
+/** Puts a dye on the pixels of a prop's sheet, four bytes to a pixel. */
+export function dyePixels(pixels: Uint8ClampedArray, prop: Prop, dye: Dye): void {
+  const rgb = (colour: string): number => Number.parseInt(colour.slice(1), 16);
+  const swaps = new Map(Object.entries(DYED_PARTS[prop] ?? {}).map(([from, tone]) => [rgb(from), rgb(DYES[dye][tone]!)]));
+  for (let at = 0; at < pixels.length; at += 4) {
+    const to = swaps.get((pixels[at]! << 16) | (pixels[at + 1]! << 8) | pixels[at + 2]!);
+    if (to === undefined) continue;
+    pixels[at] = to >> 16;
+    pixels[at + 1] = (to >> 8) & 255;
+    pixels[at + 2] = to & 255;
+  }
 }
