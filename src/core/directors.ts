@@ -242,9 +242,10 @@ function travel(config: VillageConfig, wander: WanderConfig, director: DirectorS
   if (goal.place === null && goal.at === null && director.place === null) return picked(config, wander, director, places);
   if (director.place !== goal.place) return toDoor(config, wander, director, goal, places, dtMs);
 
-  const walked = walk(config, wander, director, goal.at!, goal.within, places, dtMs);
+  const seat = director.doing === 'coming' ? seatFor(director, watch) : undefined;
+  // The way to a seat goes round the player, who would otherwise push them off it again and again.
+  const walked = walk(config, wander, director, goal.at!, goal.within, places, dtMs, seat ? rectOf(watch.player) : undefined);
   if (walked.arrived) {
-    const seat = director.doing === 'coming' ? seatFor(director, watch) : undefined;
     return seat ? { ...walked.director, ...seat.at, facing: seat.facing, doing: 'seated', route: [] } : arrived(wander, walked.director);
   }
   return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
@@ -322,6 +323,8 @@ function walk(
   within: number,
   places: Places,
   dtMs: number,
+  /** Gone round too, where there is a way round it. */
+  avoid?: Rect,
 ): { director: DirectorState; arrived: boolean; blocked: boolean } {
   if (distance(director, to) <= Math.max(within, THERE)) return { director: { ...director, route: [] }, arrived: true, blocked: false };
 
@@ -330,7 +333,8 @@ function walk(
   let blocked = false;
   if (replanMs <= 0 && (route.length === 0 || director.doing === 'coming')) {
     const { walls, size } = places.ground(director.place);
-    const found = routeTo(bodyOf(config, director), director, to, walls, size, places.tile);
+    const wayRound = (through: readonly Rect[]) => routeTo(bodyOf(config, director), director, to, through, size, places.tile);
+    const found = (avoid && wayRound([...walls, avoid])) ?? wayRound(walls);
     route = found ?? [];
     blocked = found === null;
     replanMs = ROUTE_MS;
@@ -378,6 +382,11 @@ export function facingToward(from: Point, to: Point): Facing {
   const dy = to.y - from.y;
   if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
   return dy < 0 ? 'up' : 'down';
+}
+
+/** The pixels a body covers, from the middle of its feet and their size. */
+function rectOf({ x, y, width, height }: Point & Size): Rect {
+  return { x: x - width / 2, y: y - height / 2, width, height };
 }
 
 function distance(a: Point, b: Point): number {

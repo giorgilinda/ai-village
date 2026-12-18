@@ -283,6 +283,18 @@ describe('the meeting table of the town hall', () => {
     expect(talked.directors.find(({ id }) => id === 'spa')).toMatchObject({ doing: 'seated', facing: 'up' });
   });
 
+  it('gets every director to their seat round a player already sitting at the head', () => {
+    // The west head, which the way to the far seats would otherwise go straight through.
+    const atHead = ticks(inHall({ x: 208, y: 273 }), 0.1, [{ type: 'move', x: 0, y: 0 }]);
+    expect(atHead.sitting.player).toBeDefined();
+
+    const state = ticks(atHead, 90, callAll);
+
+    for (const id of ['weather', 'spa', 'radio']) {
+      expect(state.directors.find((director) => director.id === id)!.doing, id).toBe('seated');
+    }
+  });
+
   it('lets them go once the player has left the room', () => {
     const seated = ticks(inHall(hall.entry), 90, callAll);
     const left = ticks({ ...seated, place: null, player: { ...seated.player, ...village.player.spawn } }, 1);
