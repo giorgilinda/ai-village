@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLD_BELOW_C, propsFor, seasonOf, summerHatFor } from './props';
+import { COLD_BELOW_C, HANDFUL_MS, HANDFULS, handfulFor, propsFor, seasonOf, summerHatFor } from './props';
 
 describe('seasonOf', () => {
   it('follows the calendar months', () => {
@@ -54,5 +54,31 @@ describe('propsFor', () => {
   it('takes the hats, the scarf and the umbrella off indoors', () => {
     expect(propsFor('matt', rain(2), 'winter', true)).toEqual([]);
     expect(propsFor('matt', sun(25), 'summer', true)).toEqual([]);
+  });
+});
+
+describe('handfulFor', () => {
+  const turns = (celsius: number | null, seed = 1) => Array.from({ length: 400 }, (_, turn) => handfulFor('matt', turn * HANDFUL_MS, seed, celsius, 'summer'));
+
+  it('gives now one thing, now another, and now nothing', () => {
+    expect(new Set(turns(20))).toEqual(new Set([null, ...HANDFULS]));
+  });
+
+  it('keeps to one thing for a while', () => {
+    let changes = 0;
+    for (let ms = 1000; ms <= HANDFUL_MS * 10; ms += 1000) {
+      if (handfulFor('matt', ms, 1, 20, 'summer') !== handfulFor('matt', ms - 1000, 1, 20, 'summer')) changes += 1;
+    }
+    expect(changes).toBeLessThanOrEqual(10);
+  });
+
+  it('differs from one visit to another, and from one character to another', () => {
+    expect(turns(20, 2)).not.toEqual(turns(20, 1));
+    const ids = ['player', 'follower', 'bodyguard', 'weather', 'spa', 'radio', 'cinema'];
+    expect(new Set(ids.map((id) => handfulFor(id, 0, 1, 20, 'summer'))).size).toBeGreaterThan(1);
+  });
+
+  it('has no ice cream in the cold', () => {
+    expect(turns(COLD_BELOW_C - 1)).not.toContain('icecream');
   });
 });

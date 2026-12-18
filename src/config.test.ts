@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CALM_CONDITIONS } from './core/weather';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
-import { SITTING_PHONE } from './core/props';
+import { HANDFULS, handfulImage, SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
 import { areaRect, createVillage, isPaved, radioMakesWay, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
 
@@ -706,5 +706,6 @@ describe('the sitting and holding art', () => {
       expect(poses, sheet).toBeDefined();
       for (const name of [...Object.values(poses!), SITTING_PHONE]) expect(files, name).toContain(name);
     }
+    for (const item of HANDFULS) expect(files).toEqual(expect.arrayContaining([handfulImage(item), handfulImage(item, true)]));
   });
 });

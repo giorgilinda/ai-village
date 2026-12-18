@@ -205,6 +205,8 @@ export interface InteriorConfig {
   furniture?: (Point & { image: ImageName })[];
   /** What else in the room is always moving. */
   loops?: Overlay[];
+  /** The light there is in the room only while something is projected on its screen. */
+  projectionLights?: (Overlay & { blend?: 'screen' })[];
   /**
    * The mats to lie on for a breathing session: a sheet with a mat in each frame, standing up. They wait rolled up in a
    * row, a sheet with a rolled mat in each frame, in the same order, the first one's top left corner at `rolled.at`;

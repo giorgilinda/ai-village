@@ -26,7 +26,7 @@ import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
-import { PROPS, SITTING_PHONE, propImage, propsFor, seasonOf, type Prop } from '../core/props';
+import { HANDFULS, PROPS, SITTING_PHONE, handfulFor, handfulImage, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
@@ -87,6 +87,8 @@ const BLINK_MS = 500;
 const BOWL_FRAMES_PER_SECOND = 4;
 /** And for this long, in milliseconds, before it rests. */
 const BOWL_RING_MS = 2500;
+/** Light falls over the seats and whoever is in them. */
+const PROJECTION_LIGHT_DEPTH = 10_000;
 /** The mat under the player, over the room's floor and the bowl, under everyone who walks. */
 const MAT_DEPTH = -0.4;
 /** The koi of a room's pond, over its picture and under the bowl. */
@@ -109,9 +111,11 @@ interface Character {
   id: string;
   /** Hidden until worn, by prop. */
   props: Map<Prop, Phaser.GameObjects.Sprite>;
+  /** What is carried about, hidden while the hands are empty. */
+  hand: Phaser.GameObjects.Sprite;
   walker: Walker;
-  /** The sitting figure and its phone, hidden until it sits at a table; none for one without sitting sheets. */
-  seat?: { figure: Phaser.GameObjects.Sprite; phone: Phaser.GameObjects.Sprite; poses: Poses };
+  /** The sitting figure and what it holds, hidden until it sits; none for one without sitting sheets. */
+  seat?: { figure: Phaser.GameObjects.Sprite; held: Phaser.GameObjects.Sprite; poses: Poses };
   /** From the middle of the body to the feet. */
   halfHeight: number;
   trail: Trail;
@@ -246,6 +250,10 @@ export class VillageScene extends Phaser.Scene {
   private lastDeltaMs = 0;
   /** Different each visit, so the birds do not repeat. */
   private readonly birdSeed = Math.floor(Math.random() * 2 ** 31);
+  /** Draws what each character carries about, anew on each visit. */
+  private readonly handSeed = Math.floor(Math.random() * 2 ** 31);
+  /** Seen only while something is projected. */
+  private readonly projectionLights: Phaser.GameObjects.Sprite[] = [];
   /** By building id. */
   private readonly buildingNames = new Map<string, Phaser.GameObjects.Text>();
 
@@ -286,6 +294,9 @@ export class VillageScene extends Phaser.Scene {
       if (poses) for (const name of [poses.holding, poses.sit, poses.sitHolding]) sheet(name, body.width, body.height);
     }
     sheet(SITTING_PHONE, player.width, player.height);
+    for (const item of HANDFULS) {
+      for (const sitting of [false, true]) sheet(handfulImage(item, sitting), player.width, player.height);
+    }
     // The props are drawn on the walk sheets' frames, so they are as large as the player's.
     for (const prop of PROPS) sheet(propImage(prop), player.width, player.height);
     for (const director of this.config.directors) {
@@ -305,7 +316,7 @@ export class VillageScene extends Phaser.Scene {
       if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
       if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
       if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
-      for (const { animation } of interior.loops ?? []) sheet(animation.image, animation.frame.width, animation.frame.height);
+      for (const { animation } of [...(interior.loops ?? []), ...(interior.projectionLights ?? [])]) sheet(animation.image, animation.frame.width, animation.frame.height);
       const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
       for (const animation of [interior.bowl?.animation, interior.pond?.animation, ...played]) {
         if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
@@ -500,28 +511,32 @@ export class VillageScene extends Phaser.Scene {
     const poses = this.config.poses?.[body.sheet];
     const walker = new Walker(this, body.sheet, poses?.holding);
     const seat = poses
-      ? { poses, figure: this.add.sprite(0, 0, poses.sit).setOrigin(0.5, 1).setVisible(false), phone: this.add.sprite(0, 0, SITTING_PHONE).setOrigin(0.5, 1).setVisible(false) }
+      ? { poses, figure: this.add.sprite(0, 0, poses.sit).setOrigin(0.5, 1).setVisible(false), held: this.add.sprite(0, 0, SITTING_PHONE).setOrigin(0.5, 1).setVisible(false) }
       : undefined;
     const props = new Map<Prop, Phaser.GameObjects.Sprite>();
     for (const prop of PROPS) props.set(prop, this.add.sprite(0, 0, propImage(prop)).setVisible(false));
+    const hand = this.add.sprite(0, 0, handfulImage(HANDFULS[0])).setVisible(false);
     const labelY = -body.height / 2 - 4;
     const label = this.addName(0, 0, name).setOrigin(0.5, 1);
     const { footprints } = this.config.map.snow ?? {};
     const prints = footprints
       ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
       : [];
-    return { id, props, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
+    return { id, props, hand, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
   private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat): void {
-    const { id, props, walker, seat, label, labelY } = character;
+    const { id, props, hand, walker, seat, label, labelY } = character;
     const sitting = seat && chair;
     // Someone sitting is where their chair has them, drawn from the bottom of the figure.
     const standing = sitting ? { x: chair.figure.x, y: chair.figure.y - this.config.feet / 2 } : position;
     const at = { x: standing.x, y: standing.y - (character.halfHeight - this.config.feet / 2) };
     const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
-    walker.holding = worn.includes('phone') || worn.includes('umbrella');
+    // The phone and the umbrella take the hand that would carry anything else.
+    const busy = worn.includes('phone') || worn.includes('umbrella');
+    const item = busy ? null : handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
+    walker.holding = busy || item !== null;
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs, outdoors);
     const { sprite } = walker;
@@ -534,15 +549,24 @@ export class VillageScene extends Phaser.Scene {
         .setFrame(sprite.frame.name)
         .setDepth(sprite.depth + 0.01 * (PROPS.indexOf(prop) + 1));
     }
+    hand.setVisible(!sitting && item !== null);
+    if (item) {
+      // Over whatever is worn.
+      hand
+        .setTexture(handfulImage(item), sprite.frame.name)
+        .setPosition(sprite.x, sprite.y)
+        .setDepth(sprite.depth + 0.01 * (PROPS.length + 1));
+    }
     if (seat) {
-      const onPhone = holding.includes('phone');
+      // An umbrella is put away indoors, so whoever sits has the phone or the thing carried about.
+      const held = holding.includes('phone') ? SITTING_PHONE : item && handfulImage(item, true);
       seat.figure.setVisible(chair !== undefined);
-      seat.phone.setVisible(chair !== undefined && onPhone);
+      seat.held.setVisible(chair !== undefined && held !== null);
       if (chair) {
         const frame = SIT_ROWS[chair.facing] * 2 + (Math.floor(this.clockMs / SIT_FRAME_MS) % 2);
         const bottom = { x: standing.x, y: standing.y + this.config.feet / 2 };
-        seat.figure.setTexture(onPhone ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
-        seat.phone.setFrame(frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth + 0.01);
+        seat.figure.setTexture(held ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
+        if (held) seat.held.setTexture(held, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth + 0.01);
       }
     }
     // At the top edge the name slides down over the body instead of leaving the map.
@@ -757,7 +781,12 @@ export class VillageScene extends Phaser.Scene {
     // The mat in use is not among the rolled ones.
     this.rolledMats.forEach((rolled, index) => rolled.setVisible(this.lying?.index !== index));
     // On the back, face up to the viewer, head to the left, on the mat; whichever way they came in.
-    if (this.lying) this.playerSprite.walker.faceViewer();
+    if (this.lying) {
+      // With empty hands, and the arm down.
+      this.playerSprite.walker.holding = false;
+      this.playerSprite.hand.setVisible(false);
+      this.playerSprite.walker.faceViewer();
+    }
     sprite.setAngle(this.lying ? -90 : 0);
     if (this.lying) sprite.y += LYING_DROP;
   }
@@ -814,6 +843,11 @@ export class VillageScene extends Phaser.Scene {
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
       for (const { image, x, y } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(y);
       for (const { animation, at } of loops ?? []) this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(-0.5);
+      for (const { animation, at, blend } of interior.projectionLights ?? []) {
+        const light = this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(PROJECTION_LIGHT_DEPTH).setVisible(false);
+        if (blend) light.setBlendMode(Phaser.BlendModes.SCREEN);
+        this.projectionLights.push(light);
+      }
       // Under the bowl and whoever walks about, over the room's own picture of the water.
       if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
       if (interior.mats) {
@@ -1064,7 +1098,10 @@ export class VillageScene extends Phaser.Scene {
       const seat = this.seatedSprites.get(director.id);
       // They stand up to answer the phone.
       const sitting = seat !== undefined && director.place !== null && director.place === director.home && director.doing === 'resting' && !this.state.phoning?.ids.includes(director.id);
-      if (sitting) character.walker.sprite.setVisible(false);
+      if (sitting) {
+        character.walker.sprite.setVisible(false);
+        character.hand.setVisible(false);
+      }
       if (seat) seat.setVisible(sitting).setPosition(character.walker.sprite.x, character.walker.sprite.y).setDepth(character.walker.sprite.depth);
     }
     const { gate } = this.config.map;
@@ -1087,6 +1124,7 @@ export class VillageScene extends Phaser.Scene {
     this.fetchQuestion();
     this.overlays.showFilms(this.state.films, this.state.filmFilters, place);
     this.overlays.showProjection(this.state.projection);
+    for (const light of this.projectionLights) light.setVisible(this.state.projection !== null);
     this.fetchFilms();
     this.fetchDetails();
     this.overlays.showCinemas(this.state.cinemas);

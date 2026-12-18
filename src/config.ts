@@ -723,6 +723,11 @@ const cinemaRoom: InteriorConfig = {
     ),
   ),
   loops: [overlay('cinema-room-popcorn-4f.png', 44, 20, 6, 23, 238)],
+  // The beam from the back of the room, and the screen's light flickering over the seats.
+  projectionLights: [
+    overlay('cinema-projector-beam.png', 640, 200, 1, 0, 200),
+    { ...overlay('cinema-room-glow-3f.png', 480, 150, 8, 80, 200), blend: 'screen' },
+  ],
 };
 
 /** What the owner can change, and what it is until they do. */
