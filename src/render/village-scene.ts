@@ -47,6 +47,7 @@ import { CALM_CONDITIONS, type Conditions } from '../core/weather';
 import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
+import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
 import { Fireflies } from './fireflies';
 import { Flock } from './flock';
@@ -145,6 +146,8 @@ export interface Overlays {
   openRadio: () => void;
   /** The radio's director has been tapped, and may be asked for a station. */
   lookUpRadio: () => void;
+  /** A quiz question is wanted; answers with null when none can be had. */
+  nextQuestion: () => Promise<Question | null>;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -158,6 +161,8 @@ export class VillageScene extends Phaser.Scene {
   private readonly overlays: Overlays;
   /** Taps and chat input since the last step. */
   private pending: VillageEvent[] = [];
+  /** A quiz question is on its way. */
+  private fetchingQuestion = false;
   private state: VillageState;
   private playerSprite!: Character;
   private followerSprite!: Character;
@@ -945,6 +950,15 @@ export class VillageScene extends Phaser.Scene {
     this.showScreens();
   }
 
+  private fetchQuestion(): void {
+    if (this.fetchingQuestion || !this.state.quiz || this.state.quiz.question) return;
+    this.fetchingQuestion = true;
+    void this.overlays.nextQuestion().then((question) => {
+      this.fetchingQuestion = false;
+      this.send({ type: 'question', question });
+    });
+  }
+
   private advance(events: VillageEvent[], deltaMs: number): void {
     // Sent every time, so that resizing and rotating need no handling of their own.
     const viewport: VillageEvent = {
@@ -995,6 +1009,7 @@ export class VillageScene extends Phaser.Scene {
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
+    this.fetchQuestion();
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro.

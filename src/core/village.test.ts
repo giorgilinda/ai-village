@@ -7,13 +7,13 @@ import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type 
 const strings = {
   it: {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta',
-    'chat.close': 'Chiudi',
+    'chat.close': 'Chiudi', 'quiz.choice': '{name}',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
     'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto',
   },
   en: {
     'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office',
-    'chat.close': 'Close',
+    'chat.close': 'Close', 'quiz.choice': '{name}',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
     'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing',
   },
@@ -192,6 +192,72 @@ describe('village core', () => {
       it('ignores a tap on someone who is not a director', () => {
         expect(talk({ type: 'tapDirector', id: 'nobody' }).chat).toBeNull();
       });
+    });
+  });
+
+  describe('quiz', () => {
+    const host = {
+      id: 'post', name: 'Posta-san', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 },
+      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'quiz', textKey: 'prompt.quiz' }], replies: mockReplies(strings), quizPrompt: 'quiz' },
+    };
+    const withHost: VillageConfig = { ...config, directors: [host] };
+    const question = { text: 'Which one?', choices: ['A$$', 'B', 'C', 'D'].map((text) => ({ it: text, en: text })), correct: 2 };
+    const ask = (prompt: string): VillageEvent => ({ type: 'prompt', prompt });
+    const arrive: VillageEvent = { type: 'question', question };
+    const talk = (...events: VillageEvent[]) => step(withHost, createVillage(withHost), [{ type: 'tapDirector', id: 'post' }, ...events]);
+    const ids = (state: ReturnType<typeof talk>) => state.chat!.prompts.map(({ id }) => id);
+    const said = (state: ReturnType<typeof talk>) => state.chat!.messages.map(({ text }) => text);
+
+    it('wants a question when asked, and cannot be asked again while it does', () => {
+      const state = talk(ask('quiz'), ask('quiz'));
+
+      expect(state.quiz).toEqual({ with: 'post', question: null });
+      expect(ids(state)).toEqual(['brief']);
+      expect(said(state)).toEqual(['prompt.quiz', 'Un attimo, pesco una domanda in inglese…']);
+    });
+
+    it('asks the question with one button for each choice', () => {
+      const state = talk(ask('quiz'), arrive);
+
+      expect(said(state).at(-1)).toBe('Which one?');
+      expect(state.chat!.prompts).toEqual([
+        { id: 'quiz-0', text: 'A$$' },
+        { id: 'quiz-1', text: 'B' },
+        { id: 'quiz-2', text: 'C' },
+        { id: 'quiz-3', text: 'D' },
+      ]);
+    });
+
+    it.each([
+      ['quiz-2', 'C', 'Esatto! Ne vuoi un’altra?'],
+      ['quiz-0', 'A$$', 'No, la risposta giusta era “C”. Ne vuoi un’altra?'],
+    ])('says whether %s is right, and offers another', (answer, chosen, verdict) => {
+      const state = talk(ask('quiz'), arrive, ask(answer));
+
+      expect(said(state).slice(-2)).toEqual([chosen, verdict]);
+      expect(ids(state)).toEqual(['brief', 'quiz']);
+      expect(state.quiz).toBeNull();
+    });
+
+    it('says calmly that there is no question, and can be asked again', () => {
+      const state = talk(ask('quiz'), { type: 'question', question: null });
+
+      expect(said(state).at(-1)).toContain('Ora non riesco');
+      expect(ids(state)).toEqual(['brief', 'quiz']);
+    });
+
+    it('keeps the question while the chat is shut or with someone else, and not among their prompts', () => {
+      const away = talk(ask('quiz'), { type: 'closeChat' }, arrive, { type: 'tapFollower' });
+      expect(ids(away)).toEqual(['mail', 'day']);
+
+      const back = step(withHost, away, [{ type: 'closeChat' }, { type: 'tapDirector', id: 'post' }]);
+      expect(said(back).at(-1)).toBe('Which one?');
+      expect(ids(back)).toHaveLength(4);
+    });
+
+    it('credits the source of the questions once the quiz has been asked for', () => {
+      expect(talk().chat!.credit).toBeUndefined();
+      expect(talk(ask('quiz')).chat!.credit?.map(({ text }) => text)).toEqual(['Open Trivia DB', 'CC BY-SA 4.0']);
     });
   });
 

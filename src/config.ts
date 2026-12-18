@@ -33,6 +33,8 @@ const strings: VillageConfig['strings'] = {
     'radio.next': 'Brano successivo',
     'radio.source.youtube': 'YouTube',
     'prompt.radio-hello': 'Ciao!',
+    'prompt.radio-quiz': 'Quiz musicale!',
+    'quiz.choice': '{name}',
     'prompt.radio-playing': "Cosa c'è in onda?",
     'prompt.radio-suggest': 'Che stazione mi consigli?',
     'prompt.spa-hello': 'Ciao Eirene!',
@@ -125,6 +127,8 @@ const strings: VillageConfig['strings'] = {
     'radio.next': 'Next song',
     'radio.source.youtube': 'YouTube',
     'prompt.radio-hello': 'Hello!',
+    'prompt.radio-quiz': 'Music quiz!',
+    'quiz.choice': '{name}',
     'prompt.radio-playing': "What's playing?",
     'prompt.radio-suggest': 'Which station do you suggest?',
     'prompt.spa-hello': 'Hello Eirene!',
@@ -768,6 +772,7 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     prompts: promptsFor(RADIO_QUESTIONS),
     // As with the weather, what the radio is doing is asked for at each question.
     replies: radioReplies(radioNews),
+    quizPrompt: 'radio-quiz',
   };
   return applySettings({ ...base, chats: { weather, spa, radio } }, settings);
 }

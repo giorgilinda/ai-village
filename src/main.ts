@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { languageStore } from './core/language';
+import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
 import { SILENT_RADIO } from './core/radio-talk';
 import { createVillage } from './core/village';
@@ -12,6 +13,9 @@ import { createRadioPanel } from './render/radio-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
 import { VillageScene } from './render/village-scene';
+
+/** How long a quiz request may take before the director says there is no question. */
+const QUIZ_TIMEOUT_MS = 8000;
 
 const joystick = document.getElementById('joystick')!;
 const readMove = createMoveInput(joystick);
@@ -45,6 +49,11 @@ createSettingsPanel({
   },
 });
 const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
+const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeout(QUIZ_TIMEOUT_MS) }).then((response) => response.json()), {
+  now: Date.now,
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  random: Math.random,
+});
 const showSpa = createSpaPanel({
   panel: document.getElementById('spa')!,
   config: spaConfig,
@@ -69,6 +78,7 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showRadio: (place, quiet, distance) => radio?.show(place, quiet, distance) ?? false,
   openRadio: () => radio?.open(),
   lookUpRadio: () => radio?.lookUpStations(),
+  nextQuestion,
   weather,
   city: saved.weather.city,
 });

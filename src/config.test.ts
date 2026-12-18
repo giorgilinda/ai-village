@@ -238,7 +238,7 @@ describe('the radio director', () => {
   });
 
   it('greets, tells what is playing and suggests a station, in both languages', () => {
-    expect(aria.chat.prompts.map(({ id }) => id)).toEqual(['radio-hello', 'radio-playing', 'radio-suggest']);
+    expect(aria.chat.prompts.map(({ id }) => id)).toEqual(['radio-hello', 'radio-playing', 'radio-suggest', 'radio-quiz']);
     for (const { id, textKey } of aria.chat.prompts) {
       for (const language of ['it', 'en'] as const) {
         expect(villageConfig.strings[language][textKey]).toBeTruthy();
@@ -253,6 +253,28 @@ describe('the radio director', () => {
       villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'radio' ? changed : one)) }, () => CALM_CONDITIONS).directors;
     expect(directors({ ...house, director: { ...house.director!, name: 'Eco' } }).find(({ id }) => id === 'radio')!.name).toBe('Eco');
     expect(directors({ ...house, shown: false }).some(({ id }) => id === 'radio')).toBe(false);
+  });
+});
+
+describe('the music quiz', () => {
+  const question = { text: 'Is this a test?', choices: [{ it: 'Vero', en: 'True' }, { it: 'Falso', en: 'False' }], correct: 0 };
+
+  it('is offered by Aria, who asks a question and takes an answer', () => {
+    const village = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
+    const state = step(village, createVillage(village), [
+      { type: 'tapDirector', id: 'radio' },
+      { type: 'prompt', prompt: 'radio-quiz' },
+      { type: 'question', question },
+      { type: 'prompt', prompt: 'quiz-1' },
+    ]);
+
+    expect(state.chat!.messages.map(({ text }) => text)).toEqual([
+      'Quiz musicale!',
+      'Un attimo, pesco una domanda in inglese…',
+      'Is this a test?',
+      'Falso',
+      'No, la risposta giusta era “Vero”. Ne vuoi un’altra?',
+    ]);
   });
 });
 

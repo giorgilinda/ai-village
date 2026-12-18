@@ -18,11 +18,14 @@ export type ReplySource = (prompt: string) => Reply;
 export interface ChatConfig {
   prompts: PromptConfig[];
   replies: ReplySource;
+  /** The id of the prompt that asks for a quiz question, for one who offers a quiz. */
+  quizPrompt?: string;
 }
 
 /** Puts a name where the text has `{name}`. */
 export function fill(text: string, name = ''): string {
-  return text.replace('{name}', name);
+  // As a function, so that a "$" in the name is only a "$".
+  return text.replace('{name}', () => name);
 }
 
 /** A player's line may name someone, where its text has `{name}`. */
@@ -34,6 +37,8 @@ export interface ChatView {
   close: string;
   prompts: { id: string; text: string }[];
   messages: { from: ChatEntry['from']; author: string; text: string }[];
+  /** Whom to credit for what is shown, as links. */
+  credit?: { text: string; url: string }[];
 }
 
 /** The panel's content; the names and the translating are the village's. */

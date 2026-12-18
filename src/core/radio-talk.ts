@@ -1,10 +1,11 @@
-// What the radio director says: a hello, what is playing, and a station to try. Only words: nothing here plays or stops.
+// What the radio director says: a hello, what is playing, and a station to try; her quiz is in quiz.ts. Only words:
+// nothing here plays or stops.
 
 import type { Reply, ReplySource } from './chat';
 import { startRadio, type RadioState, type Station } from './radio';
 
 /** The questions to ask, by the id the chat uses. */
-export const RADIO_QUESTIONS = ['radio-hello', 'radio-playing', 'radio-suggest'] as const;
+export const RADIO_QUESTIONS = ['radio-hello', 'radio-playing', 'radio-suggest', 'radio-quiz'] as const;
 
 /** A video of the playlist, as YouTube names it and its channel. */
 export interface Song {
@@ -35,7 +36,10 @@ export const SILENT_RADIO: RadioNews = {
 
 const reply = (it: string, en: string): Reply => ({ text: { it, en } });
 
-const HELLO = reply('Ciao, qui si va in onda! Chiedimi cosa suona, o quale stazione ti consiglio.', 'Hello, we are on air! Ask me what is playing, or which station I suggest.');
+const HELLO = reply(
+  'Ciao, qui si va in onda! Chiedimi cosa suona o quale stazione ti consiglio, oppure facciamo un quiz musicale: le domande sono solo in inglese.',
+  'Hello, we are on air! Ask me what is playing or which station I suggest, or shall we play a music quiz?',
+);
 
 /** The channels YouTube makes for an artist's music are named after them, with this at the end. */
 const ARTIST_CHANNEL = / - Topic$/;

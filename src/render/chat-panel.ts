@@ -13,6 +13,7 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
   const prompts = element.querySelector('nav')!;
   // The prompt each button sends now: the buttons are reused when the talk changes.
   const sends = new WeakMap<Element, string>();
+  const credit = element.querySelector('footer')!;
 
   onPress(close, () => send({ type: 'closeChat' }));
   const showNewest = (): void => {
@@ -27,6 +28,20 @@ export function createChatPanel(element: HTMLElement, send: (event: VillageEvent
     if (!chat) return;
     setText(name, chat.name);
     setText(close, chat.close);
+
+    // Made only when whom is credited changes, as this runs on every frame.
+    const links = chat.credit ?? [];
+    const credited = links.map(({ url }) => url).join(' ');
+    if (credit.dataset.links !== credited) {
+      credit.dataset.links = credited;
+      credit.replaceChildren(
+        ...links.flatMap(({ text, url }, index) => {
+          const link = document.createElement('a');
+          Object.assign(link, { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+          return index ? [' · ', link] : [link];
+        }),
+      );
+    }
 
     chat.prompts.forEach(({ id, text }, index) => {
       let button = prompts.children[index];

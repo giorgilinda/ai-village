@@ -1,6 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
+import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
   CALL_ALL,
   call,
@@ -298,6 +299,8 @@ export type VillageEvent =
   | { type: 'toggleGate' }
   /** A prompt chosen in the open chat, by its id. */
   | { type: 'prompt'; prompt: string }
+  /** The quiz question that was wanted, or null when none could be had. */
+  | { type: 'question'; question: Question | null }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
@@ -332,6 +335,8 @@ export interface VillageState {
   talkingTo: string;
   /** Each talk kept apart, by who it is with. */
   histories: Readonly<Record<string, readonly ChatEntry[]>>;
+  /** The quiz question in hand: whose it is, and the question, null while it is still wanted. */
+  quiz: { with: string; question: Question | null } | null;
   /** The chat panel to show, if it is open. */
   chat: ChatView | null;
   viewport: Size;
@@ -357,6 +362,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     place: null,
     talkingTo: FOLLOWER,
     histories: {},
+    quiz: null,
     chat: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
@@ -372,15 +378,7 @@ export function step(
   return {
     ...next,
     directors: next.directors.map((director) => ({ ...director, facing: facingOf(config, next, director) })),
-    chat: next.chatOpen
-      ? chatView(chatOf(config, next.talkingTo), currentHistory(next), {
-          player: next.player.name,
-          follower: talkingToName(next),
-          translate: (key) => translate(config, next.language, key),
-          language: next.language,
-          extra: next.talkingTo === FOLLOWER ? callPrompts(config, (key) => translate(config, next.language, key)) : [],
-        })
-      : null,
+    chat: next.chatOpen ? openChat(config, next) : null,
     camera: frameCamera(config, next),
     sitting: seatsTaken(config, next),
   };
@@ -409,7 +407,9 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+    case 'question':
+      return withQuestion(state, event.question);
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -793,6 +793,65 @@ function phone(config: VillageConfig, state: VillageState, dtMs: number): Villag
   if (!phoning || state.chatOpen) return state;
   const ms = phoning.ms - dtMs;
   return ms > 0 ? { ...state, phoning: { ...phoning, ms } } : { ...state, phoning: null, directors: call(state.directors, config, phoning.ids) };
+}
+
+function openChat(config: VillageConfig, state: VillageState): ChatView {
+  const chat = chatOf(config, state.talkingTo);
+  const history = currentHistory(state);
+  const word = (key: TranslationKey): string => translate(config, state.language, key);
+  const view = chatView(chat, history, {
+    player: state.player.name,
+    follower: talkingToName(state),
+    translate: word,
+    language: state.language,
+    extra: state.talkingTo === FOLLOWER ? callPrompts(config, word) : [],
+  });
+  if (!chat.quizPrompt) return view;
+  const quiz = state.quiz?.with === state.talkingTo ? state.quiz : null;
+  // While a question is open, the buttons are its answers; while it is wanted, it cannot be asked for again.
+  const prompts = quiz?.question
+    ? quiz.question.choices.map((choice, index) => ({ id: `${ANSWER}${index}`, text: choice[state.language] }))
+    : view.prompts.filter(({ id }) => !quiz || id !== chat.quizPrompt);
+  const credited = history.some((entry) => entry.from === 'player' && entry.textKey === `prompt.${chat.quizPrompt}`);
+  return { ...view, prompts, ...(credited ? { credit: QUIZ_CREDIT } : {}) };
+}
+
+/** The ids of the answer buttons start with this, followed by the choice's index. */
+const ANSWER = 'quiz-';
+
+const addToTalk = (state: VillageState, who: string, ...entries: ChatEntry[]): VillageState['histories'] => ({
+  ...state.histories,
+  [who]: [...(state.histories[who] ?? []), ...entries],
+});
+
+/** The state after a prompt that belongs to a quiz, asking for a question or answering one; null for any other. */
+function withQuiz(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  if (!chat.quizPrompt) return null;
+  const open = state.quiz?.with === who ? state.quiz : null;
+  if (prompt === chat.quizPrompt) {
+    if (open) return state;
+    const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+    return { ...state, quiz: { with: who, question: null }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_QUESTION }) };
+  }
+  if (!prompt.startsWith(ANSWER)) return null;
+  const chosen = Number(prompt.slice(ANSWER.length));
+  const choice = open?.question?.choices[chosen];
+  if (!open?.question || !choice) return state;
+  return {
+    ...state,
+    quiz: null,
+    histories: addToTalk(state, who, { from: 'player', textKey: 'quiz.choice', name: choice[state.language] }, { from: 'follower', reply: verdict(open.question, chosen) }),
+  };
+}
+
+/** The state with the wanted question asked, or with the director saying there is none. */
+function withQuestion(state: VillageState, question: Question | null): VillageState {
+  const { quiz } = state;
+  if (!quiz || quiz.question) return state;
+  const reply = question ? asked(question) : NO_QUESTION;
+  return { ...state, quiz: question ? { ...quiz, question } : null, histories: addToTalk(state, quiz.with, { from: 'follower', reply }) };
 }
 
 /** The state with the prompt and its reply added to the open talk. */

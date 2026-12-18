@@ -235,6 +235,13 @@
         flex-wrap: wrap;
         gap: 8px;
       }
+      #chat footer {
+        font-size: 12px;
+        text-align: center;
+      }
+      #chat footer:empty {
+        display: none;
+      }
       /* The spa room's timers: a rail of choices down the right, clear of the buttons on the left, and during a
          session a circle floating in the room. There is no card around either. */
       #spa {
@@ -494,6 +501,7 @@
       <header><strong id="chat-name"></strong><button type="button"></button></header>
       <ol role="log"></ol>
       <nav></nav>
+      <footer></footer>
     </section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
