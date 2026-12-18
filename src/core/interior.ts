@@ -2,7 +2,7 @@
 // Pure: it says which piece goes where, and the scene draws it.
 
 import type { RoomInstruments } from './instruments';
-import type { Animation, ImageName, Point, Rect, Size } from './village';
+import type { Animation, Facing, ImageName, Point, Rect, Size } from './village';
 
 /** The pieces of a table or a rug: two ends, and a middle that is laid as many times as needed. */
 export interface Strip {
@@ -42,13 +42,25 @@ export interface Piece {
   depth: number;
 }
 
+/** A chair someone can sit on. */
+export interface Seat {
+  /** Where to walk to in order to sit: the middle of the feet, clear of the table. */
+  at: Point;
+  /** The way the sitter looks. */
+  facing: Facing;
+  /** Where the sitting figure is drawn: the middle of its bottom edge, and the depth it is sorted at. */
+  figure: Point & { depth: number };
+}
+
 export interface Meeting {
   /** In the order to draw them. */
   pieces: Piece[];
   /** Solid. */
   table: Rect;
-  /** Where each director sits, in the order given: the middle of the seat. */
-  seats: Point[];
+  /** Where each director sits, in the order given. */
+  seats: Seat[];
+  /** The chairs at the two ends: the player's and the chief of staff's. */
+  heads: { west: Seat; east: Seat };
 }
 
 /** The rug is wider than the table by this, and the table wider than its middle pieces by its two ends. */
@@ -68,6 +80,12 @@ const SOUTH_CHAIR = 78;
 const NORTH_CHAIR = -25;
 /** Where a head chair's top is, from the table top. */
 const HEAD_CHAIR = 12;
+
+/** How far the middle of someone's feet stays from the table's edge, above or below it, and beside it. */
+const CLEAR_ACROSS = 8;
+const CLEAR_BESIDE = 16;
+/** A sitting figure is drawn just over its chair, or just under one whose back is towards the viewer. */
+const OVER_CHAIR = 0.1;
 
 /** The pieces for a table with this many directors seated, and where each sits. */
 export function meeting(kit: TableKit, directors: number): Meeting {
@@ -122,8 +140,20 @@ export function meeting(kit: TableKit, directors: number): Meeting {
   return {
     pieces,
     table: { x: left, y: top, width: tableWidth, height: table.height },
-    seats: seats.map(({ north: onNorth, x }) => ({ x, y: onNorth ? top - 2 : bottom + 6 })),
+    seats: seats.map(({ north: onNorth, x }): Seat =>
+      onNorth
+        ? { at: { x, y: top - CLEAR_ACROSS }, facing: 'down', figure: { x, y: top + 6, depth: top + NORTH_CHAIR + chairs.north.size.height + OVER_CHAIR } }
+        : { at: { x, y: bottom + CLEAR_ACROSS }, facing: 'up', figure: { x, y: top + 94, depth: top + SOUTH_CHAIR + chairs.south.size.height - OVER_CHAIR } },
+    ),
+    heads: {
+      west: head(left - CLEAR_BESIDE, left - 12, 'right', top + HEAD_CHAIR + chairs.headWest.size.height),
+      east: head(right + CLEAR_BESIDE, right + 12, 'left', top + HEAD_CHAIR + chairs.headEast.size.height),
+    },
   };
+}
+
+function head(atX: number, figureX: number, facing: Facing, chairBottom: number): Seat {
+  return { at: { x: atX, y: chairBottom - CLEAR_ACROSS }, facing, figure: { x: figureX, y: chairBottom, depth: chairBottom + OVER_CHAIR } };
 }
 
 /** A room, entered by the door of a building. Its own coordinates run from its top left corner. */

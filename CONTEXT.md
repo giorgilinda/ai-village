@@ -16,6 +16,9 @@ The one guard, Bruno, who stands on the path just inside the gate. He is solid, 
 **Room**:
 The inside of a house, entered by walking up into its door and left by walking down onto the doormat. The town hall's room has a meeting table that grows with the directors of the houses shown (not the residents). Other rooms have what their house needs: the weather room has a big screen with the forecast of the chosen city (the sky now, and five days ahead), a barometer on the wall, a rug and a globe instead of a table. Each room is drawn in a place of its own, off to the east of the village.
 
+**Meeting**:
+Directors called while the player is in the town hall walk to their own seat at the table, the sides filling north then south from the west, and stay until the player leaves. The player sits at the west head by stopping there, and the chief of staff takes the east head; moving gets the player up.
+
 **Chief of staff**:
 The character who follows the player everywhere and chats with them. Currently Matt, who is also the mayor and so the director of the town hall.
 

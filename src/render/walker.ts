@@ -12,22 +12,33 @@ const SETTLE_MS = 80;
 /** Turns a sprite the way it is moved, and animates it while it moves. */
 export class Walker {
   private readonly sheet: string;
+  /** The same walk with an arm raised, if the character has one. */
+  private readonly raised: string;
+  /** Whether something is being held, which raises the arm from the next move on. */
+  holding = false;
   readonly sprite: Phaser.GameObjects.Sprite;
   private current: Facing = 'down';
   private last: Point | null = null;
   private stillMs = 0;
 
-  constructor(scene: Phaser.Scene, sheet: string) {
+  constructor(scene: Phaser.Scene, sheet: string, raised = sheet) {
     this.sheet = sheet;
-    FACINGS.forEach((facing, row) => {
-      scene.anims.create({
-        key: `${sheet}:${facing}`,
-        frames: scene.anims.generateFrameNumbers(sheet, { frames: [0, 1, 2, 1].map((column) => row * FRAMES_PER_ROW + column) }),
-        frameRate: FRAMES_PER_SECOND,
-        repeat: -1,
+    this.raised = raised;
+    for (const each of new Set([sheet, raised])) {
+      FACINGS.forEach((facing, row) => {
+        scene.anims.create({
+          key: `${each}:${facing}`,
+          frames: scene.anims.generateFrameNumbers(each, { frames: [0, 1, 2, 1].map((column) => row * FRAMES_PER_ROW + column) }),
+          frameRate: FRAMES_PER_SECOND,
+          repeat: -1,
+        });
       });
-    });
+    }
     this.sprite = scene.add.sprite(0, 0, sheet, standing('down'));
+  }
+
+  private get shown(): string {
+    return this.holding ? this.raised : this.sheet;
   }
 
   /** The way it looks now. */
@@ -38,7 +49,7 @@ export class Walker {
   /** Faces the viewer, standing still, as when lying on the back. */
   faceViewer(): void {
     this.current = 'down';
-    this.sprite.stop().setFrame(standing('down'));
+    this.sprite.stop().setTexture(this.shown, standing('down'));
   }
 
   /** Looks that way, which shows once the character stands still. */
@@ -56,9 +67,9 @@ export class Walker {
     if (Math.hypot(dx, dy) > 0.01) {
       this.stillMs = 0;
       this.current = facingFor(dx, dy, this.current);
-      this.sprite.play(`${this.sheet}:${this.current}`, true);
+      this.sprite.play(`${this.shown}:${this.current}`, true);
     } else if ((this.stillMs += deltaMs) >= SETTLE_MS) {
-      this.sprite.stop().setFrame(standing(this.current));
+      this.sprite.stop().setTexture(this.shown, standing(this.current));
     }
   }
 }

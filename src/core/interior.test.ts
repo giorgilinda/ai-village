@@ -50,8 +50,17 @@ describe('meeting', () => {
     const { pieces, seats } = meeting(kit, 3);
     expect(count(pieces, 'chair-north.png')).toBe(2);
     expect(count(pieces, 'chair-south.png')).toBe(1);
-    expect(seats.map(({ x }) => x)).toEqual([288, 288, 352]);
-    expect(seats[0]!.y).toBeLessThan(seats[1]!.y);
+    expect(seats.map(({ at }) => at.x)).toEqual([288, 288, 352]);
+    expect(seats.map(({ facing }) => facing)).toEqual(['down', 'up', 'down']);
+    expect(seats[0]!.at.y).toBeLessThan(seats[1]!.at.y);
+  });
+
+  it('has a seat at each head, facing the table and clear of it', () => {
+    const { heads, table } = meeting(kit, 3);
+    expect(heads.west.facing).toBe('right');
+    expect(heads.east.facing).toBe('left');
+    expect(heads.west.at.x + 16).toBeLessThanOrEqual(table.x);
+    expect(heads.east.at.x - 16).toBeGreaterThanOrEqual(table.x + table.width);
   });
 
   it('always has the head chairs, at the two ends', () => {

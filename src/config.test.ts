@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CALM_CONDITIONS } from './core/weather';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
+import { SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
 import { areaRect, createVillage, isPaved, step, tileAt, type VillageEvent, type VillageState } from './core/village';
 
@@ -153,5 +154,65 @@ describe('the spa house', () => {
 
     expect(state.place).toBe('spa');
     expect(state.directors.find(({ id }) => id === 'spa')!.place).toBe('spa');
+  });
+});
+
+describe('the meeting table of the town hall', () => {
+  const village = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
+  const hall = village.buildings.find(({ id }) => id === 'town-hall')!.interior!;
+  const inHall = (at: { x: number; y: number }): VillageState => {
+    const start = createVillage(village);
+    return { ...start, place: 'town-hall', player: { ...start.player, ...at }, follower: { ...start.follower, ...hall.entry }, trail: [at] };
+  };
+  const ticks = (from: VillageState, seconds: number, events: VillageEvent[] = []): VillageState => {
+    let state = step(village, from, events);
+    for (let ms = 0; ms < seconds * 1000; ms += 50) state = step(village, state, [{ type: 'tick', dtMs: 50 }]);
+    return state;
+  };
+  const callAll: VillageEvent[] = [{ type: 'tapFollower' }, { type: 'prompt', prompt: 'call-all' }];
+
+  it('sits the called directors at their seats, facing the table, and keeps them there', () => {
+    const state = ticks(inHall(hall.entry), 90, callAll);
+
+    for (const id of ['weather', 'spa']) {
+      const one = state.directors.find((director) => director.id === id)!;
+      expect(one, id).toMatchObject({ place: 'town-hall', doing: 'seated', ...state.sitting[id]!.at });
+    }
+    expect([state.sitting.weather!.facing, state.sitting.spa!.facing]).toEqual(['down', 'up']);
+
+    const talked = ticks(state, 1, [{ type: 'tapDirector', id: 'spa' }, { type: 'closeChat' }]);
+    expect(talked.directors.find(({ id }) => id === 'spa')).toMatchObject({ doing: 'seated', facing: 'up' });
+  });
+
+  it('lets them go once the player has left the room', () => {
+    const seated = ticks(inHall(hall.entry), 90, callAll);
+    const left = ticks({ ...seated, place: null, player: { ...seated.player, ...village.player.spawn } }, 1);
+
+    expect(left.sitting).toEqual({});
+    expect(left.directors.filter(({ doing }) => doing === 'seated')).toEqual([]);
+  });
+
+  it('sits the player who walks into the west head, with the chief of staff at the east one, until they move', () => {
+    // Level with the chair and left of it, then walking right until the table stops them.
+    const walking = ticks(inHall({ x: 180, y: 273 }), 1, [{ type: 'move', x: 1, y: 0 }]);
+    expect(walking.sitting).toEqual({});
+
+    const sat = ticks(walking, 0.1, [{ type: 'move', x: 0, y: 0 }]);
+    expect([sat.sitting.player?.facing, sat.sitting.follower?.facing]).toEqual(['right', 'left']);
+
+    expect(ticks(sat, 0.1, [{ type: 'move', x: -1, y: 0 }]).sitting).toEqual({});
+  });
+});
+
+describe('the sitting and holding art', () => {
+  const village = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
+  const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
+
+  it('is there for every character, or the village would fail to load', () => {
+    for (const { sheet } of [village.player, village.follower, ...village.directors]) {
+      const poses = village.poses![sheet];
+      expect(poses, sheet).toBeDefined();
+      for (const name of [...Object.values(poses!), SITTING_PHONE]) expect(files, name).toContain(name);
+    }
   });
 });

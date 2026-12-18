@@ -11,6 +11,9 @@ export function propImage(prop: Prop): string {
   return prop === 'winter-hat' ? 'prop-hat.png' : `prop-${prop}.png`;
 }
 
+/** The phone of someone sitting, drawn on the frames of the sitting sheet with the arm raised. */
+export const SITTING_PHONE = 'hold-sit-phone.png';
+
 const SUMMER_HATS = ['baseball-cap', 'straw-hat'] as const;
 
 /** By the calendar of the northern hemisphere, as the browser's date gives it. */

@@ -23,14 +23,18 @@ import type { FirefliesConfig } from './fireflies';
 import type { PuddleSize } from './puddles';
 import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
-import { meeting, type InteriorConfig } from './interior';
+import { meeting, type InteriorConfig, type Meeting, type Seat } from './interior';
 import { clearBetween, follow } from './follower';
 import type { FootprintsConfig } from './footprints';
 import type { Instruments } from './instruments';
 import type { Pond, Swim } from './koi';
 
-/** Who the chat is with when it is the chief of staff. */
+/** Who the chat is with when it is the chief of staff, and who sits in their chair. */
 const FOLLOWER = 'follower';
+const PLAYER = 'player';
+
+/** Standing still this near the head of a table, in map pixels, the player sits down. */
+const SIT_REACH = 24;
 
 export const LANGUAGES = ['it', 'en'] as const;
 
@@ -58,6 +62,15 @@ export type LitWindow = Rect & { round?: true };
 
 /** A file in src/assets. */
 export type ImageName = string;
+
+/** The other sheets of a character, by the way they are drawn when not just walking. */
+export interface Poses {
+  /** Walking with an arm raised to hold something, on the frames of the walk sheet. */
+  holding: ImageName;
+  /** Sitting, and sitting with an arm raised: two frames a row, facing down, left, right and up. */
+  sit: ImageName;
+  sitHolding: ImageName;
+}
 
 export interface CharacterConfig extends Size {
   nameKey: TranslationKey;
@@ -245,6 +258,8 @@ export interface VillageConfig {
   player: CharacterConfig & { spawn: Point; speed: number };
   defaultLanguage: Language;
   strings: Record<Language, Record<TranslationKey, string>>;
+  /** By walk sheet. A character without them stands where others would sit, and holds things with their arm down. */
+  poses?: Record<ImageName, Poses>;
 }
 
 export type VillageEvent =
@@ -281,6 +296,8 @@ export interface VillageState {
   directors: readonly DirectorState[];
   /** The directors the follower is phoning, and the milliseconds before they set off. None when not phoning. */
   phoning: { ids: readonly string[]; ms: number } | null;
+  /** Who is sitting at a meeting table, and on which seat: by director id, 'player' or 'follower'. */
+  sitting: Readonly<Record<string, Seat>>;
   /** The places the follower has still to walk through. */
   trail: readonly Point[];
   /** The names on show, by building id, director id or FOLLOWER, with the milliseconds each has left. */
@@ -310,6 +327,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     follower: { ...config.follower.spawn, name: config.follower.name },
     directors: startDirectors(config, seed),
     phoning: null,
+    sitting: {},
     trail: [{ ...config.player.spawn }],
     named: {},
     chatOpen: false,
@@ -342,6 +360,7 @@ export function step(
         })
       : null,
     camera: frameCamera(config, next),
+    sitting: seatsTaken(config, next),
   };
 }
 
@@ -426,7 +445,8 @@ function groundOf(
   const room = roomOf(config, place);
   const fixed = directors.filter((director) => director.place === place && !roams(config, director)).map((director) => bodyRect(config, director));
   if (room) {
-    return { walls: [...room.walls, ...(room.kit ? [meeting(room.kit, seatedDirectors(config)).table] : []), ...fixed], size: room.size };
+    const table = tableIn(config, place);
+    return { walls: [...room.walls, ...(table ? [table.table] : []), ...fixed], size: room.size };
   }
   const { gate, tile } = config.map;
   return {
@@ -444,6 +464,7 @@ function watchOf(config: VillageConfig, state: VillageState): Watch {
     door: (building) => doorOutside(config, findBuilding(config, building)!),
     entry: (building) => interior(building).entry,
     exit: (building) => interior(building).exit,
+    seat: (building, director) => seatOf(config, building, director),
   };
   return { place: state.place, player: { ...state.player, width: config.player.width, height: config.feet }, places };
 }
@@ -473,9 +494,37 @@ function roomOf(config: VillageConfig, place: string | null): InteriorConfig | u
   return findBuilding(config, place ?? undefined)?.interior;
 }
 
-/** The directors who have a seat at the table: those of the houses, not the residents. */
-function seatedDirectors({ directors }: VillageConfig): number {
-  return directors.filter(({ resident }) => !resident).length;
+/** The meeting table of a room, if it has one, with a seat for each director of the houses, not the residents. */
+function tableIn(config: VillageConfig, place: string | null): Meeting | undefined {
+  const kit = roomOf(config, place)?.kit;
+  return kit && meeting(kit, config.directors.filter(({ resident }) => !resident).length);
+}
+
+function seatOf(config: VillageConfig, place: string, director: string): Seat | undefined {
+  const index = config.directors.filter(({ resident }) => !resident).findIndex(({ id }) => id === director);
+  return index < 0 ? undefined : tableIn(config, place)?.seats[index];
+}
+
+/**
+ * The player sits by stopping at the head of the table, and gets up by moving; the chief of staff then takes the
+ * other end. Directors are sitting once they have come to their seat.
+ */
+function seatsTaken(config: VillageConfig, state: VillageState): VillageState['sitting'] {
+  const sitting: Record<string, Seat> = {};
+  const table = tableIn(config, state.place);
+  if (table) {
+    const { west, east } = table.heads;
+    const still = state.movement.x === 0 && state.movement.y === 0;
+    if (still && Math.hypot(state.player.x - west.at.x, state.player.y - west.at.y) <= SIT_REACH) {
+      sitting[PLAYER] = west;
+      sitting[FOLLOWER] = east;
+    }
+  }
+  for (const director of state.directors) {
+    const seat = director.doing === 'seated' && director.place ? seatOf(config, director.place, director.id) : undefined;
+    if (seat) sitting[director.id] = seat;
+  }
+  return sitting;
 }
 
 /** Walking into a door goes in; walking into the way out goes back to the village. */
@@ -676,6 +725,8 @@ function talkingToName(state: VillageState): string {
  * about keeps the way they last walked, and one who stays put faces the front.
  */
 function facingOf(config: VillageConfig, state: VillageState, director: DirectorState): Facing {
+  // One sitting at the table does not turn in their chair.
+  if (director.doing === 'seated') return director.facing;
   if (!state.chatOpen || state.talkingTo !== director.id) return roams(config, director) ? director.facing : 'down';
   return facingToward(director, state.player);
 }

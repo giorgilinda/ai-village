@@ -313,6 +313,16 @@ const base: VillageBase = {
     // Made-up answers for now. Real ones come from another reply source here.
     replies: mockReplies(strings),
   },
+  // The raised arm and the sitting figures, for every character who walks.
+  poses: Object.fromEntries(
+    [
+      ['player-walk.png', 'player'],
+      ['follower-walk.png', 'matt'],
+      ['bodyguard-walk.png', 'bodyguard'],
+      ['weather-director-walk.png', 'nuvola'],
+      ['eirene-walk.png', 'eirene'],
+    ].map(([walk, who]) => [walk, { holding: `pose-${who}-walk.png`, sit: `sit-${who}.png`, sitHolding: `pose-${who}-sit.png` }]),
+  ),
   // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
   residents: [
     {

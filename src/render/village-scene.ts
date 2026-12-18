@@ -7,6 +7,8 @@ import {
   tileArea,
   tileAt,
   type Animation,
+  type Facing,
+  type Poses,
   type BuildingConfig,
   type ImageName,
   type KoiPond,
@@ -18,9 +20,9 @@ import {
 } from '../core/village';
 import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
-import { meeting } from '../core/interior';
+import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
-import { PROPS, propImage, propsFor, seasonOf, type Prop } from '../core/props';
+import { PROPS, SITTING_PHONE, propImage, propsFor, seasonOf, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
@@ -83,6 +85,9 @@ const MAT_DEPTH = -0.4;
 const POND_DEPTH = -0.9;
 /** Lying on the back, the body sits a little lower than it stood. */
 const LYING_DROP = 4;
+/** The rows of a sitting sheet, two frames each, and how long each frame lasts. */
+const SIT_ROWS: Record<Facing, number> = { down: 0, left: 1, right: 2, up: 3 };
+const SIT_FRAME_MS = 1000;
 /** Moving this far, in room pixels, gets the player up from their mat. */
 const STAND_UP_DISTANCE = 3;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
@@ -97,6 +102,8 @@ interface Character {
   /** Hidden until worn, by prop. */
   props: Map<Prop, Phaser.GameObjects.Sprite>;
   walker: Walker;
+  /** The sitting figure and its phone, hidden until it sits at a table; none for one without sitting sheets. */
+  seat?: { figure: Phaser.GameObjects.Sprite; phone: Phaser.GameObjects.Sprite; poses: Poses };
   /** From the middle of the body to the feet. */
   halfHeight: number;
   trail: Trail;
@@ -227,6 +234,11 @@ export class VillageScene extends Phaser.Scene {
     };
     sheet(player.sheet, player.width, player.height);
     sheet(follower.sheet, follower.width, follower.height);
+    for (const body of [player, follower, ...this.config.directors]) {
+      const poses = this.config.poses?.[body.sheet];
+      if (poses) for (const name of [poses.holding, poses.sit, poses.sitHolding]) sheet(name, body.width, body.height);
+    }
+    sheet(SITTING_PHONE, player.width, player.height);
     // The props are drawn on the walk sheets' frames, so they are as large as the player's.
     for (const prop of PROPS) sheet(propImage(prop), player.width, player.height);
     for (const director of this.config.directors) {
@@ -300,7 +312,7 @@ export class VillageScene extends Phaser.Scene {
       this.directorSprites.set(director.id, character);
       const seat = director.seated ? this.addSeat(director.seated) : undefined;
       if (seat) this.seatedSprites.set(director.id, seat);
-      for (const part of [character.walker.sprite, character.label, ...(seat ? [seat] : [])]) {
+      for (const part of [character.walker.sprite, character.label, ...(seat ? [seat] : []), ...(character.seat ? [character.seat.figure] : [])]) {
         part.setInteractive().on('pointerdown', () => this.send({ type: 'tapDirector', id: director.id }));
       }
     }
@@ -308,7 +320,8 @@ export class VillageScene extends Phaser.Scene {
     this.followerSprite = this.addCharacter(follower, this.state.follower.name, 'follower');
     this.playerSprite = this.addCharacter(player, this.state.player.name, 'player');
     // The name is tappable too, to give a finger more to hit.
-    for (const part of [this.followerSprite.walker.sprite, this.followerSprite.label]) {
+    const { walker, label, seat } = this.followerSprite;
+    for (const part of [walker.sprite, label, ...(seat ? [seat.figure] : [])]) {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
     }
     this.weatherLayer = new WeatherLayer(this);
@@ -401,9 +414,19 @@ export class VillageScene extends Phaser.Scene {
     this.advance([...this.pending.splice(0), { type: 'move', ...this.readMove() }, { type: 'tick', dtMs }], dtMs);
   }
 
+  /** The chair someone sits on, in the map's pixels, where their room is drawn. */
+  private chairOf(who: string, shift: number): Seat | undefined {
+    const seat = this.state.sitting[who];
+    return seat && { ...seat, figure: { ...seat.figure, x: seat.figure.x + shift } };
+  }
+
   /** A walking figure with its name above the head. */
   private addCharacter(body: { sheet: ImageName; height: number }, name: string, id: string): Character {
-    const walker = new Walker(this, body.sheet);
+    const poses = this.config.poses?.[body.sheet];
+    const walker = new Walker(this, body.sheet, poses?.holding);
+    const seat = poses
+      ? { poses, figure: this.add.sprite(0, 0, poses.sit).setOrigin(0.5, 1).setVisible(false), phone: this.add.sprite(0, 0, SITTING_PHONE).setOrigin(0.5, 1).setVisible(false) }
+      : undefined;
     const props = new Map<Prop, Phaser.GameObjects.Sprite>();
     for (const prop of PROPS) props.set(prop, this.add.sprite(0, 0, propImage(prop)).setVisible(false));
     const labelY = -body.height / 2 - 4;
@@ -412,24 +435,40 @@ export class VillageScene extends Phaser.Scene {
     const prints = footprints
       ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
       : [];
-    return { id, props, walker, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
+    return { id, props, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
-  private placeCharacter(character: Character, standing: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = []): void {
-    const { id, props, walker, label, labelY } = character;
+  private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat): void {
+    const { id, props, walker, seat, label, labelY } = character;
+    const sitting = seat && chair;
+    // Someone sitting is where their chair has them, drawn from the bottom of the figure.
+    const standing = sitting ? { x: chair.figure.x, y: chair.figure.y - this.config.feet / 2 } : position;
     const at = { x: standing.x, y: standing.y - (character.halfHeight - this.config.feet / 2) };
+    const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
+    walker.holding = worn.includes('phone') || worn.includes('umbrella');
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs, outdoors);
-    const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
     const { sprite } = walker;
+    sprite.setVisible(!sitting);
     for (const [prop, overlay] of props) {
       // Each is drawn on the figure's own frame, just in front of it, the umbrella last.
       overlay
-        .setVisible(worn.includes(prop))
+        .setVisible(!sitting && worn.includes(prop))
         .setPosition(sprite.x, sprite.y)
         .setFrame(sprite.frame.name)
         .setDepth(sprite.depth + 0.01 * (PROPS.indexOf(prop) + 1));
+    }
+    if (seat) {
+      const onPhone = holding.includes('phone');
+      seat.figure.setVisible(chair !== undefined);
+      seat.phone.setVisible(chair !== undefined && onPhone);
+      if (chair) {
+        const frame = SIT_ROWS[chair.facing] * 2 + (Math.floor(this.clockMs / SIT_FRAME_MS) % 2);
+        const bottom = { x: standing.x, y: standing.y + this.config.feet / 2 };
+        seat.figure.setTexture(onPhone ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
+        seat.phone.setFrame(frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth + 0.01);
+      }
     }
     // At the top edge the name slides down over the body instead of leaving the map.
     label.setPosition(at.x, Math.max(at.y + labelY, label.height));
@@ -839,19 +878,21 @@ export class VillageScene extends Phaser.Scene {
     const { player, camera, place } = this.state;
     // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.
     const shift = place ? this.roomOrigin(place) : 0;
-    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs, place === null);
-    this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs, place === null, this.state.phoning ? ['phone'] : []);
+    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs, place === null, [], this.chairOf('player', shift));
+    this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs, place === null, this.state.phoning ? ['phone'] : [], this.chairOf('follower', shift));
     for (const director of this.state.directors) {
       const character = this.directorSprites.get(director.id)!;
       character.walker.turn(director.facing);
       // One in a room is at the room's pixels, wherever the room is drawn.
-      const at = director.place ? { ...director, x: director.x + this.roomOrigin(director.place) } : director;
+      const roomShift = director.place ? this.roomOrigin(director.place) : 0;
+      const at = { x: director.x + roomShift, y: director.y };
       // The one who is being phoned answers on a phone of their own.
-      this.placeCharacter(character, at, deltaMs, director.place === null, this.state.phoning?.ids.includes(director.id) ? ['phone'] : []);
+      this.placeCharacter(character, at, deltaMs, director.place === null, this.state.phoning?.ids.includes(director.id) ? ['phone'] : [], this.chairOf(director.id, roomShift));
       // At home they sit down while they rest.
       const seat = this.seatedSprites.get(director.id);
-      const sitting = seat !== undefined && director.place !== null && director.doing === 'resting';
-      character.walker.sprite.setVisible(!sitting);
+      // They stand up to answer the phone.
+      const sitting = seat !== undefined && director.place !== null && director.place === director.home && director.doing === 'resting' && !this.state.phoning?.ids.includes(director.id);
+      if (sitting) character.walker.sprite.setVisible(false);
       if (seat) seat.setVisible(sitting).setPosition(character.walker.sprite.x, character.walker.sprite.y).setDepth(character.walker.sprite.depth);
     }
     const { gate } = this.config.map;

@@ -33,9 +33,10 @@ export interface WanderConfig {
 
 /**
  * What a director is doing: standing still, walking to a place to stand, walking home, walking to the
- * player because they were called, or standing by the player and waiting to be talked to.
+ * player because they were called, or standing by the player and waiting to be talked to. One called into a room
+ * with a meeting table sits down at their seat instead, and stays while the player does.
  */
-export type Doing = 'resting' | 'strolling' | 'homing' | 'coming' | 'waiting';
+export type Doing = 'resting' | 'strolling' | 'homing' | 'coming' | 'waiting' | 'seated';
 
 export interface DirectorState extends Point {
   id: string;
@@ -70,6 +71,8 @@ export interface Places {
   entry(building: string): Point;
   /** Where the way out is in the room, in the room's own pixels. */
   exit(building: string): Rect;
+  /** A director's seat at the meeting table of a building's room, if it has one for them. */
+  seat(building: string, director: string): { at: Point; facing: Facing } | undefined;
 }
 
 /** What the directors can see of the player. */
@@ -192,6 +195,8 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
       return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : strollAgain(wander, one);
     case 'coming':
       return one.ms - dtMs > 0 ? travel(config, wander, { ...one, ms: one.ms - dtMs }, watch, dtMs) : strollAgain(wander, one);
+    case 'seated':
+      return watch.place === one.place ? one : strollAgain(wander, one);
     case 'strolling':
     case 'homing':
       return travel(config, wander, one, watch, dtMs);
@@ -218,8 +223,10 @@ interface Goal {
 
 function goalOf(config: VillageConfig, wander: WanderConfig, director: DirectorState, watch: Watch): Goal {
   switch (director.doing) {
-    case 'coming':
-      return { place: watch.place, at: watch.player, within: wander.near };
+    case 'coming': {
+      const seat = seatFor(director, watch);
+      return seat ? { place: watch.place, at: seat.at, within: 0 } : { place: watch.place, at: watch.player, within: wander.near };
+    }
     case 'homing':
       return { place: director.home, at: configOf(config, director.id).position, within: 0 };
     default:
@@ -236,8 +243,16 @@ function travel(config: VillageConfig, wander: WanderConfig, director: DirectorS
   if (director.place !== goal.place) return toDoor(config, wander, director, goal, places, dtMs);
 
   const walked = walk(config, wander, director, goal.at!, goal.within, places, dtMs);
-  if (walked.arrived) return arrived(wander, walked.director);
+  if (walked.arrived) {
+    const seat = director.doing === 'coming' ? seatFor(director, watch) : undefined;
+    return seat ? { ...walked.director, ...seat.at, facing: seat.facing, doing: 'seated', route: [] } : arrived(wander, walked.director);
+  }
   return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
+}
+
+/** The seat a called director makes for: theirs at the table of the room the player is in, if there is one. */
+function seatFor(director: DirectorState, { place, places }: Watch): ReturnType<Places['seat']> {
+  return place === null ? undefined : places.seat(place, director.id);
 }
 
 /** There is no way to where they were going: they rest, and try again, or go somewhere else, later. A called one keeps trying. */
@@ -343,7 +358,7 @@ function walk(
 
 /** A director the player has walked into gives way to the nearest free side, as the chief of staff does. */
 function givesWay(config: VillageConfig, director: DirectorState, { place, player, places }: Watch): DirectorState {
-  if (director.place !== place) return director;
+  if (director.place !== place || director.doing === 'seated') return director;
   const body = bodyOf(config, director);
   const overlapping =
     Math.abs(director.x - player.x) < (body.width + player.width) / 2 && Math.abs(director.y - player.y) < (body.height + player.height) / 2;
