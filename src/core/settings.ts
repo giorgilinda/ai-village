@@ -17,6 +17,7 @@ import {
   type ImageName,
   type Language,
   type Point,
+  type Rect,
   type Size,
   type TileArea,
   type TranslationKey,
@@ -52,6 +53,7 @@ export interface HouseSettings {
   nameKey: TranslationKey;
   decor?: BuildingDecor;
   litWindows?: LitWindow[];
+  posterFrames?: Rect[];
   perches?: PerchSpot[];
   interior?: InteriorConfig;
   shown: boolean;
@@ -104,13 +106,14 @@ export function applySettings(base: VillageBase, settings: VillageSettings): Vil
     defaultLanguage: settings.language,
     player: { ...base.player, sheet: settings.player.sheet },
     follower: { ...base.follower, name: settings.follower.name, sheet: settings.follower.sheet },
-    buildings: shown.map(({ id, area, image, nameKey, decor, litWindows, perches, interior }): BuildingConfig => ({
+    buildings: shown.map(({ id, area, image, nameKey, decor, litWindows, posterFrames, perches, interior }): BuildingConfig => ({
       id,
       area,
       image,
       nameKey,
       ...(decor ? { decor } : {}),
       ...(litWindows ? { litWindows } : {}),
+      ...(posterFrames ? { posterFrames } : {}),
       ...(perches ? { perches } : {}),
       ...(interior ? { interior } : {}),
     })),

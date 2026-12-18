@@ -651,6 +651,10 @@ const cinemaRoom: InteriorConfig = {
     ...SEAT_ROWS.flatMap((y) => SEAT_SIDES.map((x) => ({ x: x - SEAT_WIDTH / 2, y: y - 12, width: SEATS_PER_SIDE * SEAT_WIDTH, height: 12 }))),
   ],
   silent: true,
+  posterFrames: [
+    { x: 30, y: 50, width: 52, height: 80 },
+    { x: 558, y: 50, width: 52, height: 80 },
+  ],
   screen: { image: 'cinema-screen-standby.png', at: { x: 176, y: 28 } },
   // Red seats, with a blue row in the middle.
   furniture: SEAT_ROWS.flatMap((y, row) =>
@@ -809,6 +813,11 @@ export const defaultSettings: VillageSettings = {
         { x: 23, y: 140, width: 26, height: 23 },
         { x: 87, y: 148, width: 14, height: 13 },
         { x: 110, y: 148, width: 14, height: 13 },
+      ],
+      // The two small ones beside the doors.
+      posterFrames: [
+        { x: 156, y: 133, width: 16, height: 26 },
+        { x: 178, y: 133, width: 16, height: 26 },
       ],
       // On the sign and the cornice, and under the eaves.
       perches: [

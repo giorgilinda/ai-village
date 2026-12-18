@@ -222,6 +222,8 @@ describe('the radio house', () => {
   });
 });
 
+import layout from './assets/cinema-house-layout.json';
+
 describe('the radio director', () => {
   const aria = villageConfig.directors.find(({ id }) => id === 'radio')!;
 
@@ -321,6 +323,14 @@ describe('the cinema house', () => {
 
     expect(lumiNow().doing).toBe('waiting');
     expect(Math.hypot(lumiNow().x - x, lumiNow().y - y)).toBeLessThanOrEqual(46);
+  });
+
+  it('has two frames for posters in the room and two on the front of the house, left to right', () => {
+    expect(room.posterFrames).toEqual(layout.rooms['cinema-house'].posterSlots.map(({ x, y, w, h }) => ({ x, y, width: w, height: h })));
+    expect(cinema.posterFrames).toEqual([
+      { x: 156, y: 133, width: 16, height: 26 },
+      { x: 178, y: 133, width: 16, height: 26 },
+    ]);
   });
 
   it('has Lumi, who can be called and greets in both languages', () => {

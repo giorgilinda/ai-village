@@ -172,6 +172,8 @@ export interface InteriorConfig {
   kit?: TableKit;
   /** The glass of the windows, which show the weather outside. */
   windows?: Rect[];
+  /** The posters drawn on the walls, left to right, which the films showing cover. */
+  posterFrames?: Rect[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
   /** The moving parts of a weather room. */

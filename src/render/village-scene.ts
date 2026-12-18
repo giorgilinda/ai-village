@@ -51,6 +51,7 @@ import type { ShowChat } from './chat-panel';
 import type { Film } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
+import { drawPosters } from './posters';
 import { Fireflies } from './fireflies';
 import { Flock } from './flock';
 import { Perches } from './perches';
@@ -152,6 +153,8 @@ export interface Overlays {
   nextQuestion: () => Promise<Question | null>;
   /** The films of the chosen city's country are wanted; answers with null when they cannot be had. */
   fetchFilms: () => Promise<Film[] | null>;
+  /** The films showing as the village loads, for its posters. */
+  nowShowing: Promise<Film[] | null>;
   /** The list of films to show, if it is open. */
   showFilms: (films: readonly Film[] | null) => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
@@ -385,7 +388,18 @@ export class VillageScene extends Phaser.Scene {
     );
     this.drawFireflies();
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
+    void this.overlays.nowShowing.then((films) => this.showPosters(films));
     this.advance([], 0);
+  }
+
+  /** The films' posters over the drawn ones, on the fronts and in the rooms. */
+  private showPosters(films: Film[] | null): void {
+    for (const building of this.config.buildings) {
+      const { id, posterFrames, interior } = building;
+      // Over the snow's copy of the front.
+      if (posterFrames) drawPosters(this, films, posterFrames, this.pictureAt(building), INSTRUMENT_DEPTH);
+      if (interior?.posterFrames) drawPosters(this, films, interior.posterFrames, { x: this.roomOrigin(id), y: 0 }, -0.5);
+    }
   }
 
   /** Forces night or day to try them out, or null to follow the city's sun again. */

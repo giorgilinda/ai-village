@@ -161,6 +161,8 @@ export interface BuildingConfig {
   decor?: BuildingDecor;
   /** The glass of the windows on the outside, which light up at night. In the pixels of the building's picture. */
   litWindows?: LitWindow[];
+  /** The posters drawn on the front, left to right, which the films showing cover. In the pixels of the building's picture. */
+  posterFrames?: Rect[];
   /** Where creatures sit on the roof, in the pixels of the building's picture. */
   perches?: PerchSpot[];
   /** The room behind the door. */

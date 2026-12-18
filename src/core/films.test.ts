@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filmSource } from './films';
+import { filmSource, topPosters, wholePoster } from './films';
 
 const geocoding = { results: [{ country_code: 'FR' }] };
 const answers = (films: unknown, asked: string[] = []) => async (url: string) => {
@@ -23,5 +23,31 @@ describe('the films showing', () => {
   it('are not to be had for an unknown city, or when a request fails', async () => {
     expect(await filmSource(async () => ({}), 'Nowhere')('en')).toBeNull();
     expect(await filmSource(() => Promise.reject(new Error('offline')), 'Lyon')('en')).toBeNull();
+  });
+});
+
+describe('the posters of the village', () => {
+  const films = [
+    { title: 'Uno', poster: 'a.jpg' },
+    { title: 'Due', poster: null },
+    { title: 'Tre', poster: 'c.jpg' },
+    { title: 'Quattro', poster: 'd.jpg' },
+  ];
+
+  it('are those of the top films that have one, most popular first', () => {
+    expect(topPosters(films, 2)).toEqual(['a.jpg', 'c.jpg']);
+  });
+
+  it('are none with no films, which leaves the drawn ones', () => {
+    expect(topPosters(null, 2)).toEqual([]);
+  });
+
+  it.each([
+    [{ x: 30, y: 50, w: 52, h: 80 }, { x: 30, y: 51, w: 52, h: 78 }],
+    [{ x: 156, y: 133, w: 16, h: 26 }, { x: 156, y: 134, w: 16, h: 24 }],
+    [{ x: 0, y: 0, w: 40, h: 30 }, { x: 10, y: 0, w: 20, h: 30 }],
+  ])('are shown whole, in the middle of the frame %j', (frame, fitted) => {
+    const { x, y, w, h } = frame;
+    expect(wholePoster({ width: 185, height: 278 }, { x, y, width: w, height: h })).toEqual({ x: fitted.x, y: fitted.y, width: fitted.w, height: fitted.h });
   });
 });

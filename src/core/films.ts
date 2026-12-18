@@ -3,7 +3,7 @@
 
 import type { Reply } from './chat';
 import { geocodingUrl, type GetJson } from './weather';
-import type { Language } from './village';
+import type { Language, Rect, Size } from './village';
 
 export interface Film {
   title: string;
@@ -41,4 +41,17 @@ export function filmSource(getJson: GetJson, city: string): (language: Language)
       return null;
     }
   };
+}
+
+/** The posters for this many frames: those of the first films that have one. None without films. */
+export function topPosters(films: readonly Film[] | null, frames: number): string[] {
+  return (films ?? []).flatMap(({ poster }) => (poster ? [poster] : [])).slice(0, frames);
+}
+
+/** Where to draw a picture in a frame: as large as fits without cropping or stretching it, in the middle. */
+export function wholePoster(picture: Size, frame: Rect): Rect {
+  const scale = Math.min(frame.width / picture.width, frame.height / picture.height);
+  const width = Math.round(picture.width * scale);
+  const height = Math.round(picture.height * scale);
+  return { x: frame.x + Math.floor((frame.width - width) / 2), y: frame.y + Math.floor((frame.height - height) / 2), width, height };
 }

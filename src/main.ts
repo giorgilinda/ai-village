@@ -95,6 +95,8 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
   fetchFilms: () => films(language),
+  // Asked for only when there is somewhere to put the posters. A change of city restarts the village, which asks again.
+  nowShowing: villageConfig.buildings.some(({ posterFrames, interior }) => posterFrames ?? interior?.posterFrames) ? films(language) : Promise.resolve(null),
   showFilms,
   weather,
   city: saved.weather.city,
