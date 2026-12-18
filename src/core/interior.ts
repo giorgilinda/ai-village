@@ -185,6 +185,15 @@ export interface InteriorConfig {
    * else moves in the room while it plays.
    */
   radio?: { speaker: { still: ImageName; playing: Animation; at: Point }; playing: Overlay[]; sound: Overlay[] };
+  /** A picture on the screen of a theatre room, at its top left corner. */
+  screen?: { image: ImageName; at: Point };
+  /**
+   * Things standing on the floor, each at the middle of its bottom edge, which hide whoever is behind them. What is
+   * solid of them is among the walls.
+   */
+  furniture?: (Point & { image: ImageName })[];
+  /** What else in the room is always moving. */
+  loops?: Overlay[];
   /**
    * The mats to lie on for a breathing session: a sheet with a mat in each frame, standing up. They wait rolled up in a
    * row, a sheet with a rolled mat in each frame, in the same order, the first one's top left corner at `rolled.at`;

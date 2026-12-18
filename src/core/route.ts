@@ -10,10 +10,21 @@ import type { Point, Rect, Size } from './village';
  */
 export function routeTo(body: Size, from: Point, to: Point, walls: readonly Rect[], map: Size, tile: number): Point[] | null {
   if (clearBetween(body, from, to, walls)) return [to];
+  // A gap narrower than a tile, such as between two rows of seats, is only found on a finer grid, which is slower.
+  const fine = tile / 4;
+  return search(body, from, to, walls, map, tile, walls) ?? search(body, from, to, walls, map, fine, walls.map((wall) => widened(wall, body)));
+}
 
+/** A wall grown by half the body all round: the body overlaps the wall while its middle is inside this. */
+function widened({ x, y, width, height }: Rect, body: Size): Rect {
+  return { x: x - body.width / 2, y: y - body.height / 2, width: width + body.width, height: height + body.height };
+}
+
+/** The way over a grid of this size, on which the tiles that `solid` touches are not to be stopped at. */
+function search(body: Size, from: Point, to: Point, walls: readonly Rect[], map: Size, tile: number, solid: readonly Rect[]): Point[] | null {
   const columns = Math.ceil(map.width / tile);
   const rows = Math.ceil(map.height / tile);
-  const blocked = blockedTiles(walls, columns, rows, tile);
+  const blocked = blockedTiles(solid, columns, rows, tile);
   const centre = (index: number): Point => ({ x: (index % columns) * tile + tile / 2, y: Math.floor(index / columns) * tile + tile / 2 });
   /** The free tiles round a point, and the one it is on, that it can step straight to or from. */
   const near = (point: Point, reaches: (stop: Point) => boolean): number[] => {

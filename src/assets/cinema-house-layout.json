@@ -1,0 +1,399 @@
+{
+  "rooms": {
+    "cinema-house": {
+      "size": [
+        640,
+        384
+      ],
+      "walkable": {
+        "x": 12,
+        "y": 214,
+        "w": 616,
+        "h": 154
+      },
+      "door": {
+        "x": 288,
+        "y": 360,
+        "w": 64,
+        "h": 24
+      },
+      "spawn": {
+        "x": 320,
+        "y": 336
+      },
+      "screen": {
+        "x": 176,
+        "y": 28,
+        "w": 288,
+        "h": 162,
+        "aspect": "16:9",
+        "note": "play the trailer here (video element or Phaser video); show cinema-screen-standby.png when idle"
+      },
+      "seats": {
+        "count": 36,
+        "sprite": "cinema-seat.png",
+        "frame": [
+          32,
+          48
+        ],
+        "anchor": "bottom-centre",
+        "drawOrder": "character first, seat sprite on top (depth +1), sort by bottom y",
+        "list": [
+          {
+            "id": "r1-l1",
+            "row": 1,
+            "side": "left",
+            "x": 88,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-l2",
+            "row": 1,
+            "side": "left",
+            "x": 120,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-l3",
+            "row": 1,
+            "side": "left",
+            "x": 152,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-l4",
+            "row": 1,
+            "side": "left",
+            "x": 184,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-l5",
+            "row": 1,
+            "side": "left",
+            "x": 216,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-l6",
+            "row": 1,
+            "side": "left",
+            "x": 248,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r1",
+            "row": 1,
+            "side": "right",
+            "x": 392,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r2",
+            "row": 1,
+            "side": "right",
+            "x": 424,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r3",
+            "row": 1,
+            "side": "right",
+            "x": 456,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r4",
+            "row": 1,
+            "side": "right",
+            "x": 488,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r5",
+            "row": 1,
+            "side": "right",
+            "x": 520,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r1-r6",
+            "row": 1,
+            "side": "right",
+            "x": 552,
+            "y": 262,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l1",
+            "row": 2,
+            "side": "left",
+            "x": 88,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l2",
+            "row": 2,
+            "side": "left",
+            "x": 120,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l3",
+            "row": 2,
+            "side": "left",
+            "x": 152,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l4",
+            "row": 2,
+            "side": "left",
+            "x": 184,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l5",
+            "row": 2,
+            "side": "left",
+            "x": 216,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-l6",
+            "row": 2,
+            "side": "left",
+            "x": 248,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r1",
+            "row": 2,
+            "side": "right",
+            "x": 392,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r2",
+            "row": 2,
+            "side": "right",
+            "x": 424,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r3",
+            "row": 2,
+            "side": "right",
+            "x": 456,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r4",
+            "row": 2,
+            "side": "right",
+            "x": 488,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r5",
+            "row": 2,
+            "side": "right",
+            "x": 520,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r2-r6",
+            "row": 2,
+            "side": "right",
+            "x": 552,
+            "y": 306,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l1",
+            "row": 3,
+            "side": "left",
+            "x": 88,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l2",
+            "row": 3,
+            "side": "left",
+            "x": 120,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l3",
+            "row": 3,
+            "side": "left",
+            "x": 152,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l4",
+            "row": 3,
+            "side": "left",
+            "x": 184,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l5",
+            "row": 3,
+            "side": "left",
+            "x": 216,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-l6",
+            "row": 3,
+            "side": "left",
+            "x": 248,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r1",
+            "row": 3,
+            "side": "right",
+            "x": 392,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r2",
+            "row": 3,
+            "side": "right",
+            "x": 424,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r3",
+            "row": 3,
+            "side": "right",
+            "x": 456,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r4",
+            "row": 3,
+            "side": "right",
+            "x": 488,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r5",
+            "row": 3,
+            "side": "right",
+            "x": 520,
+            "y": 350,
+            "facing": "up"
+          },
+          {
+            "id": "r3-r6",
+            "row": 3,
+            "side": "right",
+            "x": 552,
+            "y": 350,
+            "facing": "up"
+          }
+        ],
+        "seatedSheet": "sit-<name>.png, row 4 (up/back view), frame 0 (frame 1 = breath)"
+      },
+      "aisle": {
+        "x": 264,
+        "y": 206,
+        "w": 112,
+        "h": 162
+      },
+      "posterSlots": [
+        {
+          "x": 30,
+          "y": 50,
+          "w": 52,
+          "h": 80
+        },
+        {
+          "x": 558,
+          "y": 50,
+          "w": 52,
+          "h": 80
+        }
+      ],
+      "directorSpot": {
+        "x": 320,
+        "y": 238,
+        "facing": "up",
+        "note": "on the stage apron, left of the aisle centre line; can walk to the stage front"
+      },
+      "overlays": {
+        "screenGlow": {
+          "sheet": "cinema-room-glow-3f.png",
+          "frame": [
+            480,
+            150
+          ],
+          "at": [
+            80,
+            200
+          ],
+          "blend": "screen/add",
+          "note": "while the trailer plays, flicker 3 frames at ~8 fps"
+        },
+        "projectorBeam": {
+          "sheet": "cinema-projector-beam.png",
+          "frame": [
+            640,
+            200
+          ],
+          "at": [
+            0,
+            200
+          ],
+          "note": "optional faint beam from the back of the room to the screen"
+        },
+        "popcorn": {
+          "sheet": "cinema-room-popcorn-4f.png",
+          "frame": [
+            44,
+            20
+          ],
+          "at": [
+            23,
+            238
+          ]
+        }
+      }
+    }
+  }
+}

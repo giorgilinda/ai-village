@@ -18,7 +18,7 @@ describe('the village configuration', () => {
   });
 
   it('keeps the village as it was with the default settings', () => {
-    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio']);
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio', 'cinema']);
     expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
     expect(villageConfig.player.sheet).toBe('player-walk.png');
     expect(villageConfig.defaultLanguage).toBe('it');
@@ -253,6 +253,89 @@ describe('the radio director', () => {
       villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'radio' ? changed : one)) }, () => CALM_CONDITIONS).directors;
     expect(directors({ ...house, director: { ...house.director!, name: 'Eco' } }).find(({ id }) => id === 'radio')!.name).toBe('Eco');
     expect(directors({ ...house, shown: false }).some(({ id }) => id === 'radio')).toBe(false);
+  });
+});
+
+describe('the cinema house', () => {
+  const cinema = villageConfig.buildings.find(({ id }) => id === 'cinema')!;
+  const room = cinema.interior!;
+  const lumi = villageConfig.directors.find(({ id }) => id === 'cinema')!;
+  const solid = ({ x, y }: { x: number; y: number }) => room.walls.some((wall) => x >= wall.x && x < wall.x + wall.width && y >= wall.y && y < wall.y + wall.height);
+  const walked = (from: VillageState, x: number, y: number, ms: number): VillageState => {
+    let state = from;
+    for (let t = 0; t < ms; t += 50) state = step(villageConfig, state, [{ type: 'move', x, y }, { type: 'tick', dtMs: 50 }]);
+    return state;
+  };
+
+  it('has the pictures it names', () => {
+    const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
+    const { lights, searchlights } = cinema.decor!;
+    const pictures = [cinema.image, villageConfig.map.snow!.buildings.cinema!, room.image, room.screen!.image, lumi.sheet, searchlights!.animation.image];
+    pictures.push(...[...lights!, ...room.loops!].map(({ animation }) => animation.image), ...room.furniture!.map(({ image }) => image));
+    for (const name of pictures) expect(files, name).toContain(name);
+  });
+
+  it('has a path from its door that joins the long one', () => {
+    const { x, y, height } = areaRect(villageConfig, cinema.area);
+    const at = tileAt(villageConfig, { x: x + room.door.x + room.door.width / 2, y: y + height + 4 });
+    expect(isPaved(villageConfig, at)).toBe(true);
+    for (let column = at.column; column >= 15; column -= 1) expect(isPaved(villageConfig, { column, row: 41 })).toBe(true);
+  });
+
+  it('can be entered from its door and left again, with Lumi inside', () => {
+    const { x, y, height } = areaRect(villageConfig, cinema.area);
+    let state = createVillage(villageConfig, 'en', 1);
+    state = { ...state, player: { ...state.player, x: x + room.door.x + room.door.width / 2, y: y + height + villageConfig.feet / 2 } };
+    state = walked(state, 0, -1, 50);
+    expect(state.place).toBe('cinema');
+    expect(state.directors.find(({ id }) => id === 'cinema')!.place).toBe('cinema');
+
+    expect(walked(state, 0, 1, 500).place).toBeNull();
+  });
+
+  it('has 36 seats in three rows, which can be walked between but not through', () => {
+    expect(room.furniture).toHaveLength(36);
+    for (const { x, y } of room.furniture!) expect(solid({ x, y: y - 4 })).toBe(true);
+    for (const y of [278, 322]) expect(solid({ x: 100, y })).toBe(false);
+    expect(solid(room.entry)).toBe(false);
+    expect(solid(lumi.position)).toBe(false);
+  });
+
+  it.each([
+    [100, 278],
+    [230, 322],
+    [520, 278],
+  ])('has Lumi reach a player called from between the seat rows, at %i, %i', (x, y) => {
+    const start = createVillage(villageConfig, 'en', 1);
+    let state: VillageState = { ...start, place: 'cinema', player: { ...start.player, x, y }, follower: { ...start.follower, ...room.entry }, trail: [{ x, y }] };
+    state = step(villageConfig, state, [{ type: 'tapFollower' }, { type: 'prompt', prompt: 'call:cinema' }]);
+    const lumiNow = () => state.directors.find(({ id }) => id === 'cinema')!;
+    for (let ms = 0; ms < 20_000 && lumiNow().doing !== 'waiting'; ms += 50) state = step(villageConfig, state, [{ type: 'tick', dtMs: 50 }]);
+
+    expect(lumiNow().doing).toBe('waiting');
+    expect(Math.hypot(lumiNow().x - x, lumiNow().y - y)).toBeLessThanOrEqual(46);
+  });
+
+  it('has Lumi, who can be called and greets in both languages', () => {
+    expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
+    const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
+    expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Lumi');
+    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello']);
+    for (const language of ['it', 'en'] as const) {
+      expect(villageConfig.strings[language][lumi.chat.prompts[0]!.textKey]).toBeTruthy();
+      expect(villageConfig.strings[language]['building.cinema']).toBeTruthy();
+      expect(lumi.chat.replies('cinema-hello').text[language]).toMatch(/film/i);
+    }
+  });
+
+  it('can have its director renamed, and takes them with it when hidden', () => {
+    const house = defaultSettings.houses.find(({ id }) => id === 'cinema')!;
+    const village = (changed: typeof house) =>
+      villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'cinema' ? changed : one)) }, () => CALM_CONDITIONS);
+    expect(village({ ...house, director: { ...house.director!, name: 'Lux' } }).directors.find(({ id }) => id === 'cinema')!.name).toBe('Lux');
+    const hidden = village({ ...house, shown: false });
+    expect(hidden.directors.some(({ id }) => id === 'cinema')).toBe(false);
+    expect(hidden.buildings.some(({ id }) => id === 'cinema')).toBe(false);
   });
 });
 

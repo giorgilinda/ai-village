@@ -131,6 +131,10 @@ export interface BuildingDecor {
    * the speaker outside.
    */
   radio?: { dial: Overlay; playing: Overlay[]; speaker: OutdoorSpeaker };
+  /** Lights on the front that play all the time. */
+  lights?: Overlay[];
+  /** Beams in the sky over the house, seen as it gets dark. */
+  searchlights?: Overlay;
 }
 
 /** The fish's picture has a row of frames for each kind of koi, which all face right. */
@@ -147,7 +151,10 @@ export interface KoiPond {
 export interface BuildingConfig {
   id: string;
   area: TileArea;
-  /** As wide as the area, and no taller: a shorter picture stands on the area's bottom edge, where the door is. */
+  /**
+   * No taller than the area: a shorter picture stands on the area's bottom edge, where the door is. One wider than the
+   * area is centred on it, and overhangs both sides.
+   */
   image: ImageName;
   nameKey: TranslationKey;
   decor?: BuildingDecor;

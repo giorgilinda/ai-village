@@ -186,6 +186,8 @@ export class VillageScene extends Phaser.Scene {
   private readonly radioParts: Phaser.GameObjects.Sprite[] = [];
   private readonly speakers: { sprite: Phaser.GameObjects.Sprite; still: ImageName; playing: ImageName }[] = [];
   private radioHeard = false;
+  /** The beams over a cinema, as opaque as the night is dark. */
+  private readonly searchlights: Phaser.GameObjects.Sprite[] = [];
   /** The koi of the ponds outside, each swimming round its own. */
   private readonly koi: { sprite: Phaser.GameObjects.Sprite; pond: Pond; swim: Swim }[] = [];
   /** The directors' sitting figures, by director id, drawn in place of the walking ones while they rest. */
@@ -247,6 +249,7 @@ export class VillageScene extends Phaser.Scene {
       gate?.openImage,
       ...(fence ? FENCE_PIECES.map(fenceImage) : []),
       ...buildings.map((building) => building.image),
+      ...buildings.flatMap(({ interior }) => [interior?.screen?.image, ...new Set(interior?.furniture?.map(({ image }) => image))]),
     ];
     for (const name of stills) {
       if (name) this.load.image(name, assetUrl(name));
@@ -280,6 +283,7 @@ export class VillageScene extends Phaser.Scene {
       if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
       if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
       if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
+      for (const { animation } of interior.loops ?? []) sheet(animation.image, animation.frame.width, animation.frame.height);
       const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
       for (const animation of [interior.bowl?.animation, interior.pond?.animation, ...played]) {
         if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
@@ -294,7 +298,10 @@ export class VillageScene extends Phaser.Scene {
       }
     }
     for (const { decor } of buildings) {
-      const { instruments, koi, chime, radio } = decor ?? {};
+      const { instruments, koi, chime, radio, lights, searchlights } = decor ?? {};
+      for (const { animation } of [...(lights ?? []), ...(searchlights ? [searchlights] : [])]) {
+        sheet(animation.image, animation.frame.width, animation.frame.height);
+      }
       if (radio) {
         const { still, playing, snow, sound } = radio.speaker;
         for (const name of [still, snow.still]) this.load.image(name, assetUrl(name));
@@ -532,8 +539,8 @@ export class VillageScene extends Phaser.Scene {
     for (const building of this.config.buildings) {
       const image = snow.buildings[building.id];
       if (!image) continue;
-      const { x, y: top, height } = areaRect(this.config, building.area);
-      over(this.add.image(x, this.standingY(image, top, height), image).setOrigin(0).setDepth(OVER));
+      const { x, y } = this.pictureAt({ ...building, image });
+      over(this.add.image(x, y, image).setOrigin(0).setDepth(OVER));
     }
     if (square?.fountain) {
       const { x, y } = areaRect(this.config, square.fountain.area);
@@ -643,9 +650,9 @@ export class VillageScene extends Phaser.Scene {
   private drawBuildings(): void {
     for (const building of this.config.buildings) {
       const { x, y: top, width, height } = areaRect(this.config, building.area);
-      const y = this.standingY(building.image, top, height);
+      const picture = this.pictureAt(building);
       this.add
-        .image(x, y, building.image)
+        .image(picture.x, picture.y, building.image)
         .setOrigin(0)
         .setInteractive()
         .on('pointerdown', () => this.send({ type: 'tap', building: building.id }));
@@ -655,19 +662,15 @@ export class VillageScene extends Phaser.Scene {
         .setAlign('center')
         .setWordWrapWidth(width - 16);
       this.buildingNames.set(building.id, name);
-      this.drawDecor(building, x, y);
+      this.drawDecor(building, picture.x, picture.y);
     }
   }
 
-  /** The top of a picture that stands on the bottom edge of an area, as a shorter one does. */
-  private standingY(image: ImageName, top: number, height: number): number {
-    return top + height - this.textures.get(image).getSourceImage().height;
-  }
-
-  /** Where a building's picture begins, in map pixels: it stands on the bottom edge of its area. */
+  /** Where a building's picture begins, in map pixels: it stands on the bottom edge of its area, in the middle. */
   private pictureAt({ area, image }: BuildingConfig): Point {
-    const { x, y, height } = areaRect(this.config, area);
-    return { x, y: this.standingY(image, y, height) };
+    const { x, y, width, height } = areaRect(this.config, area);
+    const picture = this.textures.get(image).getSourceImage();
+    return { x: x + (width - picture.width) / 2, y: y + height - picture.height };
   }
 
   /** A figure sitting, to be shown in place of the walking one. */
@@ -774,6 +777,10 @@ export class VillageScene extends Phaser.Scene {
         for (const part of radio.playing) this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(-0.5).setVisible(false));
         this.addSound(radio.sound, origin, 0, sprite.depth);
       }
+      const { screen, furniture, loops } = interior;
+      if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
+      for (const { image, x, y } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(y);
+      for (const { animation, at } of loops ?? []) this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(-0.5);
       // Under the bowl and whoever walks about, over the room's own picture of the water.
       if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
       if (interior.mats) {
@@ -821,21 +828,26 @@ export class VillageScene extends Phaser.Scene {
   private drawDecor({ decor }: BuildingConfig, x: number, y: number): void {
     const { ambient, tile } = this.config.map;
     if (!ambient || !decor) return;
+    const over = ({ animation, at }: Overlay) => this.loop(animation, x + at.x, y + at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
     if (decor.chimney) {
       // Over the roof, which is drawn at the building's own depth.
       this.loop(ambient.smoke, x + decor.chimney.x, y + decor.chimney.y, 0.5, 1).setDepth(NAME_DEPTH - 2);
     }
     if (decor.instruments) this.drawInstruments(decor.instruments, x, y);
     if (decor.radio) {
-      const over = ({ animation, at }: Overlay) => this.loop(animation, x + at.x, y + at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
       const dial = over(decor.radio.dial);
       dial.anims.pause();
       this.radioDials.push(dial);
       for (const part of decor.radio.playing) this.radioParts.push(over(part).setVisible(false));
       this.drawSpeaker(decor.radio.speaker);
     }
+    decor.lights?.forEach(over);
+    if (decor.searchlights) {
+      // In the sky, over the night's dark and the roofs.
+      this.searchlights.push(over(decor.searchlights).setDepth(BIRD_DEPTH).setAlpha(this.dark));
+    }
     if (decor.koi) this.drawKoi(decor.koi, x, y);
-    if (decor.chime) this.loop(decor.chime.animation, x + decor.chime.at.x, y + decor.chime.at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
+    if (decor.chime) over(decor.chime);
     if (decor.flagpole) {
       const { column, row } = decor.flagpole;
       const foot = { x: column * tile + tile / 2, y: (row + 1) * tile };
@@ -1002,6 +1014,7 @@ export class VillageScene extends Phaser.Scene {
     const target = this.forcedNight === null ? darknessAt(this.conditions, Date.now()) : this.forcedNight ? 1 : 0;
     this.dark = darknessAfter(this.dark, target, deltaMs);
     for (const layer of [this.weatherLayer, ...this.windowLayers]) layer.setDark(this.dark);
+    for (const beam of this.searchlights) beam.setAlpha(this.dark);
     // Outdoors only: the rooms have lights of their own.
     this.nightLights.show(place === null ? lightAt(this.dark) : 0, this.cover >= 0.5);
     this.lastDeltaMs = deltaMs;

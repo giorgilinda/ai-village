@@ -1,4 +1,5 @@
 import { mockReplies, type ChatConfig } from './core/chat';
+import { CINEMA_QUESTIONS, cinemaReplies } from './core/cinema-talk';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { Instruments, ScreenLayout } from './core/instruments';
 import type { InteriorConfig, TableKit } from './core/interior';
@@ -16,6 +17,8 @@ const strings: VillageConfig['strings'] = {
     'building.weather': 'Casa del meteo',
     'building.spa': 'Casa del relax',
     'building.radio': 'Casa della radio',
+    'building.cinema': 'Cinema',
+    'prompt.cinema-hello': 'Ciao!',
     'radio.title': 'Radio',
     'radio.play': 'Ascolta',
     'radio.pause': 'Pausa',
@@ -110,6 +113,8 @@ const strings: VillageConfig['strings'] = {
     'building.weather': 'Weather house',
     'building.spa': 'Spa house',
     'building.radio': 'Radio house',
+    'building.cinema': 'Cinema',
+    'prompt.cinema-hello': 'Hello!',
     'radio.title': 'Radio',
     'radio.play': 'Play',
     'radio.pause': 'Pause',
@@ -216,6 +221,9 @@ const base: VillageBase = {
       // From the radio house's door to the long path.
       { column: 7, row: 40, columns: 2, rows: 3 },
       { column: 9, row: 41, columns: 5, rows: 2 },
+      // From the cinema's door to the long path.
+      { column: 21, row: 40, columns: 2, rows: 3 },
+      { column: 16, row: 41, columns: 5, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
       // The last stretch, as wide as the gate's opening.
       { column: 14, row: 55, columns: 3, rows: 5 },
@@ -259,7 +267,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png', cinema: 'cinema-house-snow-base.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -275,7 +283,7 @@ const base: VillageBase = {
         frame: { width: 24, height: 14 },
         at: [
           { x: 150, y: 1000, frame: 2 },
-          { x: 780, y: 1100, frame: 0 },
+          { x: 860, y: 1100, frame: 0 },
           { x: 200, y: 1400, frame: 1 },
           { x: 760, y: 1500, frame: 2 },
           { x: 70, y: 1000, frame: 0 },
@@ -293,7 +301,7 @@ const base: VillageBase = {
         { x: 80, y: 1104, size: 1, look: 2 },
         { x: 200, y: 1400, size: 2, look: 1 },
         { x: 820, y: 1000, size: 1, look: 3 },
-        { x: 700, y: 1200, size: 2, look: 0 },
+        { x: 700, y: 1420, size: 2, look: 0 },
         { x: 760, y: 1500, size: 0, look: 2 },
       ],
     },
@@ -374,6 +382,7 @@ const base: VillageBase = {
       ['weather-director-walk.png', 'nuvola'],
       ['eirene-walk.png', 'eirene'],
       ['radio-director-walk.png', 'radio'],
+      ['cinema-director-walk.png', 'cinema'],
     ].map(([walk, who]) => [walk, { holding: `pose-${who}-walk.png`, sit: `sit-${who}.png`, sitHolding: `pose-${who}-sit.png` }]),
   ),
   // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
@@ -612,6 +621,41 @@ const radioRoom: InteriorConfig = {
   },
 };
 
+/** The cinema's seats, three rows either side of the aisle: the bottom of each row, and the left seat of each side. */
+const SEAT_ROWS = [262, 306, 350];
+const SEAT_SIDES = [88, 392];
+const SEATS_PER_SIDE = 6;
+const SEAT_WIDTH = 32;
+
+/** In the room's own pixels, from the room's layout that came with the art. The way out is the doormat at the bottom. */
+const cinemaRoom: InteriorConfig = {
+  image: 'interior-cinema-house.png',
+  size: { width: 640, height: 384 },
+  // The double door in the front of the building, with a little room either side of it.
+  door: { x: 78, width: 36 },
+  entry: { x: 320, y: 336 },
+  exit: { x: 288, y: 360, width: 64, height: 24 },
+  walls: [
+    // The back wall with the screen and the stage, and the side walls, then the popcorn machine and the plants.
+    { x: 0, y: 0, width: 640, height: 214 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 18, y: 260, width: 54, height: 40 },
+    { x: 10, y: 300, width: 50, height: 68 },
+    { x: 584, y: 300, width: 46, height: 68 },
+    // The backs of the seats, leaving the aisle and the room between the rows to walk in.
+    ...SEAT_ROWS.flatMap((y) => SEAT_SIDES.map((x) => ({ x: x - SEAT_WIDTH / 2, y: y - 12, width: SEATS_PER_SIDE * SEAT_WIDTH, height: 12 }))),
+  ],
+  screen: { image: 'cinema-screen-standby.png', at: { x: 176, y: 28 } },
+  // Red seats, with a blue row in the middle.
+  furniture: SEAT_ROWS.flatMap((y, row) =>
+    SEAT_SIDES.flatMap((left) =>
+      Array.from({ length: SEATS_PER_SIDE }, (_, seat) => ({ image: row === 1 ? 'cinema-seat-blue.png' : 'cinema-seat.png', x: left + seat * SEAT_WIDTH, y })),
+    ),
+  ),
+  loops: [overlay('cinema-room-popcorn-4f.png', 44, 20, 6, 23, 238)],
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -747,6 +791,38 @@ export const defaultSettings: VillageSettings = {
       // In front of the mixing desk. An aria is a song for one voice, and air is what carries it.
       director: { name: 'Aria', sheet: 'radio-director-walk.png', width: 32, height: 48, position: { x: 360, y: 248 } },
     },
+    {
+      id: 'cinema',
+      // Below the square, on the east side, across the long path from the radio house. The picture is 16 pixels wider
+      // than the area and centred on it.
+      area: { column: 19, row: 34, columns: 6, rows: 6 },
+      image: 'cinema-house-base.png',
+      nameKey: 'building.cinema',
+      interior: cinemaRoom,
+      // The ticket booth's window, and the glass of the two doors.
+      litWindows: [
+        { x: 23, y: 140, width: 26, height: 23 },
+        { x: 87, y: 148, width: 14, height: 13 },
+        { x: 110, y: 148, width: 14, height: 13 },
+      ],
+      // On the sign and the cornice, and under the eaves.
+      perches: [
+        { x: 104, y: 15 },
+        { x: 40, y: 71 },
+        { x: 168, y: 71 },
+        { x: 34, y: 88, hang: true },
+        { x: 174, y: 88, hang: true },
+      ],
+      decor: {
+        // The neon of the sign and the bulbs under the awning.
+        lights: [overlay('cinema-house-neon-2f.png', 76, 20, 2, 66, 29), overlay('cinema-house-bulbs-4f.png', 112, 8, 6, 50, 123)],
+        // From the two lamps on the roof.
+        searchlights: overlay('cinema-house-beams-8f.png', 208, 96, 4, 0, -37),
+      },
+      shown: true,
+      // In front of the screen. Lumi comes from lumen, light.
+      director: { name: 'Lumi', sheet: 'cinema-director-walk.png', width: 32, height: 48, position: { x: 320, y: 238 } },
+    },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
@@ -774,5 +850,9 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     replies: radioReplies(radioNews),
     quizPrompt: 'radio-quiz',
   };
-  return applySettings({ ...base, chats: { weather, spa, radio } }, settings);
+  const cinema: ChatConfig = {
+    prompts: promptsFor(CINEMA_QUESTIONS),
+    replies: cinemaReplies(),
+  };
+  return applySettings({ ...base, chats: { weather, spa, radio, cinema } }, settings);
 }
