@@ -3,6 +3,7 @@ import {
   areaRect,
   isPaved,
   lawnAt,
+  speakerDistance,
   step,
   tileArea,
   tileAt,
@@ -12,6 +13,7 @@ import {
   type BuildingConfig,
   type ImageName,
   type KoiPond,
+  type OutdoorSpeaker,
   type Overlay,
   type Point,
   type Seated,
@@ -134,9 +136,12 @@ export interface Overlays {
   /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
    * Answers whether a breathing session is being done, for the player to lie on a mat. */
   showSpa: (place: string | null) => boolean;
-  /** Called on every frame with the room, and whether quiet is wanted; answers whether the radio is being heard. */
-  showRadio: (place: string | null, quiet: boolean) => boolean;
-  /** The radio in its room has been tapped. */
+  /**
+   * Called on every frame with the room, whether quiet is wanted and how far the speaker is; answers whether the radio is
+   * being heard.
+   */
+  showRadio: (place: string | null, quiet: boolean, distance: number) => boolean;
+  /** A speaker of the radio's, indoors or out, has been tapped. */
   openRadio: () => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
@@ -283,7 +288,13 @@ export class VillageScene extends Phaser.Scene {
     }
     for (const { decor } of buildings) {
       const { instruments, koi, chime, radio } = decor ?? {};
-      for (const { animation } of radio ? [radio.dial, ...radio.playing] : []) sheet(animation.image, animation.frame.width, animation.frame.height);
+      if (radio) {
+        const { still, playing, snow, sound } = radio.speaker;
+        for (const name of [still, snow.still]) this.load.image(name, assetUrl(name));
+        for (const { animation } of [radio.dial, ...radio.playing, ...sound, { animation: playing }, { animation: snow.playing }]) {
+          sheet(animation.image, animation.frame.width, animation.frame.height);
+        }
+      }
       if (koi) sheet(koi.image, koi.frame.width, koi.frame.height);
       if (chime) sheet(chime.animation.image, chime.animation.frame.width, chime.animation.frame.height);
       if (!instruments) continue;
@@ -748,16 +759,9 @@ export class VillageScene extends Phaser.Scene {
       const { fire, instruments, bowl, pond, radio } = interior;
       if (radio) {
         const { still, playing, at } = radio.speaker;
-        // Sorted by its foot, so that whoever walks behind it is hidden by it.
-        const height = playing.frame.height;
-        const sprite = this.loop(playing, origin + at.x, at.y, 0, 0).setDepth(at.y + height);
-        sprite.stop().setTexture(still);
-        sprite.setInteractive().on('pointerdown', () => this.overlays.openRadio());
-        this.speakers.push({ sprite, still, playing: playing.image });
+        const sprite = this.addSpeaker(still, playing, origin + at.x, at.y);
         for (const part of radio.playing) this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(-0.5).setVisible(false));
-        for (const part of radio.sound) {
-          this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(sprite.depth + 0.01).setVisible(false));
-        }
+        this.addSound(radio.sound, origin, 0, sprite.depth);
       }
       // Under the bowl and whoever walks about, over the room's own picture of the water.
       if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
@@ -817,6 +821,7 @@ export class VillageScene extends Phaser.Scene {
       dial.anims.pause();
       this.radioDials.push(dial);
       for (const part of decor.radio.playing) this.radioParts.push(over(part).setVisible(false));
+      this.drawSpeaker(decor.radio.speaker);
     }
     if (decor.koi) this.drawKoi(decor.koi, x, y);
     if (decor.chime) this.loop(decor.chime.animation, x + decor.chime.at.x, y + decor.chime.at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
@@ -828,6 +833,31 @@ export class VillageScene extends Phaser.Scene {
       // The flag hangs from the ball at the top of the pole, streaming to the right.
       this.loop(ambient.flag, foot.x, top + FLAG_DROP, 0, 0).setDepth(foot.y);
     }
+  }
+
+  /** A speaker with its top left corner here, sorted by its foot, so that whoever walks behind it is hidden by it. */
+  private addSpeaker(still: ImageName, playing: Animation, x: number, y: number): Phaser.GameObjects.Sprite {
+    const sprite = this.loop(playing, x, y, 0, 0).setDepth(y + playing.frame.height);
+    sprite.stop().setTexture(still);
+    sprite.setInteractive().on('pointerdown', () => this.overlays.openRadio());
+    this.speakers.push({ sprite, still, playing: playing.image });
+    return sprite;
+  }
+
+  /** What comes out of a speaker while it plays, just in front of it. */
+  private addSound(sound: readonly Overlay[], x: number, y: number, depth: number): void {
+    for (const { animation, at } of sound) {
+      this.radioParts.push(this.loop(animation, x + at.x, y + at.y, 0, 0).setDepth(depth + 2 * OVER).setVisible(false));
+    }
+  }
+
+  /** The speaker outside a radio house, with its snowy self over it, as the buildings have. */
+  private drawSpeaker({ area, still, playing, snow, sound }: OutdoorSpeaker): void {
+    const { x, y: top, height } = areaRect(this.config, area);
+    const y = top + height - playing.frame.height;
+    const sprite = this.addSpeaker(still, playing, x, y);
+    this.snowLayers.push(this.addSpeaker(snow.still, snow.playing, x, y).setDepth(sprite.depth + OVER).disableInteractive());
+    this.addSound(sound, x, y, sprite.depth);
   }
 
   /** The gauges of a weather house, laid over its art where the art leaves them bare. */
@@ -962,6 +992,6 @@ export class VillageScene extends Phaser.Scene {
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro.
-    this.showPlaying(this.overlays.showRadio(place, breathing));
+    this.showPlaying(this.overlays.showRadio(place, breathing, speakerDistance(this.config, place, player)));
   }
 }

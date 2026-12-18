@@ -4,7 +4,7 @@ import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
 import { SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
-import { areaRect, createVillage, isPaved, step, tileAt, type VillageEvent, type VillageState } from './core/village';
+import { areaRect, createVillage, isPaved, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
 
 const villageConfig = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
 
@@ -166,6 +166,8 @@ describe('the radio house', () => {
     const { speaker, playing, sound } = room.radio!;
     const { dial, playing: front } = radio.decor!.radio!;
     const pictures = [radio.image, villageConfig.map.snow!.buildings.radio!, room.image, speaker.still, speaker.playing.image, ...[...playing, ...sound, dial, ...front].map(({ animation }) => animation.image)];
+    const outside = radio.decor!.radio!.speaker;
+    pictures.push(outside.still, outside.playing.image, outside.snow.still, outside.snow.playing.image, ...outside.sound.map(({ animation }) => animation.image));
     for (const name of pictures) expect(files, name).toContain(name);
   });
 
@@ -186,6 +188,30 @@ describe('the radio house', () => {
     const { at, playing } = room.radio!.speaker;
     const foot = { x: at.x + playing.frame.width / 2, y: at.y + playing.frame.height - 8 };
     expect(room.walls.some((wall) => foot.x >= wall.x && foot.x < wall.x + wall.width && foot.y >= wall.y && foot.y < wall.y + wall.height)).toBe(true);
+  });
+
+  it('has a speaker outside, clear of the house and the paths, that is in the way', () => {
+    const { speaker } = radio.decor!.radio!;
+    const house = areaRect(villageConfig, radio.area);
+    const spot = areaRect(villageConfig, speaker.area);
+    expect(spot.x).toBeGreaterThanOrEqual(house.x + house.width);
+    expect(isPaved(villageConfig, tileAt(villageConfig, spot))).toBe(false);
+
+    // Walking up into it from the lawn below gets no further than its foot.
+    const start = createVillage(villageConfig, 'en', 1);
+    const below = { x: spot.x + spot.width / 2, y: spot.y + spot.height + villageConfig.feet };
+    let state: VillageState = { ...start, player: { ...start.player, ...below } };
+    for (let ms = 0; ms < 1000; ms += 50) state = step(villageConfig, state, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.player.y).toBeCloseTo(spot.y + spot.height + villageConfig.feet / 2);
+  });
+
+  it('is heard by the distance from the speaker: from nowhere off it in its own room, and from far off in any other', () => {
+    const spot = areaRect(villageConfig, radio.decor!.radio!.speaker.area);
+    const foot = { x: spot.x + spot.width / 2, y: spot.y + spot.height };
+    expect(speakerDistance(villageConfig, null, foot)).toBe(0);
+    expect(speakerDistance(villageConfig, null, { x: foot.x + 30, y: foot.y + 40 })).toBe(50);
+    expect(speakerDistance(villageConfig, 'radio', room.entry)).toBe(0);
+    expect(speakerDistance(villageConfig, 'spa', room.entry)).toBe(Infinity);
   });
 
   it('has every word of the radio panel in both languages', () => {

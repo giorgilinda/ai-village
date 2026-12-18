@@ -310,7 +310,8 @@
       #spa output {
         font-size: 22px;
       }
-      /* The radio's controls: a card at the top right of its room, opened by tapping the speaker. */
+      /* The radio's controls: a card at the top right, opened by tapping a speaker. It stops short of the joystick,
+         scrolling on a screen too low for it. */
       #radio {
         position: fixed;
         z-index: 1;
@@ -319,7 +320,11 @@
         display: flex;
         flex-direction: column;
         gap: 8px;
+        box-sizing: border-box;
         width: 220px;
+        max-height: calc(100dvh - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        overflow-y: auto;
+        touch-action: pan-y;
         padding: 12px;
         border-radius: 12px;
         background: #fff;
@@ -368,6 +373,37 @@
       #radio p:empty {
         display: none;
       }
+      /* While walking about: play and volume, along the top beside the settings button, far from the joystick. */
+      #radio-bar {
+        position: fixed;
+        top: calc(8px + env(safe-area-inset-top));
+        left: calc(60px + env(safe-area-inset-left));
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 44px;
+        padding-right: 10px;
+        border-radius: 22px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+      }
+      #radio-bar[hidden] {
+        display: none;
+      }
+      #radio-bar button {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        background: none;
+        font-size: 20px;
+        color: #222;
+      }
+      #radio-bar input {
+        width: 80px;
+        height: 44px;
+        margin: 0;
+        touch-action: none;
+      }
       /* A phone held sideways: use the width, so the prompts fit one row and the history gets room. */
       @media (max-height: 500px) {
         #chat {
@@ -412,6 +448,7 @@
     </section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
+    <div id="radio-bar" role="group" aria-label="Radio" hidden></div>
     <section id="settings" role="dialog" aria-labelledby="settings-title" hidden></section>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>

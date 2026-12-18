@@ -102,6 +102,17 @@ export interface Overlay {
   at: Point;
 }
 
+/** A speaker standing on the ground by a radio house, still or playing, and as snow lies on it. */
+export interface OutdoorSpeaker {
+  /** The tiles under it, which are solid; the picture stands on their bottom edge and rises above them. */
+  area: TileArea;
+  still: ImageName;
+  playing: Animation;
+  snow: { still: ImageName; playing: Animation };
+  /** What comes out of it while it plays, from the picture's top left corner. */
+  sound: Overlay[];
+}
+
 /** What a building has, drawn over and beside it. Each is only drawn for a building that has it. */
 export interface BuildingDecor {
   /** Where smoke rises from the chimney: its top, in map pixels from the top left of the building. */
@@ -114,8 +125,11 @@ export interface BuildingDecor {
   koi?: KoiPond;
   /** A wind chime hung from the eave: its top left corner, from the top left of the building's picture. */
   chime?: { animation: Animation; at: Point };
-  /** The front of a radio house: the needle of its dial, which moves while the radio plays, and what else shows only then. */
-  radio?: { dial: Overlay; playing: Overlay[] };
+  /**
+   * The front of a radio house: the needle of its dial, which moves while the radio plays, what else shows only then, and
+   * the speaker outside.
+   */
+  radio?: { dial: Overlay; playing: Overlay[]; speaker: OutdoorSpeaker };
 }
 
 /** The fish's picture has a row of frames for each kind of koi, which all face right. */
@@ -583,6 +597,7 @@ function solidAreas({ buildings, map }: VillageConfig): TileArea[] {
   return [
     ...buildings.map((building) => building.area),
     ...buildings.flatMap(({ decor }) => (decor?.flagpole ? [tileArea(decor.flagpole)] : [])),
+    ...buildings.flatMap(({ decor }) => (decor?.radio ? [decor.radio.speaker.area] : [])),
     ...(fountain ? [fountain.area] : []),
     ...(map.trees?.at.map(tileArea) ?? []),
     ...(map.snow?.snowmen.at.map(tileArea) ?? []),
@@ -671,6 +686,18 @@ function advanceAlong(
     if (distance < 0 && from[axis] - half >= far - TOUCHING) to = Math.max(to, far + half);
   }
   return clamp(to, half, map[side] - half);
+}
+
+/**
+ * How far the player is from the radio's speaker, in map pixels, for how loud it is heard: nothing in the radio's own
+ * room, and farther than anywhere from any other room.
+ */
+export function speakerDistance(config: VillageConfig, place: string | null, player: Point): number {
+  const house = config.buildings.find(({ decor }) => decor?.radio);
+  if (!house) return Infinity;
+  if (place !== null) return place === house.id ? 0 : Infinity;
+  const spot = areaRect(config, house.decor!.radio!.speaker.area);
+  return Math.hypot(player.x - (spot.x + spot.width / 2), player.y - (spot.y + spot.height));
 }
 
 /** The map pixels a tile area covers; x and y are its top left corner. */

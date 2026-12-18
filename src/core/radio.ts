@@ -25,6 +25,18 @@ const OFFERED = 10;
 const DEFAULT_VOLUME = 0.7;
 const KEY = 'ai-village.radio';
 
+/** Full this near the speaker, in map pixels, and down to the quietest from this far. */
+const FULL_WITHIN = 64;
+const QUIETEST_FROM = 640;
+/** The share of the chosen volume that is left however far the player goes. */
+const QUIETEST = 0.15;
+
+/** The share of the chosen volume that is heard this far from the speaker; never none. */
+export function loudnessAt(distance: number): number {
+  const gone = Math.min(1, Math.max(0, (distance - FULL_WITHIN) / (QUIETEST_FROM - FULL_WITHIN)));
+  return 1 - gone * (1 - QUIETEST);
+}
+
 export function stationsUrl(server: string, { latitude, longitude }: { latitude: number; longitude: number }): string {
   // More than are offered are asked for, to make up for repeats and streams that are left out.
   const query = `geo_lat=${latitude}&geo_long=${longitude}&geo_distance=${DISTANCE_M}&order=clickcount&reverse=true&hidebroken=true&is_https=true&limit=${OFFERED * 4}`;

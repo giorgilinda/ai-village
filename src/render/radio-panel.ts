@@ -1,25 +1,26 @@
-import { findStations, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Station } from '../core/radio';
+import { findStations, loudnessAt, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Station } from '../core/radio';
 import { make } from './make';
 import { onPress } from './on-press';
 import { setText } from './set-text';
 
 export interface RadioPanelOptions {
   panel: HTMLElement;
-  /** The building whose room the panel belongs to. */
-  building: string;
+  /** The play button and the volume that are at hand while the panel is shut. */
+  bar: HTMLElement;
   /** Whose stations are offered. */
   city: string;
   text: (key: string) => string;
 }
 
 export interface RadioPanel {
-  /** The radio has been tapped. */
+  /** A speaker has been tapped. */
   open(): void;
   /**
-   * Called on every frame with the room the player is in; `quiet` holds the music back. The stream plays on wherever
-   * the player goes, the panel only shows in the radio's room. Answers whether the radio is being heard.
+   * Called on every frame with the room the player is in and how far they are from the speaker; `quiet` holds the music
+   * back. The stream plays on wherever the player goes, fainter with distance; the panel shuts as they go in or out of a
+   * room. Answers whether the radio is being heard.
    */
-  show(place: string | null, quiet: boolean): boolean;
+  show(place: string | null, quiet: boolean, distance: number): boolean;
 }
 
 /** A stream that has said nothing for this long is given up on. */
@@ -34,7 +35,7 @@ const getJson = (url: string): Promise<unknown> =>
   });
 
 /** The radio itself, an audio element of the page's, and the HTML controls for it. */
-export function createRadioPanel({ panel, building, city, text }: RadioPanelOptions): RadioPanel {
+export function createRadioPanel({ panel, bar, city, text }: RadioPanelOptions): RadioPanel {
   const audio = new Audio();
   const memory = radioStore(() => window.localStorage);
   /** What is kept for the next visit: the last station heard, not one only preselected. */
@@ -48,6 +49,10 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
   let found = false;
   let searching = false;
   let opened = false;
+  /** Where the player was in the last frame. */
+  let where: string | null = null;
+  /** The share of the chosen volume heard from where the player is. */
+  let loudness = 1;
 
   const top = make('header', panel);
   const title = make('strong', top);
@@ -59,16 +64,31 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
   const list = make('select', chooser);
   const toggle = make('button', panel);
   toggle.type = 'button';
-  const loudness = make('label', panel);
-  const volumeCaption = make('span', loudness);
-  const volume = make('input', loudness);
-  volume.type = 'range';
-  volume.min = '0';
-  volume.max = '1';
-  volume.step = '0.05';
-  volume.value = String(state.volume);
+  const slider = (parent: HTMLElement): HTMLInputElement => {
+    const input = make('input', parent);
+    input.type = 'range';
+    input.min = '0';
+    input.max = '1';
+    input.step = '0.05';
+    input.value = String(state.volume);
+    input.addEventListener('input', () => dispatch({ type: 'volume', volume: Number(input.value) }));
+    return input;
+  };
+  const volumeLabel = make('label', panel);
+  const volumeCaption = make('span', volumeLabel);
+  const volume = slider(volumeLabel);
   const status = make('p', panel);
   status.setAttribute('role', 'status');
+
+  const barToggle = make('button', bar);
+  barToggle.type = 'button';
+  const barVolume = slider(bar);
+
+  /** The panel while it is open, and otherwise the bar, once there is a station to play and no quiet is wanted. */
+  const showControls = (): void => {
+    panel.hidden = !opened;
+    bar.hidden = opened || state.station === null || state.held;
+  };
 
   const wait = (): void => {
     window.clearTimeout(patience);
@@ -77,7 +97,7 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
 
   /** Brings the audio element into line with what the radio should be doing. */
   const sync = (): void => {
-    audio.volume = state.volume;
+    audio.volume = state.volume * loudness;
     const wanted = sounding(state) ? state.station!.url : null;
     // A failed stream has been let go, so asking again tries it afresh.
     if (wanted === tuned) return;
@@ -105,6 +125,10 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
     setText(volumeCaption, text('radio.volume'));
     setText(toggle, text(state.on ? 'radio.pause' : 'radio.play'));
     toggle.disabled = state.station === null;
+    setText(barToggle, state.on ? '⏸' : '▶');
+    barToggle.setAttribute('aria-label', text(state.on ? 'radio.pause' : 'radio.play'));
+    barVolume.setAttribute('aria-label', text('radio.volume'));
+    volume.value = barVolume.value = String(state.volume);
     list.disabled = stations.length === 0;
     if (state.station) list.value = state.station.url;
     const note = searching ? 'radio.searching' : state.status === 'loading' || state.status === 'failed' ? `radio.${state.status}` : null;
@@ -121,6 +145,7 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
     }
     sync();
     draw();
+    showControls();
   };
 
   const fill = (): void => {
@@ -169,10 +194,10 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
     if (tuned !== null && audio.paused && !audio.ended && !audio.error) dispatch({ type: 'pause' });
   });
 
-  onPress(toggle, () => dispatch({ type: state.on ? 'pause' : 'play' }));
+  for (const button of [toggle, barToggle]) onPress(button, () => dispatch({ type: state.on ? 'pause' : 'play' }));
   onPress(close, () => {
     opened = false;
-    panel.hidden = true;
+    showControls();
   });
   list.addEventListener('change', () => {
     const station = stations.find(({ url }) => url === list.value);
@@ -181,21 +206,28 @@ export function createRadioPanel({ panel, building, city, text }: RadioPanelOpti
     // Choosing a station is asking to hear it.
     if (!state.on) dispatch({ type: 'play' });
   });
-  volume.addEventListener('input', () => dispatch({ type: 'volume', volume: Number(volume.value) }));
+
+  // A remembered station can be played at once, from the bar.
+  draw();
+  showControls();
 
   return {
     open() {
       opened = true;
       search();
       draw();
-      panel.hidden = false;
+      showControls();
     },
-    show(place, quiet) {
-      if (place !== building) {
+    show(place, quiet, distance) {
+      if (place !== where) {
+        where = place;
         opened = false;
-        panel.hidden = true;
-      } else {
-        panel.hidden = !opened;
+        showControls();
+      }
+      const heard = loudnessAt(distance);
+      if (heard !== loudness) {
+        loudness = heard;
+        audio.volume = state.volume * loudness;
       }
       dispatch({ type: 'hold', held: quiet });
       return state.status === 'playing' && !state.held;

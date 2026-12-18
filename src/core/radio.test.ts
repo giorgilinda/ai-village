@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACKUP_STATIONS, findStations, radioStep, radioStore, sounding, startRadio, stationsFrom, stationsUrl, type RadioEvent, type RadioState, type Station } from './radio';
+import { BACKUP_STATIONS, findStations, loudnessAt, radioStep, radioStore, sounding, startRadio, stationsFrom, stationsUrl, type RadioEvent, type RadioState, type Station } from './radio';
 
 const station = (name: string): Station => ({ name, url: `https://radio.example/${name}` });
 
@@ -130,5 +130,18 @@ describe('what the radio remembers', () => {
       expect(radioStore(() => memory(stored)).load()).toEqual({ station: null, volume: 0.7 });
     }
     expect(radioStore(() => null).load()).toEqual({ station: null, volume: 0.7 });
+  });
+});
+
+describe('how loud the radio is at a distance from the speaker', () => {
+  it('is full beside it, and fades as the player walks away', () => {
+    expect(loudnessAt(0)).toBe(1);
+    expect(loudnessAt(64)).toBe(1);
+    expect(loudnessAt(300)).toBeLessThan(loudnessAt(150));
+    expect(loudnessAt(150)).toBeLessThan(1);
+  });
+
+  it('never goes silent, however far', () => {
+    for (const distance of [700, 5000, Infinity]) expect(loudnessAt(distance)).toBeCloseTo(0.15);
   });
 });

@@ -544,6 +544,11 @@ const overlay = (image: string, width: number, height: number, framesPerSecond: 
   at: { x, y },
 });
 
+/** The radio's speaker, the same size indoors and out. */
+const speakerArt = (image: string) => ({ image, frame: { width: 64, height: 96 }, framesPerSecond: 8 });
+/** The waves and the notes that come out of a speaker whose top left corner is here. */
+const speakerSound = (x: number, y: number) => [overlay('radio-speaker-waves-4f.png', 120, 88, 4, x - 28, y + 3), overlay('radio-notes-12f.png', 96, 84, 12, x - 16, y - 60)];
+
 /** In the room's own pixels. The way out is the doormat at the bottom. */
 const radioRoom: InteriorConfig = {
   image: 'interior-radio-house.png',
@@ -566,9 +571,8 @@ const radioRoom: InteriorConfig = {
     { x: 584, y: 300, width: 46, height: 68 },
   ],
   radio: {
-    speaker: { still: 'radio-speaker.png', playing: { image: 'radio-speaker-play-4f.png', frame: { width: 64, height: 96 }, framesPerSecond: 8 }, at: { x: 524, y: 204 } },
-    // The waves and the notes that come out of the speaker.
-    sound: [overlay('radio-speaker-waves-4f.png', 120, 88, 4, 496, 207), overlay('radio-notes-12f.png', 96, 84, 12, 508, 144)],
+    speaker: { still: 'radio-speaker.png', playing: speakerArt('radio-speaker-play-4f.png'), at: { x: 524, y: 204 } },
+    sound: speakerSound(524, 204),
     // The sign on the wall, the record on the turntable and the meter on the desk.
     playing: [
       overlay('radio-room-onair-2f.png', 76, 44, 2, 282, 12),
@@ -699,6 +703,14 @@ export const defaultSettings: VillageSettings = {
           dial: overlay('radio-house-dial-8f.png', 40, 40, 3, 128, 111),
           // The sign over the door and the light at the top of the mast.
           playing: [overlay('radio-house-onair-2f.png', 45, 15, 2, 74, 102), overlay('radio-house-beacon-2f.png', 16, 16, 1, 144, -3)],
+          // On the lawn to the right of the house, short of the lamps along the long path.
+          speaker: {
+            area: { column: 11, row: 39, columns: 2, rows: 1 },
+            still: 'radio-speaker.png',
+            playing: speakerArt('radio-speaker-play-4f.png'),
+            snow: { still: 'radio-speaker-snow.png', playing: speakerArt('radio-speaker-snow-play-4f.png') },
+            sound: speakerSound(0, 0),
+          },
         },
       },
       shown: true,

@@ -54,7 +54,7 @@ const showSpa = createSpaPanel({
 const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
   ? createRadioPanel({
       panel: document.getElementById('radio')!,
-      building: 'radio',
+      bar: document.getElementById('radio-bar')!,
       city: saved.weather.city,
       text: (key) => villageConfig.strings[language][key] ?? key,
     })
@@ -62,7 +62,7 @@ const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showChat,
   showSpa,
-  showRadio: (place, quiet) => radio?.show(place, quiet) ?? false,
+  showRadio: (place, quiet, distance) => radio?.show(place, quiet, distance) ?? false,
   openRadio: () => radio?.open(),
   weather,
   city: saved.weather.city,
