@@ -2,8 +2,9 @@ import { mockReplies, type ChatConfig } from './core/chat';
 import { CINEMA_QUESTIONS, cinemaReplies } from './core/cinema-talk';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { Instruments, ScreenLayout } from './core/instruments';
-import type { InteriorConfig, TableKit } from './core/interior';
-import type { VillageConfig } from './core/village';
+import type { InteriorConfig, Seat, TableKit } from './core/interior';
+import { LIBRARY_QUESTIONS, libraryReplies } from './core/library-talk';
+import type { VillageConfig, Facing } from './core/village';
 import type { SpaConfig } from './core/spa';
 import { SPA_QUESTIONS, spaReplies } from './core/spa-talk';
 import { RADIO_QUESTIONS, radioReplies, SILENT_RADIO, type RadioNews } from './core/radio-talk';
@@ -18,6 +19,8 @@ const strings: VillageConfig['strings'] = {
     'building.spa': 'Casa del relax',
     'building.radio': 'Casa della radio',
     'building.cinema': 'Cinema',
+    'building.library': 'Biblioteca',
+    'prompt.library-hello': 'Ciao!',
     'prompt.cinema-hello': 'Ciao!',
     'prompt.cinema-showing': 'Cosa danno?',
     'prompt.cinema-trailer': 'Consigliami un trailer',
@@ -140,6 +143,8 @@ const strings: VillageConfig['strings'] = {
     'building.spa': 'Spa house',
     'building.radio': 'Radio house',
     'building.cinema': 'Cinema',
+    'building.library': 'Library',
+    'prompt.library-hello': 'Hello!',
     'prompt.cinema-hello': 'Hello!',
     'prompt.cinema-showing': 'What is showing?',
     'prompt.cinema-trailer': 'Recommend a trailer',
@@ -276,6 +281,9 @@ const base: VillageBase = {
       // From the cinema's door to the long path.
       { column: 21, row: 40, columns: 2, rows: 3 },
       { column: 16, row: 41, columns: 5, rows: 2 },
+      // From the library's door to the long path.
+      { column: 7, row: 53, columns: 2, rows: 3 },
+      { column: 9, row: 54, columns: 5, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
       // The last stretch, as wide as the gate's opening.
       { column: 14, row: 55, columns: 3, rows: 5 },
@@ -319,7 +327,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png', cinema: 'cinema-house-snow-base.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png', cinema: 'cinema-house-snow-base.png', library: 'library-house-snow-base.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -435,6 +443,7 @@ const base: VillageBase = {
       ['eirene-walk.png', 'eirene'],
       ['radio-director-walk.png', 'radio'],
       ['cinema-director-walk.png', 'cinema'],
+      ['library-director-walk.png', 'library'],
     ].map(([walk, who]) => [walk, { holding: `pose-${who}-walk.png`, sit: `sit-${who}.png`, sitHolding: `pose-${who}-sit.png` }]),
   ),
   // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
@@ -748,6 +757,60 @@ const cinemaRoom: InteriorConfig = {
   ],
 };
 
+/** The library's chairs at the reading table and its armchairs, each at the middle of its bottom edge. */
+const libraryChairs = [
+  ...[84, 144].map((x) => ({ image: 'chair-north.png', x, y: 258 })),
+  ...[84, 144].map((x) => ({ image: 'chair-south.png', x, y: 316 })),
+  ...[518, 606].map((x) => ({ image: 'library-armchair.png', x, y: 340 })),
+];
+
+/** How each kind is sat in: the way the sitter looks, and where the figure and the walk to it are, up from the chair. */
+const librarySitting: Record<string, { facing: Facing; walkTo: number; figure: number; depth: number }> = {
+  // As at the meeting table: just over a chair, and just under one whose back is towards the viewer.
+  'chair-north.png': { facing: 'down', walkTo: 4, figure: 2, depth: 0.1 },
+  'chair-south.png': { facing: 'up', walkTo: 6, figure: 13, depth: -0.1 },
+  'library-armchair.png': { facing: 'down', walkTo: 28, figure: 0, depth: 0.1 },
+};
+
+const librarySeats: Seat[] = libraryChairs.map(({ image, x, y }) => {
+  const { facing, walkTo, figure, depth } = librarySitting[image]!;
+  return { at: { x, y: y - walkTo }, facing, figure: { x, y: y - figure, depth: y + depth } };
+});
+
+/** In the room's own pixels, from the room's layout that came with the art. The way out is the doormat at the bottom. */
+const libraryRoom: InteriorConfig = {
+  image: 'interior-library-house.png',
+  size: { width: 640, height: 384 },
+  // The double door in the front of the building, with a little room either side of it.
+  door: { x: 86, width: 36 },
+  entry: { x: 320, y: 336 },
+  exit: { x: 288, y: 360, width: 64, height: 24 },
+  walls: [
+    // The back wall and the side walls, then the desk, the card catalogue and the globe, the reading table, the small
+    // table between the armchairs, and the plants. The armchairs are not solid, as the right one, between that table and
+    // the plant, can only be reached over its back.
+    { x: 0, y: 0, width: 640, height: 166 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 240, y: 176, width: 160, height: 40 },
+    { x: 440, y: 170, width: 76, height: 40 },
+    { x: 190, y: 176, width: 34, height: 38 },
+    { x: 48, y: 262, width: 132, height: 38 },
+    { x: 548, y: 300, width: 30, height: 44 },
+    { x: 21, y: 322, width: 26, height: 48 },
+    { x: 597, y: 322, width: 26, height: 48 },
+  ],
+  // The big window between the bookshelves, under the clock.
+  windows: [{ x: 264, y: 36, width: 112, height: 112 }],
+  visitSeats: librarySeats,
+  furniture: libraryChairs,
+  // The glow of the lamps on the desk and on the reading table.
+  loops: [
+    { x: 260, y: 176 },
+    { x: 162, y: 264 },
+  ].map(({ x, y }) => ({ ...overlay('library-room-lamp-glow-2f.png', 44, 34, 2, x - 22, y - 17), blend: 'add' as const })),
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -920,6 +983,37 @@ export const defaultSettings: VillageSettings = {
       // In front of the screen. Lumi comes from lumen, light.
       director: { name: 'Lumi', sheet: 'cinema-director-walk.png', width: 32, height: 48, position: { x: 320, y: 238 } },
     },
+    {
+      id: 'library',
+      // Below the radio house, on the west side, with a path of its own to the long one. The picture is 16 pixels wider
+      // than the area and centred on it.
+      area: { column: 5, row: 47, columns: 6, rows: 6 },
+      image: 'library-house-base.png',
+      nameKey: 'building.library',
+      interior: libraryRoom,
+      // The two tall windows, and the fanlight over the doors.
+      litWindows: [
+        { x: 26, y: 106, width: 22, height: 50 },
+        { x: 163, y: 106, width: 22, height: 50 },
+        { x: 92, y: 117, width: 25, height: 15, round: true },
+      ],
+      // On the roofs either side of the gable, and under their eaves.
+      perches: [
+        { x: 40, y: 63 },
+        { x: 168, y: 63 },
+        { x: 20, y: 88, hang: true },
+        { x: 188, y: 88, hang: true },
+      ],
+      decor: {
+        lights: [
+          // The owl on the roof, which blinks now and then.
+          { animation: { image: 'library-house-owl-2f.png', frame: { width: 14, height: 20 }, framesPerSecond: 7, sequence: [1, 0, 0, 0, 0, 0, 0, 0] }, at: { x: 97, y: 22 } },
+        ],
+      },
+      shown: true,
+      // In front of the desk. Clio is the muse of history.
+      director: { name: 'Clio', sheet: 'library-director-walk.png', width: 32, height: 48, position: { x: 320, y: 236 } },
+    },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
@@ -954,5 +1048,9 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     pickPrompt: 'cinema-trailer',
     cinemasPrompt: 'cinema-nearby',
   };
-  return applySettings({ ...base, chats: { weather, spa, radio, cinema } }, settings);
+  const library: ChatConfig = {
+    prompts: promptsFor(LIBRARY_QUESTIONS),
+    replies: libraryReplies(),
+  };
+  return applySettings({ ...base, chats: { weather, spa, radio, cinema, library } }, settings);
 }

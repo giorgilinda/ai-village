@@ -903,7 +903,10 @@ export class VillageScene extends Phaser.Scene {
       const { screen, furniture, loops } = interior;
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
       for (const { image, x, y } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(y);
-      for (const { animation, at } of loops ?? []) this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(-0.5);
+      for (const { animation, at, blend } of loops ?? []) {
+        const sprite = this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(-0.5);
+        if (blend) sprite.setBlendMode(Phaser.BlendModes.ADD);
+      }
       for (const { animation, at, blend } of interior.projectionLights ?? []) {
         const light = this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(PROJECTION_LIGHT_DEPTH).setVisible(false);
         if (blend) light.setBlendMode(Phaser.BlendModes.SCREEN);
@@ -1032,9 +1035,9 @@ export class VillageScene extends Phaser.Scene {
 
   /** A sprite that plays all the frames of its image, over and over. */
   private loop(animation: Animation, x: number, y: number, originX: number, originY: number): Phaser.GameObjects.Sprite {
-    const { image, framesPerSecond } = animation;
+    const { image, framesPerSecond, sequence } = animation;
     if (!this.anims.exists(image)) {
-      this.anims.create({ key: image, frames: this.anims.generateFrameNumbers(image, {}), frameRate: framesPerSecond, repeat: -1 });
+      this.anims.create({ key: image, frames: this.anims.generateFrameNumbers(image, sequence ? { frames: sequence } : {}), frameRate: framesPerSecond, repeat: -1 });
     }
     return this.add.sprite(x, y, image).setOrigin(originX, originY).play(image);
   }

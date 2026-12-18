@@ -221,7 +221,7 @@ export interface InteriorConfig {
    */
   furniture?: (Point & { image: ImageName })[];
   /** What else in the room is always moving. */
-  loops?: Overlay[];
+  loops?: (Overlay & { blend?: 'add' })[];
   /** The light there is in the room only while something is projected on its screen. */
   projectionLights?: (Overlay & { blend?: 'screen' })[];
   /**

@@ -25,7 +25,7 @@ describe('the village configuration', () => {
   });
 
   it('keeps the village as it was with the default settings', () => {
-    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio', 'cinema']);
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio', 'cinema', 'library']);
     expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
     expect(villageConfig.player.sheet).toBe('player-walk.png');
     expect(villageConfig.defaultLanguage).toBe('it');
@@ -344,7 +344,7 @@ describe('the cinema house', () => {
     const visited = new Set<string>();
     const seats = new Set<string>();
     let state = outOfTheWay(3);
-    for (let ms = 0; ms < 1_200_000; ms += 100) {
+    for (let ms = 0; ms < 2_400_000; ms += 100) {
       state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
       for (const one of state.directors) {
         if (one.id === 'cinema' || one.place !== 'cinema') continue;
@@ -355,7 +355,7 @@ describe('the cinema house', () => {
       const taken = Object.values(state.sitting).map(({ figure }) => `${figure.x},${figure.y}`);
       expect(new Set(taken).size).toBe(taken.length);
     }
-    expect(visited).toEqual(new Set(['weather', 'spa', 'radio']));
+    expect(visited).toEqual(new Set(['weather', 'spa', 'radio', 'library']));
     // Every seat in the house can be sat in, and more than a few of them are.
     expect(room.visitSeats!.map(({ figure: { x, y } }) => ({ x, y }))).toEqual(room.furniture!.map(({ x, y }) => ({ x, y })));
     expect(seats.size).toBeGreaterThan(5);
@@ -365,13 +365,13 @@ describe('the cinema house', () => {
   it('is one of the houses the directors wander into, none of them holding more than two visitors', () => {
     const visited = new Map(villageConfig.buildings.map(({ id }) => [id, new Set<string>()]));
     let state = outOfTheWay(3);
-    for (let ms = 0; ms < 1_200_000; ms += 100) {
+    for (let ms = 0; ms < 2_400_000; ms += 100) {
       state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
       const inside = state.directors.filter((one) => one.doing === 'resting' && one.visit && one.visit.building === one.place);
       for (const { id, place } of inside) visited.get(place!)!.add(id);
       for (const house of visited.keys()) expect(inside.filter(({ place }) => place === house).length).toBeLessThanOrEqual(2);
     }
-    const roaming = ['weather', 'spa', 'radio', 'cinema'];
+    const roaming = ['weather', 'spa', 'radio', 'cinema', 'library'];
     for (const [house, who] of visited) expect([...who].sort()).toEqual(roaming.filter((id) => id !== house).sort());
   }, 30_000);
 
@@ -686,12 +686,12 @@ describe('the meeting table of the town hall', () => {
 
   it('gets every director to their seat round a player already sitting at the head', () => {
     // The west head, which the way to the far seats would otherwise go straight through.
-    const atHead = ticks(inHall({ x: 208, y: 273 }), 0.1, [{ type: 'move', x: 0, y: 0 }]);
+    const atHead = ticks(inHall({ x: 176, y: 273 }), 0.1, [{ type: 'move', x: 0, y: 0 }]);
     expect(atHead.sitting.player).toBeDefined();
 
     const state = ticks(atHead, 90, callAll);
 
-    for (const id of ['weather', 'spa', 'radio']) {
+    for (const id of ['weather', 'spa', 'radio', 'cinema', 'library']) {
       expect(state.directors.find((director) => director.id === id)!.doing, id).toBe('seated');
     }
   });
@@ -706,7 +706,7 @@ describe('the meeting table of the town hall', () => {
 
   it('sits the player who walks into the west head, with the chief of staff at the east one, until they move', () => {
     // Level with the chair and left of it, then walking right until the table stops them.
-    const walking = ticks(inHall({ x: 180, y: 273 }), 1, [{ type: 'move', x: 1, y: 0 }]);
+    const walking = ticks(inHall({ x: 148, y: 273 }), 1, [{ type: 'move', x: 1, y: 0 }]);
     expect(walking.sitting).toEqual({});
 
     const sat = ticks(walking, 0.1, [{ type: 'move', x: 0, y: 0 }]);
@@ -749,5 +749,80 @@ describe('the spots where visitors stand', () => {
       expect(Math.hypot(at.x - resident.x, at.y - resident.y)).toBeGreaterThan(32);
       expect(routeTo(body, entry, at, walls, size, villageConfig.map.tile)).not.toBeNull();
     }
+  });
+});
+
+describe('the library house', () => {
+  const library = villageConfig.buildings.find(({ id }) => id === 'library')!;
+  const room = library.interior!;
+  const clio = villageConfig.directors.find(({ id }) => id === 'library')!;
+  const solid = ({ x, y }: { x: number; y: number }) => room.walls.some((wall) => x >= wall.x && x < wall.x + wall.width && y >= wall.y && y < wall.y + wall.height);
+  /** The player in the room, standing here, with Matt by the door. */
+  const inside = (at: { x: number; y: number }): VillageState => {
+    const start = createVillage(villageConfig, 'en', 1);
+    return { ...start, place: 'library', player: { ...start.player, ...at }, follower: { ...start.follower, ...room.entry }, trail: [at] };
+  };
+
+  it('has the pictures it names', () => {
+    const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
+    const poses = villageConfig.poses![clio.sheet]!;
+    const pictures = [library.image, villageConfig.map.snow!.buildings.library!, room.image, clio.sheet, poses.holding, poses.sit, poses.sitHolding];
+    pictures.push(...[...library.decor!.lights!, ...room.loops!].map(({ animation }) => animation.image), ...room.furniture!.map(({ image }) => image));
+    for (const name of pictures) expect(files, name).toContain(name);
+  });
+
+  it('stands clear of everything else, with a path from its door that joins the long one', () => {
+    const { x, y, height } = areaRect(villageConfig, library.area);
+    const at = tileAt(villageConfig, { x: x + room.door.x + room.door.width / 2, y: y + height + 4 });
+    expect(isPaved(villageConfig, at)).toBe(true);
+    for (let column = at.column; column <= 14; column += 1) expect(isPaved(villageConfig, { column, row: 54 })).toBe(true);
+    const { puddles, snow } = villageConfig.map;
+    const house = areaRect(villageConfig, library.area);
+    for (const spot of [...puddles!.at, ...snow!.piles.at]) {
+      expect(spot.x > house.x && spot.x < house.x + house.width && spot.y > house.y && spot.y < house.y + house.height).toBe(false);
+    }
+  });
+
+  it('can be entered from its door and left again, with Clio inside', () => {
+    const { x, y, height } = areaRect(villageConfig, library.area);
+    let state = createVillage(villageConfig, 'en', 1);
+    state = { ...state, player: { ...state.player, x: x + room.door.x + room.door.width / 2, y: y + height + villageConfig.feet / 2 } };
+    state = step(villageConfig, state, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.place).toBe('library');
+    expect(state.directors.find(({ id }) => id === 'library')!.place).toBe('library');
+
+    for (let ms = 0; ms < 500; ms += 50) state = step(villageConfig, state, [{ type: 'move', x: 0, y: 1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.place).toBeNull();
+    expect(solid(room.entry)).toBe(false);
+    expect(solid(clio.position)).toBe(false);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5])('has a way from the door to seat %i, where the player sits', (index) => {
+    const seat = room.visitSeats![index]!;
+    expect(solid(seat.at)).toBe(false);
+    expect(routeTo({ width: 32, height: villageConfig.feet }, room.entry, seat.at, room.walls, room.size, villageConfig.map.tile)).not.toBeNull();
+    expect(step(villageConfig, inside(seat.at), [{ type: 'tick', dtMs: 50 }]).sitting.player).toEqual(seat);
+  });
+
+  it('has Clio, who can be called and greets in both languages', () => {
+    expect(clio).toMatchObject({ name: 'Clio', place: 'library', sheet: 'library-director-walk.png' });
+    const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
+    expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Clio');
+    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello']);
+    for (const language of ['it', 'en'] as const) {
+      expect(villageConfig.strings[language][clio.chat.prompts[0]!.textKey]).toBeTruthy();
+      expect(villageConfig.strings[language]['building.library']).toBeTruthy();
+      expect(clio.chat.replies('library-hello').text[language]).toBeTruthy();
+    }
+  });
+
+  it('can be renamed, and goes when the house is hidden', () => {
+    const house = defaultSettings.houses.find(({ id }) => id === 'library')!;
+    const village = (changed: typeof house) =>
+      villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'library' ? changed : one)) }, () => CALM_CONDITIONS);
+    expect(village({ ...house, director: { ...house.director!, name: 'Saga' } }).directors.find(({ id }) => id === 'library')!.name).toBe('Saga');
+    const hidden = village({ ...house, shown: false });
+    expect(hidden.directors.some(({ id }) => id === 'library')).toBe(false);
+    expect(hidden.buildings.some(({ id }) => id === 'library')).toBe(false);
   });
 });

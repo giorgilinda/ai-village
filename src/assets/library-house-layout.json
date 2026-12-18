@@ -1,0 +1,175 @@
+{
+  "rooms": {
+    "library-house": {
+      "size": [
+        640,
+        384
+      ],
+      "walkable": {
+        "x": 12,
+        "y": 166,
+        "w": 616,
+        "h": 202
+      },
+      "door": {
+        "x": 288,
+        "y": 360,
+        "w": 64,
+        "h": 24
+      },
+      "spawn": {
+        "x": 320,
+        "y": 336
+      },
+      "solids": [
+        {
+          "name": "desk",
+          "x": 240,
+          "y": 176,
+          "w": 160,
+          "h": 40
+        },
+        {
+          "name": "catalogue",
+          "x": 440,
+          "y": 170,
+          "w": 76,
+          "h": 40
+        },
+        {
+          "name": "globe",
+          "x": 190,
+          "y": 176,
+          "w": 34,
+          "h": 38
+        },
+        {
+          "name": "table",
+          "x": 48,
+          "y": 262,
+          "w": 132,
+          "h": 38
+        },
+        {
+          "name": "side-table",
+          "x": 548,
+          "y": 300,
+          "w": 30,
+          "h": 44
+        },
+        {
+          "name": "armchair-1",
+          "x": 496,
+          "y": 296,
+          "w": 44,
+          "h": 16
+        },
+        {
+          "name": "armchair-2",
+          "x": 584,
+          "y": 296,
+          "w": 44,
+          "h": 16
+        },
+        {
+          "name": "plant-left",
+          "x": 21,
+          "y": 322,
+          "w": 26,
+          "h": 48
+        },
+        {
+          "name": "plant-right",
+          "x": 597,
+          "y": 322,
+          "w": 26,
+          "h": 48
+        }
+      ],
+      "directorSpot": {
+        "x": 320,
+        "y": 196,
+        "facing": "down",
+        "note": "stands BEHIND the desk (draw the desk above her, sort by bottom y); fallback spot in front: (320, 236)"
+      },
+      "tableSeats": [
+        {
+          "x": 84,
+          "y": 258,
+          "chair": "chair-north.png",
+          "facing": "down"
+        },
+        {
+          "x": 144,
+          "y": 258,
+          "chair": "chair-north.png",
+          "facing": "down"
+        },
+        {
+          "x": 84,
+          "y": 316,
+          "chair": "chair-south.png",
+          "facing": "up"
+        },
+        {
+          "x": 144,
+          "y": 316,
+          "chair": "chair-south.png",
+          "facing": "up"
+        }
+      ],
+      "armchairs": [
+        {
+          "x": 518,
+          "y": 340,
+          "sprite": "library-armchair.png",
+          "facing": "down",
+          "note": "draw the chair first, then the seated character (sit-<name>.png, row 1, frame 0) on top, same anchor"
+        },
+        {
+          "x": 606,
+          "y": 340,
+          "sprite": "library-armchair.png",
+          "facing": "down"
+        }
+      ],
+      "overlays": {
+        "clockHand": {
+          "sprite": "library-clock-hand.png",
+          "size": [
+            3,
+            12
+          ],
+          "pivot": [
+            1,
+            11
+          ],
+          "at": [
+            320,
+            16
+          ],
+          "note": "centre of the clock; rotate it from the real time or from the reading timer"
+        },
+        "lampGlow": {
+          "sheet": "library-room-lamp-glow-2f.png",
+          "frame": [
+            44,
+            34
+          ],
+          "centres": [
+            [
+              260,
+              176
+            ],
+            [
+              162,
+              264
+            ]
+          ],
+          "blend": "add",
+          "note": "two desk lamps; centre the glow on each lamp head"
+        }
+      }
+    }
+  }
+}

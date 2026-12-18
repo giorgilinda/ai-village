@@ -98,6 +98,8 @@ export interface Animation {
   image: ImageName;
   frame: Size;
   framesPerSecond: number;
+  /** The frames to play, in this order, counted from 0; all of them, as they lie, without it. */
+  sequence?: number[];
 }
 
 /** A loop of frames drawn over a picture, at the top left corner of the frame in the picture's pixels. */
