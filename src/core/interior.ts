@@ -185,6 +185,8 @@ export interface InteriorConfig {
    * else moves in the room while it plays.
    */
   radio?: { speaker: { still: ImageName; playing: Animation; at: Point }; playing: Overlay[]; sound: Overlay[] };
+  /** A room where the radio is not heard. */
+  silent?: boolean;
   /** A picture on the screen of a theatre room, at its top left corner. */
   screen?: { image: ImageName; at: Point };
   /**

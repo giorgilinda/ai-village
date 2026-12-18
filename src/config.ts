@@ -646,6 +646,7 @@ const cinemaRoom: InteriorConfig = {
     // The backs of the seats, leaving the aisle and the room between the rows to walk in.
     ...SEAT_ROWS.flatMap((y) => SEAT_SIDES.map((x) => ({ x: x - SEAT_WIDTH / 2, y: y - 12, width: SEATS_PER_SIDE * SEAT_WIDTH, height: 12 }))),
   ],
+  silent: true,
   screen: { image: 'cinema-screen-standby.png', at: { x: 176, y: 28 } },
   // Red seats, with a blue row in the middle.
   furniture: SEAT_ROWS.flatMap((y, row) =>

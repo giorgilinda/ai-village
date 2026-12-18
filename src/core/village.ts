@@ -707,6 +707,11 @@ export function speakerDistance(config: VillageConfig, place: string | null, pla
   return Math.hypot(player.x - (spot.x + spot.width / 2), player.y - (spot.y + spot.height));
 }
 
+/** Whether the radio is to go quiet: for a breathing session, and in a room that has no radio in it. */
+export function radioMakesWay(config: VillageConfig, place: string | null, breathing: boolean): boolean {
+  return breathing || (findBuilding(config, place ?? undefined)?.interior?.silent ?? false);
+}
+
 /** The map pixels a tile area covers; x and y are its top left corner. */
 export function areaRect({ map }: VillageConfig, area: TileArea): Rect {
   return {

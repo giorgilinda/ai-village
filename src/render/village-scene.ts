@@ -3,6 +3,7 @@ import {
   areaRect,
   isPaved,
   lawnAt,
+  radioMakesWay,
   speakerDistance,
   step,
   tileArea,
@@ -1025,7 +1026,7 @@ export class VillageScene extends Phaser.Scene {
     this.fetchQuestion();
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
-    // The radio makes way for the breathing, not for the pomodoro.
-    this.showPlaying(this.overlays.showRadio(place, breathing, speakerDistance(this.config, place, player)));
+    // The radio makes way for the breathing, not for the pomodoro, and is not heard in the cinema.
+    this.showPlaying(this.overlays.showRadio(place, radioMakesWay(this.config, place, breathing), speakerDistance(this.config, place, player)));
   }
 }

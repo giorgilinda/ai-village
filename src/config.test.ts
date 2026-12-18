@@ -4,7 +4,7 @@ import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
 import { SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
-import { areaRect, createVillage, isPaved, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
+import { areaRect, createVillage, isPaved, radioMakesWay, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
 
 const villageConfig = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
 
@@ -273,6 +273,13 @@ describe('the cinema house', () => {
     const pictures = [cinema.image, villageConfig.map.snow!.buildings.cinema!, room.image, room.screen!.image, lumi.sheet, searchlights!.animation.image];
     pictures.push(...[...lights!, ...room.loops!].map(({ animation }) => animation.image), ...room.furniture!.map(({ image }) => image));
     for (const name of pictures) expect(files, name).toContain(name);
+  });
+
+  it('has no radio in it, though the other rooms and the village do', () => {
+    expect(radioMakesWay(villageConfig, 'cinema', false)).toBe(true);
+    for (const place of [null, 'town-hall', 'weather', 'spa', 'radio']) expect(radioMakesWay(villageConfig, place, false), String(place)).toBe(false);
+    // As before, a breathing session quietens it wherever it is.
+    expect(radioMakesWay(villageConfig, 'spa', true)).toBe(true);
   });
 
   it('has a path from its door that joins the long one', () => {
