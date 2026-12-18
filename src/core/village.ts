@@ -27,7 +27,7 @@ import type { FirefliesConfig } from './fireflies';
 import type { PuddleSize } from './puddles';
 import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
-import { meeting, sameSeat, type InteriorConfig, type Meeting, type Seat } from './interior';
+import { isSeat, meeting, sameSeat, sameSpot, type InteriorConfig, type Meeting, type Seat, type Spot } from './interior';
 import { clearBetween, follow } from './follower';
 import type { FootprintsConfig } from './footprints';
 import type { Instruments } from './instruments';
@@ -565,15 +565,25 @@ function watchOf(config: VillageConfig, state: VillageState): Watch {
     exit: (building) => interior(building).exit,
     seat: (building, director) => seatOf(config, building, director),
     visits: (visitor) => {
-      const taken = state.directors.flatMap(({ id, visit }) => (id !== visitor && visit ? [visit] : []));
+      const others = state.directors.filter(({ id }) => id !== visitor);
       // The seats of the room the player is in that they and the chief of staff sit on.
       const ours = [state.sitting[PLAYER], state.sitting[FOLLOWER]].filter((seat) => seat !== undefined);
-      return config.buildings.flatMap(({ id: building, interior }) =>
-        (interior?.visitSeats ?? [])
-          .filter((seat) => !taken.some((other) => other.building === building && sameSeat(other.seat, seat)))
-          .filter((seat) => building !== state.place || !ours.some((our) => sameSeat(our, seat)))
-          .map((seat) => ({ building, seat })),
-      );
+      const most = config.wander?.visit?.most ?? 0;
+      return config.buildings.flatMap(({ id: building, interior }) => {
+        // Visitors on their way in, and those still inside, such as on their way out.
+        const guests = others.filter(({ visit, place, home }) => visit?.building === building || (place === building && home !== building));
+        if (guests.length >= most) return [];
+        // At a meeting table, their own chair.
+        const chair = seatOf(config, building, visitor);
+        const spots = [...(interior?.visitSeats ?? []), ...(interior?.visitSpots ?? []), ...(chair ? [chair] : [])];
+        // Somewhere to stand is not free with anyone on it.
+        const standers = [...others.filter(({ place }) => place === building), ...(building === state.place ? [state.player, state.follower] : [])];
+        const stoodOn = ({ at }: Spot) => standers.some(({ x, y }) => Math.abs(at.x - x) < config.player.width && Math.abs(at.y - y) < config.feet);
+        return spots
+          .filter((spot) => !guests.some(({ visit }) => visit?.building === building && sameSpot(visit.spot, spot)))
+          .filter((spot) => (isSeat(spot) ? building !== state.place || !ours.some((our) => sameSeat(our, spot)) : !stoodOn(spot)))
+          .map((spot) => ({ building, spot }));
+      });
     },
   };
   return { place: state.place, player: { ...state.player, width: config.player.width, height: config.feet }, places };
@@ -886,7 +896,12 @@ function talkingToName(state: VillageState): string {
 function facingOf(config: VillageConfig, state: VillageState, director: DirectorState): Facing {
   // One sitting at the table does not turn in their chair.
   if (director.doing === 'seated') return director.facing;
-  if (!state.chatOpen || state.talkingTo !== director.id) return roams(config, director) ? director.facing : 'down';
+  if (!state.chatOpen || state.talkingTo !== director.id) {
+    // A visitor who has turned to talk turns back.
+    const { doing, visit, place } = director;
+    if (doing === 'resting' && visit && place === visit.building) return visit.spot.facing;
+    return roams(config, director) ? director.facing : 'down';
+  }
   return facingToward(director, state.player);
 }
 

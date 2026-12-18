@@ -52,6 +52,18 @@ export interface Seat {
   figure: Point & { depth: number };
 }
 
+/** A place in a room to go to, and the way to look there: a seat, or somewhere to stand. */
+export type Spot = Pick<Seat, 'at' | 'facing'>;
+
+export function isSeat(spot: Spot): spot is Seat {
+  return 'figure' in spot;
+}
+
+/** Whether two spots are the same one of a room. */
+export function sameSpot(a: Spot, b: Spot): boolean {
+  return a.at.x === b.at.x && a.at.y === b.at.y;
+}
+
 /** Whether two seats are the same one of a room: their figures are drawn in one place. */
 export function sameSeat(a: Seat, b: Seat): boolean {
   return a.figure.x === b.figure.x && a.figure.y === b.figure.y;
@@ -179,8 +191,13 @@ export interface InteriorConfig {
   windows?: Rect[];
   /** The posters drawn on the walls, left to right, which the films showing cover. */
   posterFrames?: Rect[];
-  /** The seats the player, the chief of staff and a director who drops in may take; a room with none is not visited. */
+  /** The seats the player, the chief of staff and a director who drops in may take. */
   visitSeats?: Seat[];
+  /**
+   * Where a director who drops in may stand. They may also take their own chair at a meeting table; a room with no
+   * table, seats or spots is not visited.
+   */
+  visitSpots?: Spot[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
   /** The moving parts of a weather room. */

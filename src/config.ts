@@ -465,8 +465,8 @@ const base: VillageBase = {
     patienceMs: 5000,
     giveUpMs: 60000,
     near: 44,
-    // Now and then a stroll ends in the cinema.
-    visit: { chance: 0.25, stay: { min: 8000, max: 20000 } },
+    // Now and then a stroll ends in another director's house.
+    visit: { chance: 0.25, stay: { min: 8000, max: 20000 }, most: 2 },
   },
   strings,
 };
@@ -579,6 +579,12 @@ const weatherRoom: InteriorConfig = {
   ],
   // The glass of the window in the back wall, inside its frame.
   windows: [{ x: 468, y: 34, width: 102, height: 84 }],
+  // Under the screen, by the window and by the globe.
+  visitSpots: [
+    { at: { x: 250, y: 204 }, facing: 'down' },
+    { at: { x: 500, y: 204 }, facing: 'down' },
+    { at: { x: 92, y: 236 }, facing: 'down' },
+  ],
   instruments: {
     screen: weatherScreen,
     needle: { image: 'weather-room-needle-5f.png', frame: { width: 40, height: 40 }, at: { x: 110, y: 38 } },
@@ -618,6 +624,12 @@ const spaRoom: InteriorConfig = {
     { x: 450, y: 180, width: 172, height: 120 },
     { x: 10, y: 296, width: 52, height: 72 },
     { x: 588, y: 300, width: 44, height: 68 },
+  ],
+  // By the koi bath, the rolled mats and the towels.
+  visitSpots: [
+    { at: { x: 426, y: 244 }, facing: 'down' },
+    { at: { x: 150, y: 208 }, facing: 'down' },
+    { at: { x: 96, y: 240 }, facing: 'down' },
   ],
   // On the mat, in front of the low table.
   bowl: { animation: { image: 'singing-bowl-4f.png', frame: { width: 28, height: 18 }, framesPerSecond: 4 }, at: { x: 307, y: 240 } },
@@ -662,6 +674,12 @@ const radioRoom: InteriorConfig = {
     { x: 524, y: 278, width: 64, height: 28 },
     { x: 10, y: 300, width: 50, height: 68 },
     { x: 584, y: 300, width: 46, height: 68 },
+  ],
+  // By the turntable, the mixing desk and the speaker.
+  visitSpots: [
+    { at: { x: 90, y: 220 }, facing: 'down' },
+    { at: { x: 240, y: 236 }, facing: 'down' },
+    { at: { x: 492, y: 296 }, facing: 'down' },
   ],
   radio: {
     speaker: { still: 'radio-speaker.png', playing: speakerArt('radio-speaker-play-4f.png'), at: { x: 524, y: 204 } },

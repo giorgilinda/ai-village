@@ -4,9 +4,16 @@ import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
 import { HANDFULS, handfulImage, SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
+import { routeTo } from './core/route';
 import { areaRect, createVillage, isPaved, radioMakesWay, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
 
 const villageConfig = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
+
+/** A village with the player in a corner: standing in the square, they would be in the directors' way for good. */
+const outOfTheWay = (seed: number): VillageState => {
+  const start = createVillage(villageConfig, 'en', seed);
+  return { ...start, player: { ...start.player, x: 80, y: 80 } };
+};
 
 describe('the village configuration', () => {
   it('names every building in both languages', () => {
@@ -336,7 +343,7 @@ describe('the cinema house', () => {
   it('is dropped in on by the other directors, who sit in one free seat or another', () => {
     const visited = new Set<string>();
     const seats = new Set<string>();
-    let state = createVillage(villageConfig, 'en', 3);
+    let state = outOfTheWay(3);
     for (let ms = 0; ms < 1_200_000; ms += 100) {
       state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
       for (const one of state.directors) {
@@ -355,6 +362,19 @@ describe('the cinema house', () => {
     for (const seat of seats) expect(room.furniture!.map(({ x, y }) => `${x},${y}`)).toContain(seat);
   }, 30_000);
 
+  it('is one of the houses the directors wander into, none of them holding more than two visitors', () => {
+    const visited = new Map(villageConfig.buildings.map(({ id }) => [id, new Set<string>()]));
+    let state = outOfTheWay(3);
+    for (let ms = 0; ms < 1_200_000; ms += 100) {
+      state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
+      const inside = state.directors.filter((one) => one.doing === 'resting' && one.visit && one.visit.building === one.place);
+      for (const { id, place } of inside) visited.get(place!)!.add(id);
+      for (const house of visited.keys()) expect(inside.filter(({ place }) => place === house).length).toBeLessThanOrEqual(2);
+    }
+    const roaming = ['weather', 'spa', 'radio', 'cinema'];
+    for (const [house, who] of visited) expect([...who].sort()).toEqual(roaming.filter((id) => id !== house).sort());
+  }, 30_000);
+
   describe('its seats, for the player', () => {
     // The seats of the left side, by their place along the row, in the middle row unless said.
     const seat = (place: number, row = 306) => room.visitSeats!.find(({ figure }) => figure.x === 88 + place * 32 && figure.y === row)!;
@@ -369,7 +389,7 @@ describe('the cinema house', () => {
         trail: [spot],
         directors: start.directors.map((one) => {
           const taken = others[one.id];
-          return taken ? { ...one, place: 'cinema', doing: 'resting', ms: 60_000, ...taken.at, visit: { building: 'cinema', seat: taken } } : one;
+          return taken ? { ...one, place: 'cinema', doing: 'resting', ms: 60_000, ...taken.at, visit: { building: 'cinema', spot: taken } } : one;
         }),
       };
     };
@@ -404,7 +424,7 @@ describe('the cinema house', () => {
       const walking: VillageState = {
         ...start,
         directors: start.directors.map((one) =>
-          one.id === 'weather' ? { ...one, place: 'cinema', doing: 'strolling', legs: 1, ...room.entry, visit: { building: 'cinema', seat: seat(2) } } : one,
+          one.id === 'weather' ? { ...one, place: 'cinema', doing: 'strolling', legs: 1, ...room.entry, visit: { building: 'cinema', spot: seat(2) } } : one,
         ),
       };
       let state = walking;
@@ -707,5 +727,27 @@ describe('the sitting and holding art', () => {
       for (const name of [...Object.values(poses!), SITTING_PHONE]) expect(files, name).toContain(name);
     }
     for (const item of HANDFULS) expect(files).toEqual(expect.arrayContaining([handfulImage(item), handfulImage(item, true)]));
+  });
+});
+
+describe('the spots where visitors stand', () => {
+  const rooms = villageConfig.buildings.filter(({ interior }) => interior?.visitSpots);
+
+  it('are in the weather, spa and radio rooms', () => {
+    expect(rooms.map(({ id }) => id)).toEqual(['weather', 'spa', 'radio']);
+  });
+
+  it.each(rooms)('are clear of what is solid in the $id room, and can be walked to from its door', ({ id, interior }) => {
+    const { walls, size, entry, visitSpots } = interior!;
+    const body = { width: 32, height: villageConfig.feet };
+    const resident = villageConfig.directors.find((one) => one.id === id)!.position;
+    for (const { at } of visitSpots!) {
+      for (const wall of walls) {
+        const clear = at.x + 16 <= wall.x || wall.x + wall.width <= at.x - 16 || at.y + 8 <= wall.y || wall.y + wall.height <= at.y - 8;
+        expect(clear).toBe(true);
+      }
+      expect(Math.hypot(at.x - resident.x, at.y - resident.y)).toBeGreaterThan(32);
+      expect(routeTo(body, entry, at, walls, size, villageConfig.map.tile)).not.toBeNull();
+    }
   });
 });

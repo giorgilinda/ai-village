@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { callPrompts, type DirectorState } from './directors';
-import type { InteriorConfig } from './interior';
+import { meeting, type InteriorConfig } from './interior';
 import { areaRect, createVillage, step, type VillageConfig, type VillageEvent, type VillageState } from './village';
 
 const strings = {
@@ -337,7 +337,7 @@ describe('a director dropping in on a house', () => {
   const visited: VillageConfig = {
     ...config,
     buildings: [...config.buildings, { id: 'hall', area: { column: 12, row: 5, columns: 4, rows: 3 }, image: 'hall.png', nameKey: 'hut.name', interior: hall }],
-    wander: { ...config.wander!, visit: { chance: 1, stay: { min: 2000, max: 2000 } } },
+    wander: { ...config.wander!, visit: { chance: 1, stay: { min: 2000, max: 2000 }, most: 2 } },
   };
   const inTheHall = (state: VillageState) => director(state).place === 'hall' && director(state).doing === 'resting';
 
@@ -362,6 +362,116 @@ describe('a director dropping in on a house', () => {
     const there = until(visited, createVillage(visited), inTheHall);
     const beside: VillageState = { ...there, place: 'hall', player: { ...there.player, ...seat.at }, follower: { ...there.follower, x: 250, y: 170 }, trail: [seat.at] };
     expect(director(run(visited, beside, 0.5))).toMatchObject(seat.at);
+  });
+
+  const spot = { at: { x: 220, y: 100 }, facing: 'down' as const };
+  const standing: VillageConfig = {
+    ...visited,
+    buildings: [visited.buildings[0]!, { ...visited.buildings[1]!, interior: { ...room, visitSpots: [spot] } }],
+  };
+
+  it('stands on a spot of a room without seats, facing as it says', () => {
+    const there = until(standing, createVillage(standing), inTheHall);
+    expect(director(there)).toMatchObject({ ...spot.at, facing: 'down' });
+    expect(there.sitting.sage).toBeUndefined();
+
+    const gone = until(standing, there, (state) => director(state).place === null);
+    expect(director(gone).visit).toBeNull();
+  });
+
+  it('gives way on a spot, unlike in a seat, and does not make for one the player is on', () => {
+    const there = until(standing, createVillage(standing), inTheHall);
+    const onTop: VillageState = { ...there, place: 'hall', player: { ...there.player, ...spot.at }, follower: { ...there.follower, x: 250, y: 170 }, trail: [spot.at] };
+    expect(director(run(standing, onTop, 0.5))).not.toMatchObject(spot.at);
+
+    const walking: VillageState = { ...onTop, directors: [{ ...director(there), ...room.entry, doing: 'strolling', legs: 1, route: [] }] };
+    expect(director(step(standing, walking, [{ type: 'tick', dtMs: 50 }])).visit).toBeNull();
+  });
+
+  /** A visitor just in at the door, about to make for the spot. */
+  const onTheWay = (there: VillageState): DirectorState => ({ ...director(there), ...room.entry, doing: 'strolling', legs: 1, route: [] });
+
+  it('does not make for a spot someone else is standing on', () => {
+    const two: VillageConfig = { ...standing, directors: [sage, { ...sage, id: 'other', place: 'hall' }] };
+    const there = until(standing, createVillage(standing), inTheHall);
+    const [, other] = createVillage(two).directors;
+    const state: VillageState = { ...there, directors: [onTheWay(there), { ...other!, ...spot.at, doing: 'resting', ms: 5000 }] };
+
+    expect(director(step(two, state, [{ type: 'tick', dtMs: 50 }])).visit).toBeNull();
+  });
+
+  it('counts visitors on their way out towards the limit', () => {
+    const three: VillageConfig = { ...standing, directors: ['sage', 'two', 'three'].map((id) => ({ ...sage, id })) };
+    const there = until(standing, createVillage(standing), inTheHall);
+    const leaving = (id: string, x: number): DirectorState => ({ ...director(there), id, x, y: 150, doing: 'strolling', visit: null, route: [] });
+    const state: VillageState = { ...there, directors: [onTheWay(there), leaving('two', 40), leaving('three', 280)] };
+
+    expect(director(step(three, state, [{ type: 'tick', dtMs: 50 }])).visit).toBeNull();
+  });
+
+  it('turns back to the room after a talk', () => {
+    const there = until(standing, createVillage(standing), inTheHall);
+    const beside: VillageState = { ...there, place: 'hall', player: { ...there.player, x: spot.at.x - 60, y: spot.at.y }, follower: { ...there.follower, x: 60, y: 170 } };
+    const talking = step(standing, beside, [{ type: 'tapDirector', id: 'sage' }]);
+    expect(director(talking).facing).toBe('left');
+
+    expect(director(step(standing, talking, [{ type: 'closeChat' }])).facing).toBe('down');
+  });
+
+  it('takes their own chair at a meeting table', () => {
+    const piece = { image: 'chair.png', size: { width: 28, height: 30 } };
+    const strip = { left: 'l.png', mid: 'm.png', right: 'r.png', endWidth: 16, midWidth: 32, height: 40 };
+    const kit = {
+      table: strip, rug: strip, chairs: { north: piece, south: piece, headWest: piece, headEast: piece },
+      notepad: piece, centerpiece: piece, tableTop: 100, rugTop: 90, centreX: 160, maxDirectors: 4,
+    };
+    const meetingRoom: VillageConfig = {
+      ...visited,
+      buildings: [visited.buildings[0]!, { ...visited.buildings[1]!, interior: { ...room, kit } }],
+    };
+    const there = until(meetingRoom, createVillage(meetingRoom), inTheHall);
+    const chair = meeting(kit, 1).seats[0]!;
+    expect(director(there)).toMatchObject({ ...chair.at, facing: chair.facing });
+    expect(there.sitting.sage).toEqual(chair);
+  });
+
+  it('lets no more than so many into one room', () => {
+    const spots = [100, 160, 220].map((x) => ({ at: { x, y: 100 }, facing: 'down' as const }));
+    const crowd: VillageConfig = {
+      ...standing,
+      directors: ['sage', 'two', 'three'].map((id) => ({ ...sage, id })),
+      buildings: [visited.buildings[0]!, { ...visited.buildings[1]!, interior: { ...room, visitSpots: spots } }],
+      wander: { ...standing.wander!, visit: { chance: 1, stay: { min: 20_000, max: 20_000 }, most: 2 } },
+    };
+    let most = 0;
+    run(crowd, createVillage(crowd), 90, (state) => {
+      const inside = state.directors.filter(({ place, doing }) => place === 'hall' && doing === 'resting');
+      most = Math.max(most, inside.length);
+      expect(new Set(inside.map(({ x }) => x)).size).toBe(inside.length);
+    });
+    expect(most).toBe(2);
+  });
+
+  it('picks the house first, so one with many places is not visited more than the others', () => {
+    const spots = Array.from({ length: 9 }, (_, index) => ({ at: { x: 40 + index * 30, y: 100 }, facing: 'down' as const }));
+    const two: VillageConfig = {
+      ...standing,
+      buildings: [
+        ...standing.buildings,
+        { id: 'barn', area: { column: 5, row: 12, columns: 4, rows: 3 }, image: 'barn.png', nameKey: 'hut.name', interior: { ...room, visitSpots: spots } },
+      ],
+    };
+    const visits: Record<string, number> = { hall: 0, barn: 0 };
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      let before: string | null = 'hut';
+      run(two, createVillage(two, 'en', seed), 90, (state) => {
+        const { place } = director(state);
+        if (place !== before && place !== null && place in visits) visits[place] = visits[place]! + 1;
+        before = place;
+      });
+    }
+    expect(visits.hall!).toBeGreaterThan(visits.barn! * 0.6);
+    expect(visits.barn!).toBeGreaterThan(visits.hall! * 0.6);
   });
 
   it('keeps to the village and home without a seat to visit', () => {
