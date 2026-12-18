@@ -12,6 +12,7 @@ import {
   type BuildingConfig,
   type ImageName,
   type KoiPond,
+  type Overlay,
   type Point,
   type Seated,
   type VillageConfig,
@@ -133,6 +134,10 @@ export interface Overlays {
   /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
    * Answers whether a breathing session is being done, for the player to lie on a mat. */
   showSpa: (place: string | null) => boolean;
+  /** Called on every frame with the room, and whether quiet is wanted; answers whether the radio is being heard. */
+  showRadio: (place: string | null, quiet: boolean) => boolean;
+  /** The radio in its room has been tapped. */
+  openRadio: () => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -164,6 +169,11 @@ export class VillageScene extends Phaser.Scene {
   private readonly needles: Phaser.GameObjects.Sprite[] = [];
   /** The singing bowls of the spa rooms, and for how many more milliseconds each rings. */
   private readonly bowls: { sprite: Phaser.GameObjects.Sprite; frames: number; ringMs: number }[] = [];
+  /** What moves while the radio plays: the dials stay on show when it stops, the rest does not. */
+  private readonly radioDials: Phaser.GameObjects.Sprite[] = [];
+  private readonly radioParts: Phaser.GameObjects.Sprite[] = [];
+  private readonly speakers: { sprite: Phaser.GameObjects.Sprite; still: ImageName; playing: ImageName }[] = [];
+  private radioHeard = false;
   /** The koi of the ponds outside, each swimming round its own. */
   private readonly koi: { sprite: Phaser.GameObjects.Sprite; pond: Pond; swim: Swim }[] = [];
   /** The directors' sitting figures, by director id, drawn in place of the walking ones while they rest. */
@@ -257,7 +267,9 @@ export class VillageScene extends Phaser.Scene {
       const { screen, needle } = interior.instruments ?? {};
       if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
       if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
-      for (const animation of [interior.bowl?.animation, interior.pond?.animation]) {
+      if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
+      const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
+      for (const animation of [interior.bowl?.animation, interior.pond?.animation, ...played]) {
         if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
       }
       if (interior.mats) {
@@ -270,7 +282,8 @@ export class VillageScene extends Phaser.Scene {
       }
     }
     for (const { decor } of buildings) {
-      const { instruments, koi, chime } = decor ?? {};
+      const { instruments, koi, chime, radio } = decor ?? {};
+      for (const { animation } of radio ? [radio.dial, ...radio.playing] : []) sheet(animation.image, animation.frame.width, animation.frame.height);
       if (koi) sheet(koi.image, koi.frame.width, koi.frame.height);
       if (chime) sheet(chime.animation.image, chime.animation.frame.width, chime.animation.frame.height);
       if (!instruments) continue;
@@ -691,6 +704,21 @@ export class VillageScene extends Phaser.Scene {
     if (this.lying) sprite.y += LYING_DROP;
   }
 
+  /** The radio's house and room come alive while it is heard. */
+  private showPlaying(heard: boolean): void {
+    if (heard === this.radioHeard) return;
+    this.radioHeard = heard;
+    for (const sprite of this.radioParts) sprite.setVisible(heard);
+    for (const dial of this.radioDials) {
+      if (heard) dial.anims.resume();
+      else dial.anims.pause();
+    }
+    for (const { sprite, still, playing } of this.speakers) {
+      if (heard) sprite.play(playing);
+      else sprite.stop().setTexture(still);
+    }
+  }
+
   /** Sets the singing bowls ringing, as a timer ends. */
   ringBowl(): void {
     for (const bowl of this.bowls) bowl.ringMs = BOWL_RING_MS;
@@ -717,7 +745,20 @@ export class VillageScene extends Phaser.Scene {
           this.add.image(origin + x, y, image).setOrigin(0).setDepth(depth);
         }
       }
-      const { fire, instruments, bowl, pond } = interior;
+      const { fire, instruments, bowl, pond, radio } = interior;
+      if (radio) {
+        const { still, playing, at } = radio.speaker;
+        // Sorted by its foot, so that whoever walks behind it is hidden by it.
+        const height = playing.frame.height;
+        const sprite = this.loop(playing, origin + at.x, at.y, 0, 0).setDepth(at.y + height);
+        sprite.stop().setTexture(still);
+        sprite.setInteractive().on('pointerdown', () => this.overlays.openRadio());
+        this.speakers.push({ sprite, still, playing: playing.image });
+        for (const part of radio.playing) this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(-0.5).setVisible(false));
+        for (const part of radio.sound) {
+          this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(sprite.depth + 0.01).setVisible(false));
+        }
+      }
       // Under the bowl and whoever walks about, over the room's own picture of the water.
       if (pond) this.loop(pond.animation, origin + pond.at.x, pond.at.y, 0, 0).setDepth(POND_DEPTH);
       if (interior.mats) {
@@ -770,6 +811,13 @@ export class VillageScene extends Phaser.Scene {
       this.loop(ambient.smoke, x + decor.chimney.x, y + decor.chimney.y, 0.5, 1).setDepth(NAME_DEPTH - 2);
     }
     if (decor.instruments) this.drawInstruments(decor.instruments, x, y);
+    if (decor.radio) {
+      const over = ({ animation, at }: Overlay) => this.loop(animation, x + at.x, y + at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
+      const dial = over(decor.radio.dial);
+      dial.anims.pause();
+      this.radioDials.push(dial);
+      for (const part of decor.radio.playing) this.radioParts.push(over(part).setVisible(false));
+    }
     if (decor.koi) this.drawKoi(decor.koi, x, y);
     if (decor.chime) this.loop(decor.chime.animation, x + decor.chime.at.x, y + decor.chime.at.y, 0, 0).setDepth(INSTRUMENT_DEPTH);
     if (decor.flagpole) {
@@ -911,6 +959,9 @@ export class VillageScene extends Phaser.Scene {
     this.showNames();
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
-    this.layDown(this.overlays.showSpa(place), place, player);
+    const breathing = this.overlays.showSpa(place);
+    this.layDown(breathing, place, player);
+    // The radio makes way for the breathing, not for the pomodoro.
+    this.showPlaying(this.overlays.showRadio(place, breathing));
   }
 }

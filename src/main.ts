@@ -6,6 +6,7 @@ import { createVillage } from './core/village';
 import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createMoveInput } from './render/move-input';
+import { createRadioPanel } from './render/radio-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
 import { VillageScene } from './render/village-scene';
@@ -49,9 +50,20 @@ const showSpa = createSpaPanel({
   text: (key) => villageConfig.strings[language][key] ?? key,
   onBell: () => scene.ringBowl(),
 });
+// A hidden radio house has no radio, so nothing of it can sound.
+const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
+  ? createRadioPanel({
+      panel: document.getElementById('radio')!,
+      building: 'radio',
+      city: saved.weather.city,
+      text: (key) => villageConfig.strings[language][key] ?? key,
+    })
+  : null;
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showChat,
   showSpa,
+  showRadio: (place, quiet) => radio?.show(place, quiet) ?? false,
+  openRadio: () => radio?.open(),
   weather,
   city: saved.weather.city,
 });

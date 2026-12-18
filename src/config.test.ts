@@ -18,7 +18,7 @@ describe('the village configuration', () => {
   });
 
   it('keeps the village as it was with the default settings', () => {
-    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa']);
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio']);
     expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
     expect(villageConfig.player.sheet).toBe('player-walk.png');
     expect(villageConfig.defaultLanguage).toBe('it');
@@ -154,6 +154,45 @@ describe('the spa house', () => {
 
     expect(state.place).toBe('spa');
     expect(state.directors.find(({ id }) => id === 'spa')!.place).toBe('spa');
+  });
+});
+
+describe('the radio house', () => {
+  const radio = villageConfig.buildings.find(({ id }) => id === 'radio')!;
+  const room = radio.interior!;
+
+  it('has the pictures it names', () => {
+    const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
+    const { speaker, playing, sound } = room.radio!;
+    const { dial, playing: front } = radio.decor!.radio!;
+    const pictures = [radio.image, villageConfig.map.snow!.buildings.radio!, room.image, speaker.still, speaker.playing.image, ...[...playing, ...sound, dial, ...front].map(({ animation }) => animation.image)];
+    for (const name of pictures) expect(files, name).toContain(name);
+  });
+
+  it('has a path from its door that joins the long one', () => {
+    const { x, y, height } = areaRect(villageConfig, radio.area);
+    const at = tileAt(villageConfig, { x: x + room.door.x + room.door.width / 2, y: y + height + 4 });
+    expect(isPaved(villageConfig, at)).toBe(true);
+    for (let { column, row } = { column: at.column, row: 41 }; column <= 14; column += 1) expect(isPaved(villageConfig, { column, row })).toBe(true);
+  });
+
+  it('can be entered from its door, and the speaker is in the way', () => {
+    const { x, y, height } = areaRect(villageConfig, radio.area);
+    let state = createVillage(villageConfig, 'en', 1);
+    state = { ...state, player: { ...state.player, x: x + room.door.x + room.door.width / 2, y: y + height + villageConfig.feet / 2 } };
+    state = step(villageConfig, state, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.place).toBe('radio');
+
+    const { at, playing } = room.radio!.speaker;
+    const foot = { x: at.x + playing.frame.width / 2, y: at.y + playing.frame.height - 8 };
+    expect(room.walls.some((wall) => foot.x >= wall.x && foot.x < wall.x + wall.width && foot.y >= wall.y && foot.y < wall.y + wall.height)).toBe(true);
+  });
+
+  it('has every word of the radio panel in both languages', () => {
+    const keys = ['building.radio', ...['title', 'play', 'pause', 'station', 'volume', 'close', 'searching', 'loading', 'failed'].map((word) => `radio.${word}`)];
+    for (const language of ['it', 'en'] as const) {
+      for (const key of keys) expect(villageConfig.strings[language][key], `${language} ${key}`).toBeTruthy();
+    }
   });
 });
 

@@ -96,6 +96,12 @@ export interface Animation {
   framesPerSecond: number;
 }
 
+/** A loop of frames drawn over a picture, at the top left corner of the frame in the picture's pixels. */
+export interface Overlay {
+  animation: Animation;
+  at: Point;
+}
+
 /** What a building has, drawn over and beside it. Each is only drawn for a building that has it. */
 export interface BuildingDecor {
   /** Where smoke rises from the chimney: its top, in map pixels from the top left of the building. */
@@ -108,6 +114,8 @@ export interface BuildingDecor {
   koi?: KoiPond;
   /** A wind chime hung from the eave: its top left corner, from the top left of the building's picture. */
   chime?: { animation: Animation; at: Point };
+  /** The front of a radio house: the needle of its dial, which moves while the radio plays, and what else shows only then. */
+  radio?: { dial: Overlay; playing: Overlay[] };
 }
 
 /** The fish's picture has a row of frames for each kind of koi, which all face right. */

@@ -2,7 +2,7 @@
 // Pure: it says which piece goes where, and the scene draws it.
 
 import type { RoomInstruments } from './instruments';
-import type { Animation, Facing, ImageName, Point, Rect, Size } from './village';
+import type { Animation, Facing, ImageName, Overlay, Point, Rect, Size } from './village';
 
 /** The pieces of a table or a rug: two ends, and a middle that is laid as many times as needed. */
 export interface Strip {
@@ -180,6 +180,11 @@ export interface InteriorConfig {
   bowl?: { animation: Animation; at: Point };
   /** Koi swimming in the pond of a room: a loop of frames laid over the picture, at the top left corner of the first. */
   pond?: { animation: Animation; at: Point };
+  /**
+   * The radio of a radio room: the speaker that is tapped to work it, at its top left corner, still or playing; and what
+   * else moves in the room while it plays.
+   */
+  radio?: { speaker: { still: ImageName; playing: Animation; at: Point }; playing: Overlay[]; sound: Overlay[] };
   /**
    * The mats to lie on for a breathing session: a sheet with a mat in each frame, standing up. They wait rolled up in a
    * row, a sheet with a rolled mat in each frame, in the same order, the first one's top left corner at `rolled.at`;

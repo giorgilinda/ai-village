@@ -310,6 +310,64 @@
       #spa output {
         font-size: 22px;
       }
+      /* The radio's controls: a card at the top right of its room, opened by tapping the speaker. */
+      #radio {
+        position: fixed;
+        z-index: 1;
+        top: calc(8px + env(safe-area-inset-top));
+        right: calc(8px + env(safe-area-inset-right));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 220px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 2px 12px rgb(0 0 0 / 35%);
+        font: 15px/1.4 system-ui, sans-serif;
+        color: #222;
+      }
+      #radio[hidden],
+      body:has(#chat:not([hidden])) #radio {
+        display: none;
+      }
+      #radio header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #radio button,
+      #radio select {
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid #c9c9c9;
+        border-radius: 22px;
+        background: #f4f4f4;
+        font: inherit;
+        color: inherit;
+      }
+      #radio label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-weight: 600;
+      }
+      #radio select {
+        width: 100%;
+        font-weight: 400;
+      }
+      /* The page takes no drags, but the slider has to. */
+      #radio input {
+        width: 100%;
+        min-height: 32px;
+        touch-action: none;
+      }
+      #radio p {
+        margin: 0;
+      }
+      #radio p:empty {
+        display: none;
+      }
       /* A phone held sideways: use the width, so the prompts fit one row and the history gets room. */
       @media (max-height: 500px) {
         #chat {
@@ -353,6 +411,7 @@
       <nav></nav>
     </section>
     <section id="spa" aria-label="Spa" hidden></section>
+    <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
     <section id="settings" role="dialog" aria-labelledby="settings-title" hidden></section>
     <div id="joystick"><div></div></div>
     <script type="module" src="/src/main.ts"></script>

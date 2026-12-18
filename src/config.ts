@@ -14,6 +14,16 @@ const strings: VillageConfig['strings'] = {
     'building.townHall': 'Municipio',
     'building.weather': 'Casa del meteo',
     'building.spa': 'Casa del relax',
+    'building.radio': 'Casa della radio',
+    'radio.title': 'Radio',
+    'radio.play': 'Ascolta',
+    'radio.pause': 'Pausa',
+    'radio.station': 'Stazione',
+    'radio.volume': 'Volume',
+    'radio.close': 'Chiudi',
+    'radio.searching': 'Cerco le stazioni…',
+    'radio.loading': 'Mi collego…',
+    'radio.failed': 'Questa stazione ora non si sente. Provane un’altra.',
     'prompt.spa-hello': 'Ciao Eirene!',
     'prompt.spa-tense': 'Mi sento teso',
     'prompt.spa-sleep': 'Non riesco a dormire',
@@ -84,6 +94,16 @@ const strings: VillageConfig['strings'] = {
     'building.townHall': 'Town hall',
     'building.weather': 'Weather house',
     'building.spa': 'Spa house',
+    'building.radio': 'Radio house',
+    'radio.title': 'Radio',
+    'radio.play': 'Play',
+    'radio.pause': 'Pause',
+    'radio.station': 'Station',
+    'radio.volume': 'Volume',
+    'radio.close': 'Close',
+    'radio.searching': 'Looking for stations…',
+    'radio.loading': 'Connecting…',
+    'radio.failed': 'This station will not play now. Try another one.',
     'prompt.spa-hello': 'Hello Eirene!',
     'prompt.spa-tense': 'I feel tense',
     'prompt.spa-sleep': "I can't sleep",
@@ -164,6 +184,9 @@ const base: VillageBase = {
       { column: 19, row: 27, columns: 7, rows: 2 },
       { column: 5, row: 24, columns: 2, rows: 3 },
       { column: 5, row: 27, columns: 6, rows: 2 },
+      // From the radio house's door to the long path.
+      { column: 7, row: 40, columns: 2, rows: 3 },
+      { column: 9, row: 41, columns: 5, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
       // The last stretch, as wide as the gate's opening.
       { column: 14, row: 55, columns: 3, rows: 5 },
@@ -207,7 +230,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -516,6 +539,45 @@ const spaRoom: InteriorConfig = {
   },
 };
 
+const overlay = (image: string, width: number, height: number, framesPerSecond: number, x: number, y: number) => ({
+  animation: { image, frame: { width, height }, framesPerSecond },
+  at: { x, y },
+});
+
+/** In the room's own pixels. The way out is the doormat at the bottom. */
+const radioRoom: InteriorConfig = {
+  image: 'interior-radio-house.png',
+  size: { width: 640, height: 384 },
+  // The door in the front of the building, with a little room either side of it.
+  door: { x: 78, width: 36 },
+  entry: { x: 320, y: 340 },
+  exit: { x: 288, y: 366, width: 64, height: 18 },
+  walls: [
+    // The back wall and the side walls, then the turntable, the mixing desk, the foot of the microphone, the speaker
+    // and the plants. The rug and the cable are for walking on.
+    { x: 0, y: 0, width: 640, height: 166 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 24, y: 166, width: 128, height: 30 },
+    { x: 168, y: 166, width: 218, height: 47 },
+    { x: 394, y: 192, width: 12, height: 14 },
+    { x: 524, y: 278, width: 64, height: 28 },
+    { x: 10, y: 300, width: 50, height: 68 },
+    { x: 584, y: 300, width: 46, height: 68 },
+  ],
+  radio: {
+    speaker: { still: 'radio-speaker.png', playing: { image: 'radio-speaker-play-4f.png', frame: { width: 64, height: 96 }, framesPerSecond: 8 }, at: { x: 524, y: 204 } },
+    // The waves and the notes that come out of the speaker.
+    sound: [overlay('radio-speaker-waves-4f.png', 120, 88, 4, 496, 207), overlay('radio-notes-12f.png', 96, 84, 12, 508, 144)],
+    // The sign on the wall, the record on the turntable and the meter on the desk.
+    playing: [
+      overlay('radio-room-onair-2f.png', 76, 44, 2, 282, 12),
+      overlay('radio-room-record-4f.png', 54, 20, 8, 47, 158),
+      overlay('radio-room-vu-4f.png', 60, 8, 8, 316, 175),
+    ],
+  },
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -615,6 +677,31 @@ export const defaultSettings: VillageSettings = {
         position: { x: 268, y: 252 },
         seated: { sheet: 'eirene-meditate-2f.png', framesPerSecond: 1 },
       },
+    },
+    {
+      id: 'radio',
+      // Below the square, on the west side; its door lines up with a path of its own to the long one.
+      area: { column: 5, row: 34, columns: 6, rows: 6 },
+      image: 'radio-house-base.png',
+      nameKey: 'building.radio',
+      interior: radioRoom,
+      // The glass of the door.
+      litWindows: [{ x: 84, y: 126, width: 25, height: 24 }],
+      // On the roof's top edge, either side of the sign, and under the eaves.
+      perches: [
+        { x: 60, y: 72 },
+        { x: 132, y: 72 },
+        { x: 30, y: 100, hang: true },
+        { x: 162, y: 100, hang: true },
+      ],
+      decor: {
+        radio: {
+          dial: overlay('radio-house-dial-8f.png', 40, 40, 3, 128, 111),
+          // The sign over the door and the light at the top of the mast.
+          playing: [overlay('radio-house-onair-2f.png', 45, 15, 2, 74, 102), overlay('radio-house-beacon-2f.png', 16, 16, 1, 144, -3)],
+        },
+      },
+      shown: true,
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },

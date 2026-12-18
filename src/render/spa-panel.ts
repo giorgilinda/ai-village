@@ -1,5 +1,6 @@
 import { patternLabel } from '../core/breathing';
 import { POMODORO, bellsBetween, cuesBetween, isBreathing, spaView, startSession, type Session, type SpaConfig, type SpaView } from '../core/spa';
+import { make } from './make';
 import { onPress } from './on-press';
 import { setText } from './set-text';
 import { BOWL, chimeName, createSounds } from './sounds';
@@ -28,8 +29,6 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
   const sounds = createSounds();
   let session: Session | null = null;
   let lastMs = 0;
-
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement): HTMLElementTagNameMap[K] => parent.appendChild(document.createElement(tag));
 
   const choices = make('nav', panel);
   const running = make('div', panel);
