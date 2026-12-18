@@ -26,7 +26,7 @@ import type { FirefliesConfig } from './fireflies';
 import type { PuddleSize } from './puddles';
 import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
-import { meeting, type InteriorConfig, type Meeting, type Seat } from './interior';
+import { meeting, sameSeat, type InteriorConfig, type Meeting, type Seat } from './interior';
 import { clearBetween, follow } from './follower';
 import type { FootprintsConfig } from './footprints';
 import type { Instruments } from './instruments';
@@ -36,7 +36,7 @@ import type { Pond, Swim } from './koi';
 const FOLLOWER = 'follower';
 const PLAYER = 'player';
 
-/** Standing still this near the head of a table, in map pixels, the player sits down. */
+/** Standing still this near a seat they may take, in map pixels, the player sits down. */
 const SIT_REACH = 24;
 
 export const LANGUAGES = ['it', 'en'] as const;
@@ -510,9 +510,12 @@ function watchOf(config: VillageConfig, state: VillageState): Watch {
     seat: (building, director) => seatOf(config, building, director),
     visits: (visitor) => {
       const taken = state.directors.flatMap(({ id, visit }) => (id !== visitor && visit ? [visit] : []));
+      // The seats of the room the player is in that they and the chief of staff sit on.
+      const ours = [state.sitting[PLAYER], state.sitting[FOLLOWER]].filter((seat) => seat !== undefined);
       return config.buildings.flatMap(({ id: building, interior }) =>
         (interior?.visitSeats ?? [])
-          .filter(({ figure }) => !taken.some((other) => other.building === building && other.seat.figure.x === figure.x && other.seat.figure.y === figure.y))
+          .filter((seat) => !taken.some((other) => other.building === building && sameSeat(other.seat, seat)))
+          .filter((seat) => building !== state.place || !ours.some((our) => sameSeat(our, seat)))
           .map((seat) => ({ building, seat })),
       );
     },
@@ -557,25 +560,48 @@ function seatOf(config: VillageConfig, place: string, director: string): Seat | 
 }
 
 /**
- * The player sits by stopping at the head of the table, and gets up by moving; the chief of staff then takes the
- * other end. Directors are sitting once they have come to their seat.
+ * The player sits by stopping at the head of the table, or at any free seat of a room with seats, and gets up by
+ * moving; the chief of staff then takes the other end, or the free seat nearest to the player's. Directors are
+ * sitting once they have come to their seat.
  */
 function seatsTaken(config: VillageConfig, state: VillageState): VillageState['sitting'] {
   const sitting: Record<string, Seat> = {};
-  const table = tableIn(config, state.place);
-  if (table) {
-    const { west, east } = table.heads;
-    const still = state.movement.x === 0 && state.movement.y === 0;
-    if (still && Math.hypot(state.player.x - west.at.x, state.player.y - west.at.y) <= SIT_REACH) {
-      sitting[PLAYER] = west;
-      sitting[FOLLOWER] = east;
-    }
-  }
   for (const director of state.directors) {
     const seat = director.doing === 'seated' && director.place ? seatOf(config, director.place, director.id) : visitorSeat(director);
     if (seat) sitting[director.id] = seat;
   }
+  if (state.movement.x !== 0 || state.movement.y !== 0) return sitting;
+
+  const table = tableIn(config, state.place);
+  if (table) {
+    const { west, east } = table.heads;
+    if (distanceBetween(state.player, west.at) <= SIT_REACH) {
+      sitting[PLAYER] = west;
+      sitting[FOLLOWER] = east;
+    }
+    return sitting;
+  }
+  const visitors = state.directors.filter(({ place }) => place === state.place).map(visitorSeat);
+  const free = (roomOf(config, state.place)?.visitSeats ?? []).filter((seat) => !visitors.some((theirs) => theirs && sameSeat(theirs, seat)));
+  const [own] = free
+    .filter(({ at }) => distanceBetween(state.player, at) <= SIT_REACH)
+    .sort((a, b) => distanceBetween(state.player, a.at) - distanceBetween(state.player, b.at));
+  if (!own) return sitting;
+  sitting[PLAYER] = own;
+
+  const others = free.filter((seat) => !sameSeat(seat, own));
+  // Once sat they stay, though a nearer seat comes free. Of two as near, they take the one on their side.
+  const kept = others.find((seat) => state.sitting[FOLLOWER] && sameSeat(seat, state.sitting[FOLLOWER]));
+  const [nearest] = others.sort(
+    (a, b) => distanceBetween(own.at, a.at) - distanceBetween(own.at, b.at) || distanceBetween(state.follower, a.at) - distanceBetween(state.follower, b.at),
+  );
+  const next = kept ?? nearest;
+  if (next) sitting[FOLLOWER] = next;
   return sitting;
+}
+
+function distanceBetween(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 /** Walking into a door goes in; walking into the way out goes back to the village. */

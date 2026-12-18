@@ -3,7 +3,7 @@
 
 import { fill } from './chat';
 import { spotBeside } from './follower';
-import type { Seat } from './interior';
+import { sameSeat, type Seat } from './interior';
 import { between, nextSeed, randoms, type Range } from './random';
 import { routeTo } from './route';
 import type { DirectorConfig, Facing, Point, Rect, Size, TranslationKey, VillageConfig } from './village';
@@ -87,7 +87,7 @@ export interface Places {
   exit(building: string): Rect;
   /** A director's seat at the meeting table of a building's room, if it has one for them. */
   seat(building: string, director: string): { at: Point; facing: Facing } | undefined;
-  /** The visits a director could make now: to the seats that no other director has or is making for. */
+  /** The visits a director could make now: to the seats that no one else has, and no other director is making for. */
   visits(director: string): Visit[];
 }
 
@@ -216,9 +216,20 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
     case 'seated':
       return watch.place === one.place ? one : strollAgain(wander, one);
     case 'strolling':
+      return travel(config, wander, stillFree(one, watch.places), watch, dtMs);
     case 'homing':
       return travel(config, wander, one, watch, dtMs);
   }
+}
+
+/** A visitor whose seat has been taken on the way makes for another in the same house, or gives the visit up. */
+function stillFree(director: DirectorState, places: Places): DirectorState {
+  const { visit } = director;
+  if (!visit) return director;
+  const open = places.visits(director.id).filter(({ building }) => building === visit.building);
+  if (open.some(({ seat }) => sameSeat(seat, visit.seat))) return director;
+  const random = randoms(director.seed);
+  return { ...director, visit: open[Math.floor(random() * open.length)] ?? null, route: [], replanMs: 0, seed: nextSeed(random) };
 }
 
 /** What follows a rest: another stroll or a visit, or the way home, or a first stroll from home. */

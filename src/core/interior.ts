@@ -52,6 +52,11 @@ export interface Seat {
   figure: Point & { depth: number };
 }
 
+/** Whether two seats are the same one of a room: their figures are drawn in one place. */
+export function sameSeat(a: Seat, b: Seat): boolean {
+  return a.figure.x === b.figure.x && a.figure.y === b.figure.y;
+}
+
 export interface Meeting {
   /** In the order to draw them. */
   pieces: Piece[];
@@ -174,7 +179,7 @@ export interface InteriorConfig {
   windows?: Rect[];
   /** The posters drawn on the walls, left to right, which the films showing cover. */
   posterFrames?: Rect[];
-  /** The seats a director who drops in may take; a room with none is not visited. */
+  /** The seats the player, the chief of staff and a director who drops in may take; a room with none is not visited. */
   visitSeats?: Seat[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };

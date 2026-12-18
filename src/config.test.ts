@@ -355,6 +355,66 @@ describe('the cinema house', () => {
     for (const seat of seats) expect(room.furniture!.map(({ x, y }) => `${x},${y}`)).toContain(seat);
   }, 30_000);
 
+  describe('its seats, for the player', () => {
+    // The seats of the left side, by their place along the row, in the middle row unless said.
+    const seat = (place: number, row = 306) => room.visitSeats!.find(({ figure }) => figure.x === 88 + place * 32 && figure.y === row)!;
+    /** The player standing at a seat, with these directors already sitting in others. */
+    const at = ({ at: spot }: { at: { x: number; y: number } }, others: Record<string, ReturnType<typeof seat>> = {}): VillageState => {
+      const start = createVillage(villageConfig, 'en', 1);
+      return {
+        ...start,
+        place: 'cinema',
+        player: { ...start.player, ...spot },
+        follower: { ...start.follower, ...room.entry },
+        trail: [spot],
+        directors: start.directors.map((one) => {
+          const taken = others[one.id];
+          return taken ? { ...one, place: 'cinema', doing: 'resting', ms: 60_000, ...taken.at, visit: { building: 'cinema', seat: taken } } : one;
+        }),
+      };
+    };
+    const stay = (state: VillageState) => step(villageConfig, state, [{ type: 'tick', dtMs: 50 }]);
+
+    it('takes the one the player stops at, with the chief of staff next to them, and both get up on moving', () => {
+      const state = stay(at(seat(2)));
+
+      expect(state.sitting.player).toEqual(seat(2));
+      expect([seat(1), seat(3)]).toContainEqual(state.sitting.follower);
+
+      const gone = step(villageConfig, state, [{ type: 'move', x: 1, y: 0 }]);
+      expect(gone.sitting).toEqual({});
+    });
+
+    it('seats the chief of staff in the nearest free one, even behind, and keeps them there', () => {
+      const state = stay(at(seat(2), { weather: seat(1), spa: seat(3) }));
+
+      expect([seat(2, 262), seat(2, 350)]).toContainEqual(state.sitting.follower);
+
+      const left = { ...state, directors: state.directors.map((one) => (one.id === 'weather' ? { ...one, visit: null } : one)) };
+      expect(stay(left).sitting.follower).toEqual(state.sitting.follower);
+    });
+
+    it('does not let the player sit in a taken one, or in the aisle', () => {
+      expect(stay(at(seat(2), { weather: seat(2) })).sitting.player).toBeUndefined();
+      expect(stay(at({ at: { x: 320, y: 286 } })).sitting).toEqual({});
+    });
+
+    it('sends a director who was on the way to the seat to another one', () => {
+      const start = at(seat(2));
+      const walking: VillageState = {
+        ...start,
+        directors: start.directors.map((one) =>
+          one.id === 'weather' ? { ...one, place: 'cinema', doing: 'strolling', legs: 1, ...room.entry, visit: { building: 'cinema', seat: seat(2) } } : one,
+        ),
+      };
+      let state = walking;
+      for (let ms = 0; ms < 15_000 && !state.sitting.weather; ms += 50) state = stay(state);
+
+      expect(state.sitting.weather).toBeDefined();
+      expect([state.sitting.player, state.sitting.follower]).not.toContainEqual(state.sitting.weather);
+    });
+  });
+
   it('has Lumi, who can be called and greets in both languages', () => {
     expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
