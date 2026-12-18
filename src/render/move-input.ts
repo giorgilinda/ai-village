@@ -54,11 +54,21 @@ export function createMoveInput(joystick: HTMLElement): () => Point {
   // A long press must not open the browser's menu.
   joystick.addEventListener('contextmenu', (event) => event.preventDefault());
 
+  /** Whether the focus was last moved with Tab, and not by a click or a tap. */
+  let tabbing = false;
+  window.addEventListener('pointerdown', () => (tabbing = false), { capture: true });
+
   window.addEventListener('keydown', (event) => {
-    // Typing in a field is not walking.
-    if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return;
+    if (event.key === 'Tab') tabbing = true;
     // Leave browser shortcuts such as Ctrl+W alone.
     if (event.ctrlKey || event.metaKey || event.altKey || !(event.code in KEY_DIRECTIONS)) return;
+    const control = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('input, select, textarea') : null;
+    if (control) {
+      // Typing and filling in the settings are not walking, and nor is working a control reached with Tab. A slider or
+      // a list that was only clicked, as the radio's, gives the keys back.
+      if (tabbing || control.matches('textarea, input:not([type=range])') || control.closest('#settings')) return;
+      control.blur();
+    }
     event.preventDefault();
     keys.add(event.code);
   });
