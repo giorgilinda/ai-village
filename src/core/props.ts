@@ -1,3 +1,4 @@
+import type { Facing, Point } from './village';
 import type { Conditions } from './weather';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -21,6 +22,18 @@ export type Handful = (typeof HANDFULS)[number];
 /** The sheet of a thing held while walking, or while sitting, drawn like the phone's. */
 export function handfulImage(item: Handful, sitting = false): string {
   return sitting ? `hold-sit-${item}.png` : `hold-${item}.png`;
+}
+
+/**
+ * How far from where it is drawn something held is put, in the sheet's pixels, so that it is in the hand; or nothing from
+ * behind, where no hand is seen. The phone's and every handful's sheets have the thumb on the same pixels. From the side
+ * the hand is left showing under what it holds.
+ */
+export function heldOffset(facing: Facing, sitting: boolean): Point | null {
+  if (facing === 'up') return null;
+  // The sitting sheets have the raised hand lower down, seen from the front.
+  if (facing === 'down') return { x: -9, y: sitting ? 4 : 8 };
+  return { x: facing === 'left' ? -3 : 3, y: -3 };
 }
 
 /** How long a character goes on with the same thing, or with empty hands. */
@@ -120,10 +133,10 @@ export function dyeFor(id: string, date: Date): Dye {
   return dyes[(hash(`${day}:${id}`) >>> 16) % dyes.length]!;
 }
 
-/** Puts a dye on the pixels of a prop's sheet, four bytes to a pixel. */
-export function dyePixels(pixels: Uint8ClampedArray, prop: Prop, dye: Dye): void {
+/** Changes colours in pixels of four bytes each. */
+function swapColours(pixels: Uint8ClampedArray, colours: readonly (readonly [from: string, to: string])[]): void {
   const rgb = (colour: string): number => Number.parseInt(colour.slice(1), 16);
-  const swaps = new Map(Object.entries(DYED_PARTS[prop] ?? {}).map(([from, tone]) => [rgb(from), rgb(DYES[dye][tone]!)]));
+  const swaps = new Map(colours.map(([from, to]) => [rgb(from), rgb(to)]));
   for (let at = 0; at < pixels.length; at += 4) {
     const to = swaps.get((pixels[at]! << 16) | (pixels[at + 1]! << 8) | pixels[at + 2]!);
     if (to === undefined) continue;
@@ -131,4 +144,17 @@ export function dyePixels(pixels: Uint8ClampedArray, prop: Prop, dye: Dye): void
     pixels[at + 1] = (to >> 8) & 255;
     pixels[at + 2] = to & 255;
   }
+}
+
+/** Puts a dye on the pixels of a prop's sheet, four bytes to a pixel. */
+export function dyePixels(pixels: Uint8ClampedArray, prop: Prop, dye: Dye): void {
+  swapColours(pixels, Object.entries(DYED_PARTS[prop] ?? {}).map(([from, tone]) => [from, DYES[dye][tone]!] as const));
+}
+
+/** The colour of the thumb drawn on what is held. */
+const THUMB = '#e2b28c';
+
+/** Gives that thumb the holder's skin colour. */
+export function skinPixels(pixels: Uint8ClampedArray, skin: string): void {
+  swapColours(pixels, [[THUMB, skin]]);
 }

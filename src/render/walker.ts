@@ -46,6 +46,11 @@ export class Walker {
     return this.current;
   }
 
+  /** The way of the frame shown, which after a turn is not the new way until the character stands still. */
+  get shownFacing(): Facing {
+    return FACINGS[Math.floor(Number(this.sprite.frame.name) / FRAMES_PER_ROW)]!;
+  }
+
   /** Faces the viewer, standing still, as when lying on the back. */
   faceViewer(): void {
     this.current = 'down';

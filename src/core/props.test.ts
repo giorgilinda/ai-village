@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLD_BELOW_C, DYES, dyeFor, dyePixels, HANDFUL_MS, HANDFULS, handfulFor, propsFor, seasonOf, summerHatFor } from './props';
+import { COLD_BELOW_C, DYES, dyeFor, dyePixels, HANDFUL_MS, HANDFULS, handfulFor, heldOffset, propsFor, skinPixels, seasonOf, summerHatFor } from './props';
 
 describe('seasonOf', () => {
   it('follows the calendar months', () => {
@@ -108,5 +108,33 @@ describe('dyePixels', () => {
     const pixels = new Uint8ClampedArray([0xc4, 0x44, 0x40, 255, 0x9c, 0x36, 0x33, 255, 0xf0, 0xe6, 0xcc, 255]);
     dyePixels(pixels, 'scarf', 'blue');
     expect([...pixels]).toEqual([0x60, 0x74, 0xac, 255, 0x46, 0x55, 0x87, 255, 0xf0, 0xe6, 0xcc, 255]);
+  });
+});
+
+describe('heldOffset', () => {
+  // The sheets have the thumb at (24, 22) from the front and (8, 29) from the left; sitting, at (24, 30) and (8, 33).
+  it('brings what is held to the raised hand, seen from the front', () => {
+    expect(heldOffset('down', false)).toEqual({ x: -9, y: 8 });
+    expect(heldOffset('down', true)).toEqual({ x: -9, y: 4 });
+  });
+
+  it('holds it up and forward from the side, so that the hand shows under it', () => {
+    for (const sitting of [false, true]) {
+      expect(heldOffset('left', sitting)).toEqual({ x: -3, y: -3 });
+      expect(heldOffset('right', sitting)).toEqual({ x: 3, y: -3 });
+    }
+  });
+
+  it('shows nothing from behind, where no hand is seen', () => {
+    expect(heldOffset('up', false)).toBeNull();
+    expect(heldOffset('up', true)).toBeNull();
+  });
+});
+
+describe('skinPixels', () => {
+  it('gives the thumb on what is held the skin of its holder, and leaves the rest', () => {
+    const pixels = new Uint8ClampedArray([0xe2, 0xb2, 0x8c, 255, 0x2f, 0x26, 0x32, 255]);
+    skinPixels(pixels, '#966850');
+    expect([...pixels]).toEqual([0x96, 0x68, 0x50, 255, 0x2f, 0x26, 0x32, 255]);
   });
 });

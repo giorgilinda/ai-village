@@ -26,7 +26,7 @@ import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
-import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, propImage, propsFor, seasonOf, type Dye, type Prop } from '../core/props';
+import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, heldOffset, propImage, propsFor, seasonOf, skinPixels, type Dye, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
@@ -98,6 +98,8 @@ const LYING_DROP = 4;
 /** The rows of a sitting sheet, two frames each, and how long each frame lasts. */
 const SIT_ROWS: Record<Facing, number> = { down: 0, left: 1, right: 2, up: 3 };
 const SIT_FRAME_MS = 1000;
+/** A pixel of the raised hand on the holding sheets, in the standing frame that faces the viewer. */
+const HAND = { x: 16, y: 31, frame: 1 };
 /** Moving this far, in room pixels, gets the player up from their mat. */
 const STAND_UP_DISTANCE = 3;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
@@ -113,6 +115,8 @@ interface Character {
   props: Map<Prop, Phaser.GameObjects.Sprite>;
   /** What is carried about, hidden while the hands are empty. */
   hand: Phaser.GameObjects.Sprite;
+  /** The sheets of what can be held, by name, as they look in this character's hand. */
+  held: ReadonlyMap<ImageName, ImageName>;
   walker: Walker;
   /** The sitting figure and what it holds, hidden until it sits; none for one without sitting sheets. */
   seat?: { figure: Phaser.GameObjects.Sprite; held: Phaser.GameObjects.Sprite; poses: Poses };
@@ -513,18 +517,40 @@ export class VillageScene extends Phaser.Scene {
     for (const prop of PROPS.filter((each) => DYED_PARTS[each])) {
       const source = this.textures.get(propImage(prop)).getSourceImage() as HTMLImageElement;
       for (const dye of Object.keys(DYES) as Dye[]) {
-        const canvas = document.createElement('canvas');
-        canvas.width = source.width;
-        canvas.height = source.height;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(source, 0, 0);
-        const data = context.getImageData(0, 0, canvas.width, canvas.height);
-        dyePixels(data.data, prop, dye);
-        context.putImageData(data, 0, 0);
-        // A canvas does for an image here, though the types ask for one.
-        this.textures.addSpriteSheet(`${propImage(prop)}:${dye}`, canvas as unknown as HTMLImageElement, { frameWidth: width, frameHeight: height });
+        this.addRecoloured(`${propImage(prop)}:${dye}`, source, width, height, (pixels) => dyePixels(pixels, prop, dye));
       }
     }
+  }
+
+  /** A copy of a sheet with its pixels changed, on the same frames. */
+  private addRecoloured(key: string, source: HTMLImageElement, frameWidth: number, frameHeight: number, recolour: (pixels: Uint8ClampedArray) => void): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(source, 0, 0);
+    const data = context.getImageData(0, 0, canvas.width, canvas.height);
+    recolour(data.data);
+    context.putImageData(data, 0, 0);
+    // A canvas does for an image here, though the types ask for one.
+    this.textures.addSpriteSheet(key, canvas as unknown as HTMLImageElement, { frameWidth, frameHeight });
+  }
+
+  /**
+   * The sheet of something held, with the thumb in the holder's skin, taken from the raised hand of their own figure
+   * standing and facing the viewer. Made once for each skin.
+   */
+  private inHandOf(image: ImageName, holding: ImageName | undefined): ImageName {
+    const hand = holding && this.textures.getPixel(HAND.x, HAND.y, holding, HAND.frame);
+    if (!hand) return image;
+    const skin = Phaser.Display.Color.RGBToString(hand.red, hand.green, hand.blue);
+    const key = `${image}:${skin}`;
+    if (!this.textures.exists(key)) {
+      const { width, height } = this.config.player;
+      const source = this.textures.get(image).getSourceImage() as HTMLImageElement;
+      this.addRecoloured(key, source, width, height, (pixels) => skinPixels(pixels, skin));
+    }
+    return key;
   }
 
   /** A walking figure with its name above the head. */
@@ -534,10 +560,16 @@ export class VillageScene extends Phaser.Scene {
     const seat = poses
       ? { poses, figure: this.add.sprite(0, 0, poses.sit).setOrigin(0.5, 1).setVisible(false), held: this.add.sprite(0, 0, SITTING_PHONE).setOrigin(0.5, 1).setVisible(false) }
       : undefined;
+    const held = new Map<ImageName, ImageName>(
+      [propImage('phone'), SITTING_PHONE, ...HANDFULS.flatMap((item) => [handfulImage(item), handfulImage(item, true)])].map((image) => [
+        image,
+        this.inHandOf(image, poses?.holding),
+      ]),
+    );
     const props = new Map<Prop, Phaser.GameObjects.Sprite>();
     const dye = dyeFor(id, new Date());
     for (const prop of PROPS) {
-      const image = DYED_PARTS[prop] ? `${propImage(prop)}:${dye}` : propImage(prop);
+      const image = DYED_PARTS[prop] ? `${propImage(prop)}:${dye}` : (held.get(propImage(prop)) ?? propImage(prop));
       props.set(prop, this.add.sprite(0, 0, image).setVisible(false));
     }
     const hand = this.add.sprite(0, 0, handfulImage(HANDFULS[0])).setVisible(false);
@@ -547,12 +579,12 @@ export class VillageScene extends Phaser.Scene {
     const prints = footprints
       ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
       : [];
-    return { id, props, hand, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
+    return { id, props, hand, held, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
   private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat): void {
-    const { id, props, hand, walker, seat, label, labelY } = character;
+    const { id, props, hand, held: inHand, walker, seat, label, labelY } = character;
     const sitting = seat && chair;
     // Someone sitting is where their chair has them, drawn from the bottom of the figure.
     const standing = sitting ? { x: chair.figure.x, y: chair.figure.y - this.config.feet / 2 } : position;
@@ -566,32 +598,36 @@ export class VillageScene extends Phaser.Scene {
     this.leaveFootprints(character, at, deltaMs, outdoors);
     const { sprite } = walker;
     sprite.setVisible(!sitting);
+    // Where the phone or a handful goes to be in the hand; nowhere to be seen from behind.
+    const grip = heldOffset(walker.shownFacing, false);
     for (const [prop, overlay] of props) {
+      const offset = prop === 'phone' ? grip : { x: 0, y: 0 };
       // Each is drawn on the figure's own frame, just in front of it, the umbrella last.
       overlay
-        .setVisible(!sitting && worn.includes(prop))
-        .setPosition(sprite.x, sprite.y)
+        .setVisible(!sitting && worn.includes(prop) && offset !== null)
+        .setPosition(sprite.x + (offset?.x ?? 0), sprite.y + (offset?.y ?? 0))
         .setFrame(sprite.frame.name)
         .setDepth(sprite.depth + 0.01 * (PROPS.indexOf(prop) + 1));
     }
-    hand.setVisible(!sitting && item !== null);
-    if (item) {
+    hand.setVisible(!sitting && item !== null && grip !== null);
+    if (item && grip) {
       // Over whatever is worn.
       hand
-        .setTexture(handfulImage(item), sprite.frame.name)
-        .setPosition(sprite.x, sprite.y)
+        .setTexture(inHand.get(handfulImage(item))!, sprite.frame.name)
+        .setPosition(sprite.x + grip.x, sprite.y + grip.y)
         .setDepth(sprite.depth + 0.01 * (PROPS.length + 1));
     }
     if (seat) {
       // An umbrella is put away indoors, so whoever sits has the phone or the thing carried about.
       const held = holding.includes('phone') ? SITTING_PHONE : item && handfulImage(item, true);
       seat.figure.setVisible(chair !== undefined);
-      seat.held.setVisible(chair !== undefined && held !== null);
+      const seatGrip = chair ? heldOffset(chair.facing, true) : null;
+      seat.held.setVisible(held !== null && seatGrip !== null);
       if (chair) {
         const frame = SIT_ROWS[chair.facing] * 2 + (Math.floor(this.clockMs / SIT_FRAME_MS) % 2);
         const bottom = { x: standing.x, y: standing.y + this.config.feet / 2 };
         seat.figure.setTexture(held ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
-        if (held) seat.held.setTexture(held, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth + 0.01);
+        if (held && seatGrip) seat.held.setTexture(inHand.get(held)!, frame).setPosition(bottom.x + seatGrip.x, bottom.y + seatGrip.y).setDepth(chair.figure.depth + 0.01);
       }
     }
     // At the top edge the name slides down over the body instead of leaving the map.
