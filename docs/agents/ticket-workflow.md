@@ -21,7 +21,12 @@ id=$(gh api repos/giorgilinda/ai-village/issues/<sub> --jq .id)
 gh api --method POST repos/giorgilinda/ai-village/issues/<parent>/sub_issues -F sub_issue_id="$id"
 ```
 
-Work the sub-tickets one at a time: move it to **In Progress**, implement it, get the review and commit approval, commit it alone, then follow [Closing a ticket](#closing-a-ticket) before starting the next. Close the parent after its last sub-ticket. A ticket that already has sub-tickets resumes at the first open one.
+Work the sub-tickets one at a time: move it to **In Progress**, implement it, get the review and commit approval, commit it alone, then follow [Closing a ticket](#closing-a-ticket) before starting the next. A ticket that already has sub-tickets resumes at the first open one.
+
+The parent's status follows its sub-tickets:
+
+- While a sub-ticket is **In Progress**, the parent is **In Progress** too.
+- Once all sub-tickets are done, close the parent as well if nothing in it is still open (a step, acceptance criterion or question that no sub-ticket covered). Otherwise leave it **In Progress** and report what remains.
 
 ## Recording a blocker
 
