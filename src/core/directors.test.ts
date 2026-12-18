@@ -329,3 +329,44 @@ describe('calling a director', () => {
     expect(['resting', 'strolling', 'homing']).toContain(director(state).doing);
   });
 });
+
+describe('a director dropping in on a house', () => {
+  const seat = { at: { x: 100, y: 120 }, facing: 'up' as const, figure: { x: 100, y: 140, depth: 139.9 } };
+  const hall = { ...room, visitSeats: [seat] };
+  // A second house along from the hut, which anyone may drop in on.
+  const visited: VillageConfig = {
+    ...config,
+    buildings: [...config.buildings, { id: 'hall', area: { column: 12, row: 5, columns: 4, rows: 3 }, image: 'hall.png', nameKey: 'hut.name', interior: hall }],
+    wander: { ...config.wander!, visit: { chance: 1, stay: { min: 2000, max: 2000 } } },
+  };
+  const inTheHall = (state: VillageState) => director(state).place === 'hall' && director(state).doing === 'resting';
+
+  it('goes in unasked, sits in a seat for a while, and comes out again', () => {
+    const there = until(visited, createVillage(visited), inTheHall);
+    expect(director(there)).toMatchObject({ ...seat.at, facing: 'up' });
+    expect(there.sitting.sage).toEqual(seat);
+
+    expect(run(visited, there, 1.5).sitting.sage).toEqual(seat);
+    const gone = until(visited, there, (state) => director(state).place === null);
+    expect(director(gone).visit).toBeNull();
+    expect(gone.sitting.sage).toBeUndefined();
+  });
+
+  it('can be called out of it', () => {
+    const there = until(visited, createVillage(visited), inTheHall);
+    const state = until(visited, called(visited, there), arrivedAt);
+    expect(director(state)).toMatchObject({ place: null, visit: null });
+  });
+
+  it('keeps the seat when the player walks up to it', () => {
+    const there = until(visited, createVillage(visited), inTheHall);
+    const beside: VillageState = { ...there, place: 'hall', player: { ...there.player, ...seat.at }, follower: { ...there.follower, x: 250, y: 170 }, trail: [seat.at] };
+    expect(director(run(visited, beside, 0.5))).toMatchObject(seat.at);
+  });
+
+  it('keeps to the village and home without a seat to visit', () => {
+    const places = new Set<string | null>();
+    run({ ...visited, buildings: config.buildings }, createVillage(visited), 90, (state) => places.add(director(state).place));
+    expect(places).toEqual(new Set(['hut', null]));
+  });
+});

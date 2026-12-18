@@ -3,6 +3,7 @@
 
 import { fill } from './chat';
 import { spotBeside } from './follower';
+import type { Seat } from './interior';
 import { between, nextSeed, randoms, type Range } from './random';
 import { routeTo } from './route';
 import type { DirectorConfig, Facing, Point, Rect, Size, TranslationKey, VillageConfig } from './village';
@@ -29,6 +30,11 @@ export interface WanderConfig {
   giveUpMs: number;
   /** How near the player a called director stops, in map pixels. */
   near: number;
+  /**
+   * Dropping in on a house with seats for visitors: how likely a stroll is to be such a visit, from 0 to 1, and the
+   * milliseconds a director stays there. Without it, directors go only into their own house unless called.
+   */
+  visit?: { chance: number; stay: Range };
 }
 
 /**
@@ -53,11 +59,19 @@ export interface DirectorState extends Point {
   legs: number;
   /** The place they are strolling to. */
   stroll: Point | null;
+  /** The house they are dropping in on, and the seat in its room they make for. */
+  visit: Visit | null;
   /** The places they are walking through, next first. */
   route: readonly Point[];
   /** Milliseconds before the route may be worked out again. */
   replanMs: number;
   seed: number;
+}
+
+/** A seat in the room of a building, for a director to take on a visit. */
+export interface Visit {
+  building: string;
+  seat: Seat;
 }
 
 /** What directors need to know of the village, which is the village's to say. */
@@ -73,6 +87,8 @@ export interface Places {
   exit(building: string): Rect;
   /** A director's seat at the meeting table of a building's room, if it has one for them. */
   seat(building: string, director: string): { at: Point; facing: Facing } | undefined;
+  /** The visits a director could make now: to the seats that no other director has or is making for. */
+  visits(director: string): Visit[];
 }
 
 /** What the directors can see of the player. */
@@ -108,6 +124,7 @@ export function startDirectors(config: VillageConfig, seed: number): DirectorSta
       ms: config.wander ? between(config.wander.home, random()) : 0,
       legs: 0,
       stroll: null,
+      visit: null,
       route: [],
       replanMs: 0,
       seed: nextSeed(random),
@@ -148,7 +165,7 @@ export function nameOf(config: VillageConfig, id: string): string {
 export function call(directors: readonly DirectorState[], config: VillageConfig, ids: readonly string[]): DirectorState[] {
   const { giveUpMs } = config.wander!;
   return directors.map((director) =>
-    ids.includes(director.id) ? { ...director, doing: 'coming', ms: giveUpMs, legs: 0, stroll: null, route: [], replanMs: 0 } : director,
+    ids.includes(director.id) ? { ...director, doing: 'coming', ms: giveUpMs, legs: 0, stroll: null, visit: null, route: [], replanMs: 0 } : director,
   );
 }
 
@@ -169,6 +186,7 @@ function strollAgain(wander: WanderConfig, director: DirectorState): DirectorSta
     ms: between(wander.rest, random()),
     legs: Math.round(between(wander.outings, random())),
     stroll: null,
+    visit: null,
     route: [],
     seed: nextSeed(random),
   };
@@ -190,7 +208,7 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
   const one = { ...director, replanMs };
   switch (one.doing) {
     case 'resting':
-      return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : rested(wander, one);
+      return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : rested(wander, one, watch.places);
     case 'waiting':
       return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : strollAgain(wander, one);
     case 'coming':
@@ -203,15 +221,21 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
   }
 }
 
-/** What follows a rest: another stroll, or the way home, or a first stroll from home. */
-function rested(wander: WanderConfig, director: DirectorState): DirectorState {
+/** What follows a rest: another stroll or a visit, or the way home, or a first stroll from home. */
+function rested(wander: WanderConfig, director: DirectorState, places: Places): DirectorState {
   const random = randoms(director.seed);
   const seed = nextSeed(random);
-  if (director.legs > 0) return { ...director, doing: 'strolling', stroll: null, route: [], seed };
-  if (director.place === director.home) {
-    return { ...director, doing: 'strolling', legs: Math.round(between(wander.outings, random())), stroll: null, route: [], seed };
-  }
-  return { ...director, doing: 'homing', route: [], seed };
+  if (director.legs === 0 && director.place !== director.home) return { ...director, doing: 'homing', visit: null, route: [], seed };
+  const legs = director.legs > 0 ? director.legs : Math.round(between(wander.outings, random()));
+  return { ...director, doing: 'strolling', legs, stroll: null, visit: visitFor(wander, director, places, random), route: [], seed };
+}
+
+/** Somewhere to drop in on instead of a stroll, now and then; not their own house, nor the one they are in. */
+function visitFor(wander: WanderConfig, director: DirectorState, places: Places, random: () => number): Visit | null {
+  if (!wander.visit) return null;
+  const visits = places.visits(director.id).filter(({ building }) => building !== director.home && building !== director.place);
+  if (visits.length === 0 || random() >= wander.visit.chance) return null;
+  return visits[Math.floor(random() * visits.length)]!;
 }
 
 /** Where a director is going, and how near is near enough. */
@@ -230,7 +254,9 @@ function goalOf(config: VillageConfig, wander: WanderConfig, director: DirectorS
     case 'homing':
       return { place: director.home, at: configOf(config, director.id).position, within: 0 };
     default:
-      return { place: null, at: director.stroll, within: 0 };
+      return director.visit
+        ? { place: director.visit.building, at: director.visit.seat.at, within: 0 }
+        : { place: null, at: director.stroll, within: 0 };
   }
 }
 
@@ -260,7 +286,7 @@ function seatFor(director: DirectorState, { place, places }: Watch): ReturnType<
 function gaveUp(wander: WanderConfig, director: DirectorState): DirectorState {
   if (director.doing === 'coming') return director;
   const random = randoms(director.seed);
-  return { ...director, doing: 'resting', ms: between(wander.rest, random()), stroll: null, route: [], seed: nextSeed(random) };
+  return { ...director, doing: 'resting', ms: between(wander.rest, random()), stroll: null, visit: null, route: [], seed: nextSeed(random) };
 }
 
 /** Heads for the way out of the room they are in, or the door of the house they have to go in. */
@@ -304,6 +330,11 @@ function arrived(wander: WanderConfig, director: DirectorState): DirectorState {
     case 'homing':
       return { ...director, doing: 'resting', ms: between(wander.home, random()), legs: 0, route: [], seed };
     default:
+      // A visitor sits down and stays a while.
+      if (director.visit) {
+        const { at, facing } = director.visit.seat;
+        return { ...director, ...at, facing, doing: 'resting', ms: between(wander.visit!.stay, random()), legs: director.legs - 1, route: [], seed };
+      }
       return { ...director, doing: 'resting', ms: between(wander.rest, random()), legs: director.legs - 1, stroll: null, route: [], seed };
   }
 }
@@ -362,7 +393,7 @@ function walk(
 
 /** A director the player has walked into gives way to the nearest free side, as the chief of staff does. */
 function givesWay(config: VillageConfig, director: DirectorState, { place, player, places }: Watch): DirectorState {
-  if (director.place !== place || director.doing === 'seated') return director;
+  if (director.place !== place || director.doing === 'seated' || visitorSeat(director)) return director;
   const body = bodyOf(config, director);
   const overlapping =
     Math.abs(director.x - player.x) < (body.width + player.width) / 2 && Math.abs(director.y - player.y) < (body.height + player.height) / 2;
@@ -370,6 +401,11 @@ function givesWay(config: VillageConfig, director: DirectorState, { place, playe
   const { walls, size } = places.ground(place);
   const spot = spotBeside(body, director, { walls, map: size, player, path: [] });
   return spot ? { ...director, ...spot, route: [] } : director;
+}
+
+/** The seat of a visitor who has sat down in it. */
+export function visitorSeat({ visit, doing, place }: DirectorState): Seat | undefined {
+  return visit && doing === 'resting' && place === visit.building ? visit.seat : undefined;
 }
 
 function bodyOf(config: VillageConfig, director: DirectorState): Size {

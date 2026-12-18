@@ -333,6 +333,28 @@ describe('the cinema house', () => {
     ]);
   });
 
+  it('is dropped in on by the other directors, who sit in one free seat or another', () => {
+    const visited = new Set<string>();
+    const seats = new Set<string>();
+    let state = createVillage(villageConfig, 'en', 3);
+    for (let ms = 0; ms < 1_200_000; ms += 100) {
+      state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
+      for (const one of state.directors) {
+        if (one.id === 'cinema' || one.place !== 'cinema') continue;
+        visited.add(one.id);
+        const seat = state.sitting[one.id];
+        if (seat) seats.add(`${seat.figure.x},${seat.figure.y}`);
+      }
+      const taken = Object.values(state.sitting).map(({ figure }) => `${figure.x},${figure.y}`);
+      expect(new Set(taken).size).toBe(taken.length);
+    }
+    expect(visited).toEqual(new Set(['weather', 'spa', 'radio']));
+    // Every seat in the house can be sat in, and more than a few of them are.
+    expect(room.visitSeats!.map(({ figure: { x, y } }) => ({ x, y }))).toEqual(room.furniture!.map(({ x, y }) => ({ x, y })));
+    expect(seats.size).toBeGreaterThan(5);
+    for (const seat of seats) expect(room.furniture!.map(({ x, y }) => `${x},${y}`)).toContain(seat);
+  }, 30_000);
+
   it('has Lumi, who can be called and greets in both languages', () => {
     expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);

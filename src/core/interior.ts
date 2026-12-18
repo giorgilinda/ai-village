@@ -174,6 +174,8 @@ export interface InteriorConfig {
   windows?: Rect[];
   /** The posters drawn on the walls, left to right, which the films showing cover. */
   posterFrames?: Rect[];
+  /** The seats a director who drops in may take; a room with none is not visited. */
+  visitSeats?: Seat[];
   /** The fire over the fireplace, and its glow on the floor, as top left corners. */
   fire?: { flames: Animation; flamesAt: Point; glow: Animation; glowAt: Point };
   /** The moving parts of a weather room. */

@@ -14,6 +14,7 @@ import {
   nameOf,
   release,
   roams,
+  visitorSeat,
   startDirectors,
   type DirectorState,
   type Places,
@@ -507,6 +508,14 @@ function watchOf(config: VillageConfig, state: VillageState): Watch {
     entry: (building) => interior(building).entry,
     exit: (building) => interior(building).exit,
     seat: (building, director) => seatOf(config, building, director),
+    visits: (visitor) => {
+      const taken = state.directors.flatMap(({ id, visit }) => (id !== visitor && visit ? [visit] : []));
+      return config.buildings.flatMap(({ id: building, interior }) =>
+        (interior?.visitSeats ?? [])
+          .filter(({ figure }) => !taken.some((other) => other.building === building && other.seat.figure.x === figure.x && other.seat.figure.y === figure.y))
+          .map((seat) => ({ building, seat })),
+      );
+    },
   };
   return { place: state.place, player: { ...state.player, width: config.player.width, height: config.feet }, places };
 }
@@ -563,7 +572,7 @@ function seatsTaken(config: VillageConfig, state: VillageState): VillageState['s
     }
   }
   for (const director of state.directors) {
-    const seat = director.doing === 'seated' && director.place ? seatOf(config, director.place, director.id) : undefined;
+    const seat = director.doing === 'seated' && director.place ? seatOf(config, director.place, director.id) : visitorSeat(director);
     if (seat) sitting[director.id] = seat;
   }
   return sitting;

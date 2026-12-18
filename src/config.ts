@@ -417,6 +417,8 @@ const base: VillageBase = {
     patienceMs: 5000,
     giveUpMs: 60000,
     near: 44,
+    // Now and then a stroll ends in the cinema.
+    visit: { chance: 0.25, stay: { min: 8000, max: 20000 } },
   },
   strings,
 };
@@ -651,6 +653,16 @@ const cinemaRoom: InteriorConfig = {
     ...SEAT_ROWS.flatMap((y) => SEAT_SIDES.map((x) => ({ x: x - SEAT_WIDTH / 2, y: y - 12, width: SEATS_PER_SIDE * SEAT_WIDTH, height: 12 }))),
   ],
   silent: true,
+  // Any seat may be taken by another director who drops in, from the space in front of its back.
+  visitSeats: SEAT_ROWS.flatMap((y) =>
+    SEAT_SIDES.flatMap((left) =>
+      Array.from({ length: SEATS_PER_SIDE }, (_, seat) => {
+        const x = left + seat * SEAT_WIDTH;
+        // Seen from behind, so drawn just under the seat.
+        return { at: { x, y: y - 20 }, facing: 'up' as const, figure: { x, y, depth: y - 0.1 } };
+      }),
+    ),
+  ),
   posterFrames: [
     { x: 30, y: 50, width: 52, height: 80 },
     { x: 558, y: 50, width: 52, height: 80 },
