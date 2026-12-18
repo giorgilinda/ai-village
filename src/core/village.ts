@@ -842,23 +842,28 @@ export function findBuilding({ buildings }: VillageConfig, id: string | undefine
   return buildings.find((building) => building.id === id);
 }
 
-/** Follows the player without ever showing space beyond the map, except to show a projection whole. */
+/**
+ * Follows the player without showing space beyond the map, except to show a projection whole, or a room on a view wider
+ * than it is, which has the whole room in the middle: the player cannot walk far enough up to bring its top into view.
+ */
 function frameCamera(config: VillageConfig, state: VillageState): VillageState['camera'] {
   const { player, viewport, place } = state;
   const room = roomOf(config, place);
   const map: Size = room?.size ?? config.map;
   // A screen larger than the map is zoomed in until the map covers it.
   const covering = Math.max(1, viewport.width / map.width, viewport.height / map.height);
+  const wide = room !== undefined && viewport.width * map.height > viewport.height * map.width;
+  const usual = wide ? viewport.height / map.height : covering;
   const screen = state.films?.projected && videoOf(state) ? room?.screen : undefined;
   // For a projection the view draws back as far as it takes for the whole screen to be seen.
-  const zoom = screen ? Math.min(covering, viewport.width / screen.size.width, viewport.height / screen.size.height) : covering;
+  const zoom = screen ? Math.min(usual, viewport.width / screen.size.width, viewport.height / screen.size.height) : usual;
   const focus = screen ? { x: screen.at.x + screen.size.width / 2, y: screen.at.y + screen.size.height / 2 } : player;
   const halfWidth = viewport.width / zoom / 2;
   const halfHeight = viewport.height / zoom / 2;
   // A view taller than the room, as an upright phone's is then, has the room at its top.
   const along = (at: number, half: number, length: number): number => (half * 2 >= length ? half : clamp(at, half, length - half));
   return {
-    x: screen ? focus.x : clamp(focus.x, halfWidth, map.width - halfWidth),
+    x: screen ? focus.x : wide ? map.width / 2 : clamp(focus.x, halfWidth, map.width - halfWidth),
     y: screen ? along(focus.y, halfHeight, map.height) : clamp(focus.y, halfHeight, map.height - halfHeight),
     zoom,
   };

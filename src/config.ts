@@ -761,7 +761,8 @@ const cinemaRoom: InteriorConfig = {
 const libraryChairs = [
   ...[84, 144].map((x) => ({ image: 'chair-north.png', x, y: 258 })),
   ...[84, 144].map((x) => ({ image: 'chair-south.png', x, y: 316 })),
-  ...[518, 606].map((x) => ({ image: 'library-armchair.png', x, y: 340 })),
+  // Side by side, left of the small table: the room's layout has one on its right, over the plant and out of reach.
+  ...[464, 518].map((x) => ({ image: 'library-armchair.png', x, y: 340 })),
 ];
 
 /** How each kind is sat in: the way the sitter looks, and where the figure and the walk to it are, up from the chair. */
@@ -769,7 +770,7 @@ const librarySitting: Record<string, { facing: Facing; walkTo: number; figure: n
   // As at the meeting table: just over a chair, and just under one whose back is towards the viewer.
   'chair-north.png': { facing: 'down', walkTo: 4, figure: 2, depth: 0.1 },
   'chair-south.png': { facing: 'up', walkTo: 6, figure: 13, depth: -0.1 },
-  'library-armchair.png': { facing: 'down', walkTo: 28, figure: 0, depth: 0.1 },
+  'library-armchair.png': { facing: 'down', walkTo: 18, figure: 0, depth: 0.1 },
 };
 
 const librarySeats: Seat[] = libraryChairs.map(({ image, x, y }) => {
@@ -787,8 +788,7 @@ const libraryRoom: InteriorConfig = {
   exit: { x: 288, y: 360, width: 64, height: 24 },
   walls: [
     // The back wall and the side walls, then the desk, the card catalogue and the globe, the reading table, the small
-    // table between the armchairs, and the plants. The armchairs are not solid, as the right one, between that table and
-    // the plant, can only be reached over its back.
+    // table by the armchairs, their backs, and the plants.
     { x: 0, y: 0, width: 640, height: 166 },
     { x: 0, y: 0, width: 12, height: 384 },
     { x: 628, y: 0, width: 12, height: 384 },
@@ -797,6 +797,8 @@ const libraryRoom: InteriorConfig = {
     { x: 190, y: 176, width: 34, height: 38 },
     { x: 48, y: 262, width: 132, height: 38 },
     { x: 548, y: 300, width: 30, height: 44 },
+    { x: 442, y: 296, width: 44, height: 16 },
+    { x: 496, y: 296, width: 44, height: 16 },
     { x: 21, y: 322, width: 26, height: 48 },
     { x: 597, y: 322, width: 26, height: 48 },
   ],

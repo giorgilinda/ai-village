@@ -506,7 +506,7 @@ describe('the cinema house', () => {
     const state = step(villageConfig, chosenIn('cinema'), [{ type: 'viewport', width: 1920, height: 1080 }, { type: 'project' }]);
     const { x, y, width, height } = state.projection!;
 
-    expect(state.camera.zoom).toBe(3);
+    expect(state.camera.zoom).toBe(1080 / 384);
     expect(x).toBeGreaterThanOrEqual(0);
     expect(y).toBeGreaterThanOrEqual(0);
     expect(x + width).toBeLessThanOrEqual(1920);
@@ -802,6 +802,20 @@ describe('the library house', () => {
     expect(solid(seat.at)).toBe(false);
     expect(routeTo({ width: 32, height: villageConfig.feet }, room.entry, seat.at, room.walls, room.size, villageConfig.map.tile)).not.toBeNull();
     expect(step(villageConfig, inside(seat.at), [{ type: 'tick', dtMs: 50 }]).sitting.player).toEqual(seat);
+  });
+
+  it.each([464, 518])('lets the player walk up into the armchair at %i from the front, clear of the plant', (x) => {
+    let state = inside({ x, y: 360 });
+    for (let ms = 0; ms < 200; ms += 50) state = step(villageConfig, state, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 50 }]);
+    state = step(villageConfig, state, [{ type: 'move', x: 0, y: 0 }]);
+    expect(state.sitting.player!.figure.x).toBe(x);
+    expect(x + 22).toBeLessThan(590);
+  });
+
+  it('is seen whole on a wide view, in the middle, and fills an upright one', () => {
+    const seen = (width: number, height: number) => step(villageConfig, inside(room.entry), [{ type: 'viewport', width, height }]).camera;
+    expect(seen(1920, 870)).toEqual({ x: 320, y: 192, zoom: 870 / 384 });
+    expect(seen(390, 780).zoom).toBe(780 / 384);
   });
 
   it('has Clio, who can be called and greets in both languages', () => {
