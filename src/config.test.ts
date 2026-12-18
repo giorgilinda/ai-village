@@ -129,7 +129,7 @@ describe('the spa house', () => {
   });
 
   it('has every word of the spa panel in both languages', () => {
-    const keys = ['building.spa', 'spa.title', 'spa.in', 'spa.hold', 'spa.out', 'spa.pomodoro', 'spa.stop', 'spa.round'];
+    const keys = ['building.spa', 'spa.in', 'spa.hold', 'spa.out', 'spa.pomodoro', 'spa.stop', 'spa.round'];
     for (const id of ['relax', 'sleep', 'focus']) keys.push(`spa.pattern.${id}`);
     for (const phase of ['work', 'break', 'longBreak']) keys.push(`spa.phase.${phase}`);
     for (const language of ['it', 'en'] as const) {

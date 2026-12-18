@@ -31,7 +31,6 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
 
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement): HTMLElementTagNameMap[K] => parent.appendChild(document.createElement(tag));
 
-  const title = make('strong', panel);
   const choices = make('nav', panel);
   const running = make('div', panel);
   const circle = make('div', running);
@@ -80,7 +79,6 @@ export function createSpaPanel({ panel, config, building, text, onBell }: SpaPan
     panel.hidden = place !== building;
     if (panel.hidden) return false;
 
-    setText(title, text('spa.title'));
     const now = performance.now();
     const view = session ? spaView(config, session, now) : null;
     if (session && view) {

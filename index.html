@@ -235,33 +235,30 @@
         flex-wrap: wrap;
         gap: 8px;
       }
-      /* The spa room's timers, along the top. */
+      /* The spa room's timers: a rail of choices down the right, clear of the buttons on the left, and during a
+         session a circle floating in the room. There is no card around either. */
       #spa {
         position: fixed;
         z-index: 1;
         top: calc(8px + env(safe-area-inset-top));
-        left: calc(60px + env(safe-area-inset-left));
         right: calc(8px + env(safe-area-inset-right));
-        max-width: 340px;
-        margin-left: auto;
-        box-sizing: border-box;
-        padding: 10px 12px;
-        border-radius: 12px;
-        background: rgb(255 255 255 / 92%);
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        width: 150px;
         font: 15px/1.4 system-ui, sans-serif;
         text-align: center;
+        pointer-events: none;
       }
       #spa[hidden],
       #spa [hidden] {
         display: none;
       }
+      /* The chat with Eirene needs the room. */
+      body:has(#chat:not([hidden])) #spa {
+        display: none;
+      }
       #spa nav {
         display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 8px;
-        margin-top: 8px;
+        flex-direction: column;
+        gap: 6px;
       }
       #spa button {
         min-height: 44px;
@@ -270,25 +267,44 @@
         border-radius: 22px;
         background: #f4f4f4;
         font: inherit;
-        color: inherit;
+        color: #222;
+        pointer-events: auto;
       }
+      #spa nav button {
+        padding: 4px 10px;
+        background: rgb(255 255 255 / 92%);
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        font-size: 13px;
+      }
+      /* In the middle of the screen, taking no taps but on Stop. */
       #spa > div {
+        position: fixed;
+        top: 46%;
+        left: 50%;
+        transform: translate(-50%, -50%);
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 4px;
+        color: #fff;
+        text-shadow: 0 1px 4px #000;
+      }
+      #spa > div button {
+        text-shadow: none;
       }
       /* The breathing circle: its size is set from the breath, a little smoothed. */
       #spa .circle {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 120px;
-        height: 120px;
+        width: 190px;
+        height: 190px;
         margin: 6px 0;
         border-radius: 50%;
         background: radial-gradient(circle, #cfe8ee, #8fc4d4);
+        font-size: 22px;
         font-weight: 600;
+        opacity: 0.8;
         transition: transform 0.25s linear;
       }
       #spa output {
@@ -300,6 +316,10 @@
           width: min(100%, 720px);
           max-height: var(--below-toggle);
           padding: 8px 12px;
+        }
+        #spa .circle {
+          width: 130px;
+          height: 130px;
         }
       }
       /* Touch control only: a mouse-and-keyboard desktop walks with the keys. */
