@@ -158,7 +158,7 @@ export interface Overlays {
   /** The films showing as the village loads, for its posters. */
   nowShowing: Promise<Film[] | null>;
   /** The list of films to show, or the one chosen from it, if it is open. */
-  showFilms: (films: VillageState['films'], place: string | null) => void;
+  showFilms: (films: VillageState['films'], filters: VillageState['filmFilters'], place: string | null) => void;
   /** The trailer to show over the room's screen, if one is projected. */
   showProjection: (projection: VillageState['projection']) => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
@@ -1070,7 +1070,7 @@ export class VillageScene extends Phaser.Scene {
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
     this.fetchQuestion();
-    this.overlays.showFilms(this.state.films, place);
+    this.overlays.showFilms(this.state.films, this.state.filmFilters, place);
     this.overlays.showProjection(this.state.projection);
     this.fetchFilms();
     this.fetchDetails();

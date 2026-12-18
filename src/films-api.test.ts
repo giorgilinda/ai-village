@@ -8,6 +8,30 @@ const tmdb = (body: unknown, status = 200) => {
   return fetched;
 };
 
+/** What a film is listed with when nothing more is known of it. */
+const unknown = { genres: [], language: null, rating: null, forChildren: false };
+
+/** TMDB answering with these films showing, and these movies by id. */
+const showing = (movies: Record<number, object | null>, country = 'IT') => {
+  const results = Object.keys(movies).map((id) => ({ id: Number(id), title: 'Film', popularity: -Number(id), original_language: 'fr' }));
+  const fetched = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes('now_playing')) return Response.json({ results });
+    const movie = movies[Number(/movie\/(\d+)/.exec(url)![1])];
+    return movie ? Response.json(movie) : new Response(null, { status: 500 });
+  });
+  vi.stubGlobal('fetch', fetched);
+  vi.stubEnv('TMDB_READ_TOKEN', 'secret');
+  return async () => {
+    const response = await GET(request(`country=${country}&language=en`));
+    return { response, films: ((await response.json()) as { films: Record<string, unknown>[] }).films, fetched };
+  };
+};
+const rated = (certification: string, country = 'IT', genres: object[] = []) => ({
+  genres,
+  release_dates: { results: [{ iso_3166_1: country, release_dates: [{ certification, type: 3 }] }] },
+});
+const FAMILY = { id: 10751, name: 'Family' };
+
 describe('the films function', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -28,14 +52,53 @@ describe('the films function', () => {
 
     expect(await response.json()).toEqual({
       films: [
-        { id: 2, title: 'More', poster: 'https://image.tmdb.org/t/p/w185/abc_1.jpg', overview: 'A story.', released: '2026-12-01', score: 7.3 },
-        { id: 1, title: 'Less', poster: null, overview: '', released: null, score: null },
+        { id: 2, title: 'More', poster: 'https://image.tmdb.org/t/p/w185/abc_1.jpg', overview: 'A story.', released: '2026-12-01', score: 7.3, ...unknown },
+        { id: 1, title: 'Less', poster: null, overview: '', released: null, score: null, ...unknown },
       ],
     });
     const [url, init] = fetched.mock.calls[0]!;
     expect(url).toBe('https://api.themoviedb.org/3/movie/now_playing?region=IT&language=it-IT');
     expect(new Headers(init!.headers).get('authorization')).toBe('Bearer secret');
     expect(response.headers.get('cache-control')).toContain('s-maxage=3600');
+  });
+
+  it('lists each film with its genres, original language and age rating in the country', async () => {
+    const { films, fetched, response } = await showing({ 1: rated('14+', 'IT', [{ id: 18, name: 'Drama' }]) })();
+    expect(films[0]).toMatchObject({ genres: ['Drama'], language: 'fr', rating: '14+', forChildren: false });
+    expect(fetched.mock.calls[1]![0]).toBe('https://api.themoviedb.org/3/movie/1?language=en-US&append_to_response=release_dates');
+    expect(response.headers.get('cache-control')).toContain('s-maxage=3600');
+  });
+
+  it.each([
+    ['rated for all', rated('T'), 'IT', true],
+    ['rated for older ones, though a family film', rated('14+', 'IT', [FAMILY]), 'IT', false],
+    ['not rated, but a family film', { genres: [FAMILY] }, 'IT', true],
+    ['with nothing known of it', { genres: [] }, 'IT', false],
+    ['rated U in Britain', rated('U', 'GB'), 'GB', true],
+    ['rated 6 in Germany', rated('6', 'DE'), 'DE', true],
+    ['rated A in India, for adults', rated('A', 'IN'), 'IN', false],
+    ['rated All in Korea, whatever the capitals', rated('All', 'KR'), 'KR', true],
+    ['rated Públicos in Portugal', rated('Públicos', 'PT'), 'PT', true],
+    ['marked as not rated, but a family film', rated('NR', 'US', [FAMILY]), 'US', true],
+    ['rated in a country whose ratings are not known', rated('G', 'ZZ'), 'ZZ', false],
+  ])('says whether a film suits children: %s', async (_, movie, country, forChildren) => {
+    const { films } = await showing({ 1: movie }, country)();
+    expect(films[0]).toMatchObject({ forChildren });
+  });
+
+  it.each([['cn', 'yue'], ['xx', null]])('names TMDB’s own language code %s as %s', async (code, language) => {
+    vi.stubEnv('TMDB_READ_TOKEN', 'secret');
+    vi.stubGlobal('fetch', async (url: string) =>
+      Response.json(url.includes('now_playing') ? { results: [{ id: 1, title: 'Film', original_language: code }] } : {}),
+    );
+    const { films } = (await (await GET(request('country=IT&language=en'))).json()) as { films: unknown[] };
+    expect(films[0]).toMatchObject({ language });
+  });
+
+  it('still lists a film whose own page cannot be had, and does not cache the answer', async () => {
+    const { films, response } = await showing({ 1: null, 2: rated('T') })();
+    expect(films).toMatchObject([{ id: 1, ...unknown, language: 'fr' }, { id: 2, rating: 'T' }]);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
   const video = (key: string, over: object = {}) => ({ key, site: 'YouTube', type: 'Trailer', iso_639_1: 'en', official: true, ...over });

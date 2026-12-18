@@ -1,7 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
-import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, suggesting, type Film, type FilmDetails } from './films';
+import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
   CALL_ALL,
@@ -315,6 +315,8 @@ export type VillageEvent =
   /** The films that were wanted, or null when they could not be had. */
   | { type: 'films'; films: readonly Film[] | null }
   | { type: 'closeFilms' }
+  /** What the list of films is narrowed to, in place of what it was. */
+  | { type: 'filterFilms'; filters: FilmFilters }
   /** A film chosen from the open list, by id, and the way back to the list. */
   | { type: 'chooseFilm'; id: number }
   | { type: 'backToFilms' }
@@ -371,6 +373,8 @@ export interface VillageState {
     /** The chosen film's trailer is on the screen. */
     projected?: true;
   } | null;
+  /** Chosen at the list, and gone by when a recommendation is asked for. Kept while the list is shut. */
+  filmFilters: FilmFilters;
   /** The trailer on show, and where on the page its screen is, in screen pixels. */
   projection: (Rect & { video: string }) | null;
   /** The chat panel to show, if it is open. */
@@ -400,6 +404,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     histories: {},
     quiz: null,
     films: null,
+    filmFilters: {},
     projection: null,
     chat: null,
     viewport: { width: 0, height: 0 },
@@ -456,6 +461,8 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return withFilms(state, event.films);
     case 'closeFilms':
       return { ...state, films: null };
+    case 'filterFilms':
+      return { ...state, filmFilters: event.filters };
     case 'chooseFilm':
       return withChosen(state, event.id);
     case 'backToFilms':
@@ -978,10 +985,10 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
   if (!films || films.list) return state;
   // Nothing opens by itself once the player has moved on to something else.
   if (!state.chatOpen || state.talkingTo !== films.with) return { ...state, films: null };
-  const [top] = list ?? [];
-  const picked = films.pick ? top : undefined;
-  const reply = !list ? NO_FILMS : picked ? suggesting(picked) : FILMS_FOUND;
-  const open = list && { with: films.with, list, chosen: picked ? { id: picked.id, details: null } : null };
+  const [picked] = films.pick ? matchingFilms(list ?? [], state.filmFilters) : [];
+  const noneMatches = Boolean(films.pick && list && !picked);
+  const reply = !list ? NO_FILMS : noneMatches ? NONE_MATCHING : picked ? suggesting(picked) : FILMS_FOUND;
+  const open = list && !noneMatches ? { with: films.with, list, chosen: picked ? { id: picked.id, details: null } : null } : null;
   return { ...state, films: open, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
 }
 

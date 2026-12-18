@@ -17,6 +17,46 @@ export interface Film {
   released: string | null;
   /** The audience's, out of 10. */
   score: number | null;
+  /** By name, in the chosen language. */
+  genres: string[];
+  /** The original language, as two letters. */
+  language: string | null;
+  /** The age rating, in the system of the chosen city's country. */
+  rating: string | null;
+  /** Its age rating, or its genre when unrated, says a young child may see it. */
+  forChildren: boolean;
+}
+
+/** What the list is narrowed to; a film must match every one that is set. */
+export interface FilmFilters {
+  genre?: string;
+  language?: string;
+  /** The lowest audience score. */
+  score?: number;
+  rating?: string;
+  forChildren?: true;
+}
+
+export function matchingFilms(films: readonly Film[], { genre, language, score, rating, forChildren }: FilmFilters): Film[] {
+  return films.filter(
+    (film) =>
+      (genre === undefined || film.genres.includes(genre)) &&
+      (language === undefined || film.language === language) &&
+      (score === undefined || (film.score !== null && film.score >= score)) &&
+      (rating === undefined || film.rating === rating) &&
+      (!forChildren || film.forChildren),
+  );
+}
+
+/** What there is to filter these films by. */
+export function filmChoices(films: readonly Film[]): { genres: string[]; languages: string[]; ratings: string[] } {
+  const each = (values: (string | null)[]): string[] =>
+    [...new Set(values.filter((value): value is string => value !== null))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return {
+    genres: each(films.flatMap(({ genres }) => genres)),
+    languages: each(films.map(({ language }) => language)),
+    ratings: each(films.map(({ rating }) => rating)),
+  };
 }
 
 /** What is asked for when a film is chosen from the list. */
@@ -41,11 +81,20 @@ export const NO_FILMS: Reply = {
   },
 };
 
+export const NONE_MATCHING: Reply = {
+  text: {
+    it: 'Per ora nessun film in programmazione corrisponde alle tue scelte. Puoi cambiarle nell’elenco.',
+    en: 'No film showing now matches your choices. You can change them in the list.',
+  },
+};
+
 export const suggesting = ({ title }: Film): Reply => ({
   text: { it: `Ti consiglio “${title}”: ecco la scheda.`, en: `I suggest “${title}”: here are its details.` },
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const onlyStrings = (values: unknown): string[] => (Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
 
 /** The country of a city, as two letters, or none if the city is not known. */
 async function countryOf(getJson: GetJson, city: string): Promise<string | null> {
@@ -72,6 +121,10 @@ export function filmSource(getJson: GetJson, city: string): (language: Language)
                 overview: typeof film.overview === 'string' ? film.overview : '',
                 released: typeof film.released === 'string' ? film.released : null,
                 score: typeof film.score === 'number' ? film.score : null,
+                genres: onlyStrings(film.genres),
+                language: typeof film.language === 'string' ? film.language : null,
+                rating: typeof film.rating === 'string' ? film.rating : null,
+                forChildren: film.forChildren === true,
               },
             ]
           : [],
@@ -93,7 +146,7 @@ export function detailsSource(getJson: GetJson, city: string): (film: number, la
       if (!isRecord(answer) || !Array.isArray(answer.genres)) return null;
       const { genres, minutes, rating, video } = answer;
       return {
-        genres: genres.filter((genre): genre is string => typeof genre === 'string'),
+        genres: onlyStrings(genres),
         minutes: typeof minutes === 'number' ? minutes : null,
         rating: typeof rating === 'string' ? rating : null,
         video: typeof video === 'string' ? video : null,

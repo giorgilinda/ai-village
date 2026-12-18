@@ -1,4 +1,4 @@
-import type { Film } from '../core/films';
+import { filmChoices, matchingFilms, type Film, type FilmFilters } from '../core/films';
 import type { Language, VillageState } from '../core/village';
 import { make } from './make';
 import { onPress } from './on-press';
@@ -12,6 +12,8 @@ export interface FilmsPanelOptions {
   language: Language;
   /** The close button has been pressed. */
   close: () => void;
+  /** A filter's button has been pressed: these are the filters now. */
+  filter: (filters: FilmFilters) => void;
   /** A film of the list has been pressed, by its id. */
   choose: (id: number) => void;
   /** The button back to the list has been pressed. */
@@ -31,7 +33,7 @@ type Chosen = NonNullable<NonNullable<VillageState['films']>['chosen']>;
  * The list of films, or the details of the one chosen from it, over everything else; it steps aside for a projection.
  * Called on every frame, so it only rebuilds when what it shows changes.
  */
-export function createFilmsPanel({ panel, text, language, close, choose, back, project, hasScreen }: FilmsPanelOptions): (films: VillageState['films'], place: string | null) => void {
+export function createFilmsPanel({ panel, text, language, close, filter, choose, back, project, hasScreen }: FilmsPanelOptions): (films: VillageState['films'], filters: FilmFilters, place: string | null) => void {
   const header = make('header', panel);
   const backButton = make('button', header);
   backButton.type = 'button';
@@ -41,6 +43,15 @@ export function createFilmsPanel({ panel, text, language, close, choose, back, p
   const closeButton = make('button', header);
   closeButton.type = 'button';
   onPress(closeButton, close);
+  /** The button that shows and hides the filters, and the filters. */
+  const bar = make('nav', panel);
+  const toggle = make('button', bar);
+  toggle.type = 'button';
+  const groups = make('div', bar);
+  groups.id = 'films-filters';
+  toggle.setAttribute('aria-controls', groups.id);
+  const noMatch = make('p', panel);
+  noMatch.setAttribute('role', 'status');
   const list = make('ul', panel);
   const details = make('article', panel);
   /** The button to project, or why there is none. */
@@ -54,6 +65,8 @@ export function createFilmsPanel({ panel, text, language, close, choose, back, p
   make('p', footer).textContent = TMDB_NOTICE;
 
   let listed: readonly Film[] | null = null;
+  let shownFilters: FilmFilters = {};
+  let unfolded = false;
   let shown: Chosen | null = null;
   let inTheatre = false;
   /** How far down the list was, to come back to the same place. */
@@ -62,6 +75,63 @@ export function createFilmsPanel({ panel, text, language, close, choose, back, p
   panel.addEventListener('scroll', () => {
     if (!shown) scrolled = panel.scrollTop;
   });
+
+  const showFilters = (): void => {
+    groups.hidden = !unfolded;
+    toggle.setAttribute('aria-expanded', String(unfolded));
+    const set = Object.keys(shownFilters).length;
+    setText(toggle, set ? `${text('films.filters')} (${set})` : text('films.filters'));
+  };
+  onPress(toggle, () => {
+    unfolded = !unfolded;
+    showFilters();
+  });
+
+  /** A button that sets a filter, or clears it when it is the one set. */
+  const chip = <Key extends keyof FilmFilters>(row: HTMLElement, key: Key, value: NonNullable<FilmFilters[Key]>, label: string): void => {
+    const button = make('button', row);
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.chip = `${key}:${value}`;
+    const on = shownFilters[key] === value;
+    button.setAttribute('aria-pressed', String(on));
+    onPress(button, () => {
+      const next: FilmFilters = { ...shownFilters };
+      if (on) delete next[key];
+      else next[key] = value;
+      filter(next);
+    });
+  };
+
+  const group = (name: string): HTMLElement => {
+    const row = make('fieldset', groups);
+    make('legend', row).textContent = name;
+    return row;
+  };
+
+  const writeFilters = (films: readonly Film[]): void => {
+    const { genres, languages, ratings } = filmChoices(films);
+    // What was chosen from an earlier list keeps its button, so that it can be cleared.
+    const withChosen = (values: string[], chosen: string | undefined): string[] => (chosen && !values.includes(chosen) ? [...values, chosen] : values);
+    const names = new Intl.DisplayNames([language], { type: 'language' });
+    // The buttons are made again, so the one pressed has to be given the focus back.
+    const focused = groups.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.chip : undefined;
+    groups.replaceChildren();
+    chip(group(text('films.children')), 'forChildren', true, text('films.suitable'));
+    const rows = [
+      ['genre', 'films.genre', withChosen(genres, shownFilters.genre), (value: string) => value],
+      ['language', 'films.language', withChosen(languages, shownFilters.language), (value: string) => names.of(value) ?? value],
+      ['rating', 'films.rating', withChosen(ratings, shownFilters.rating), (value: string) => value],
+    ] as const;
+    for (const [key, name, values, label] of rows) {
+      if (values.length === 0) continue;
+      const row = group(text(name));
+      for (const value of values) chip(row, key, value, label(value));
+    }
+    const scores = group(text('films.score'));
+    for (const score of [6, 7, 8]) chip(scores, 'score', score, `${score}+`);
+    [...groups.querySelectorAll('button')].find(({ dataset }) => dataset.chip === focused)?.focus();
+  };
 
   const listFilms = (films: readonly Film[]): void => {
     list.replaceChildren(
@@ -119,24 +189,32 @@ export function createFilmsPanel({ panel, text, language, close, choose, back, p
     setText(overview, story);
   };
 
-  return (films, place) => {
+  return (films, filters, place) => {
     const all = films?.list ?? null;
     panel.hidden = !all || Boolean(films?.projected);
     const chosen = all ? films!.chosen : null;
     const theatre = hasScreen(place);
     const changed = all !== listed;
-    if (!changed && chosen === shown && theatre === inTheatre) return;
+    const refiltered = filters !== shownFilters;
+    if (!changed && !refiltered && chosen === shown && theatre === inTheatre) return;
 
-    if (changed) {
+    if (changed || refiltered) {
       listed = all;
-      scrolled = 0;
-      if (all) listFilms(all);
+      shownFilters = filters;
+      if (changed) scrolled = 0;
+      if (all) {
+        const found = matchingFilms(all, filters);
+        writeFilters(all);
+        listFilms(found);
+        setText(noMatch, found.length ? '' : text('films.noMatch'));
+        showFilters();
+      }
     }
     const moved = changed || chosen?.id !== shown?.id;
     shown = chosen;
     inTheatre = theatre;
     const film = all?.find(({ id }) => id === chosen?.id);
-    list.hidden = Boolean(film);
+    list.hidden = bar.hidden = noMatch.hidden = Boolean(film);
     details.hidden = backButton.hidden = !film;
     if (!all) return;
     setText(closeButton, text('chat.close'));

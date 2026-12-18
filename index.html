@@ -240,6 +240,32 @@
         margin-top: 4px;
         text-align: center;
       }
+      /* The filters of the list, each a row of buttons. */
+      #films nav {
+        margin-block: 12px;
+      }
+      #films nav[hidden],
+      #films-filters[hidden],
+      #films > p:empty {
+        display: none;
+      }
+      #films fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0 0;
+        padding: 0;
+        border: 0;
+      }
+      #films legend {
+        margin-bottom: 4px;
+        font-weight: 600;
+      }
+      #films button[aria-pressed='true'] {
+        border-color: #14162b;
+        background: #14162b;
+        color: #fff;
+      }
       /* The chosen film's details. */
       #films article {
         margin-block: 12px;

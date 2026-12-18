@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filmSource, topPosters, detailsSource, wholePoster } from './films';
+import { detailsSource, filmChoices, filmSource, matchingFilms, topPosters, wholePoster, type Film } from './films';
 
 const geocoding = { results: [{ country_code: 'FR' }] };
 const answers = (films: unknown, asked: string[] = []) => async (url: string) => {
@@ -11,8 +11,8 @@ describe('the films showing', () => {
   it('are asked for in the country of the chosen city, in the chosen language', async () => {
     const asked: string[] = [];
     const films = [
-      { id: 1, title: 'Uno', poster: 'https://image.tmdb.org/t/p/w185/a.jpg', overview: 'A story.', released: '2026-12-01', score: 7.3 },
-      { id: 2, title: 'Due', poster: null, overview: '', released: null, score: null },
+      { id: 1, title: 'Uno', poster: 'https://image.tmdb.org/t/p/w185/a.jpg', overview: 'A story.', released: '2026-12-01', score: 7.3, genres: ['Drama'], language: 'fr', rating: '14+', forChildren: false },
+      { id: 2, title: 'Due', poster: null, overview: '', released: null, score: null, genres: [], language: null, rating: null, forChildren: true },
     ];
     expect(await filmSource(answers({ films }, asked), 'Lyon')('it')).toEqual(films);
     expect(asked[0]).toContain('name=Lyon');
@@ -44,8 +44,38 @@ describe('the details of a film', () => {
   });
 });
 
+const film = (id: number, over: Partial<Film> = {}): Film => ({
+  id, title: 'Film', poster: null, overview: '', released: null, score: null, genres: [], language: null, rating: null, forChildren: false, ...over,
+});
+
+describe('the filters of the films', () => {
+  const films = [
+    film(1, { genres: ['Drama', 'Comedy'], language: 'it', score: 8, rating: '14+' }),
+    film(2, { genres: ['Comedy'], language: 'en', score: 6.9, rating: 'T', forChildren: true }),
+    film(3),
+  ];
+
+  it.each([
+    [{}, [1, 2, 3]],
+    [{ genre: 'Comedy' }, [1, 2]],
+    [{ language: 'en' }, [2]],
+    [{ score: 7 }, [1]],
+    [{ score: 6 }, [1, 2]],
+    [{ rating: '14+' }, [1]],
+    [{ forChildren: true as const }, [2]],
+    [{ genre: 'Comedy', language: 'it' }, [1]],
+    [{ genre: 'Drama', forChildren: true as const }, []],
+  ])('keep the films that match %j, in their order', (filters, found) => {
+    expect(matchingFilms(films, filters).map(({ id }) => id)).toEqual(found);
+  });
+
+  it('offer the genres, languages and ratings the films have, each once, in order', () => {
+    expect(filmChoices(films)).toEqual({ genres: ['Comedy', 'Drama'], languages: ['en', 'it'], ratings: ['14+', 'T'] });
+  });
+});
+
 describe('the posters of the village', () => {
-  const films = ['a.jpg', null, 'c.jpg', 'd.jpg'].map((poster, id) => ({ id, title: 'Film', poster, overview: '', released: null, score: null }));
+  const films = ['a.jpg', null, 'c.jpg', 'd.jpg'].map((poster, id) => film(id, { poster }));
 
   it('are those of the top films that have one, most popular first', () => {
     expect(topPosters(films, 2)).toEqual(['a.jpg', 'c.jpg']);

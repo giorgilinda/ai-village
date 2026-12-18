@@ -69,6 +69,7 @@ const showFilms = createFilmsPanel({
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
   close: () => scene.send({ type: 'closeFilms' }),
+  filter: (filters) => scene.send({ type: 'filterFilms', filters }),
   choose: (id) => scene.send({ type: 'chooseFilm', id }),
   back: () => scene.send({ type: 'backToFilms' }),
   project: () => scene.send({ type: 'project' }),

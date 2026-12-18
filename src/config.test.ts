@@ -428,7 +428,7 @@ describe('the cinema house', () => {
   });
 
   const asking = () => step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-showing' }]);
-  const film = (id: number, title: string) => ({ id, title, poster: null, overview: '', released: null, score: null });
+  const film = (id: number, title: string) => ({ id, title, poster: null, overview: '', released: null, score: null, genres: [`g${id}`], language: null, rating: null, forChildren: false });
   const films = [film(1, 'Uno'), film(2, 'Due')];
   const said = (state: VillageState) => state.chat!.messages.at(-1)!.text;
 
@@ -524,6 +524,26 @@ describe('the cinema house', () => {
     let state = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: first }]);
     state = step(villageConfig, state, [{ type: 'prompt', prompt: then }, { type: 'films', films }]);
     expect(state.films!.chosen).toEqual(chosen);
+  });
+
+  it('keeps the filters chosen for the list, after it is closed too', () => {
+    const state = step(villageConfig, listed(), [{ type: 'filterFilms', filters: { genre: 'g2' } }, { type: 'closeFilms' }]);
+    expect(state.filmFilters).toEqual({ genre: 'g2' });
+  });
+
+  const recommending = (genre: string) =>
+    step(villageConfig, listed(), [{ type: 'filterFilms', filters: { genre } }, { type: 'closeFilms' }, { type: 'prompt', prompt: 'cinema-trailer' }, { type: 'films', films }]);
+
+  it('has Lumi recommend the most popular film that matches the filters', () => {
+    const state = recommending('g2');
+    expect(state.films!.chosen).toEqual({ id: 2, details: null });
+    expect(state.chat!.messages.at(-1)!.text).toContain('Due');
+  });
+
+  it('has Lumi say calmly that no film matches the filters', () => {
+    const state = recommending('none');
+    expect(state.films).toBeNull();
+    expect(state.chat!.messages.at(-1)!.text).toMatch(/matches your choices/);
   });
 
   it('has Lumi say calmly that the films cannot be had', () => {
