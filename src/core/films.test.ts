@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filmSource, topPosters, wholePoster } from './films';
+import { filmSource, topPosters, detailsSource, wholePoster } from './films';
 
 const geocoding = { results: [{ country_code: 'FR' }] };
 const answers = (films: unknown, asked: string[] = []) => async (url: string) => {
@@ -10,7 +10,10 @@ const answers = (films: unknown, asked: string[] = []) => async (url: string) =>
 describe('the films showing', () => {
   it('are asked for in the country of the chosen city, in the chosen language', async () => {
     const asked: string[] = [];
-    const films = [{ title: 'Uno', poster: 'https://image.tmdb.org/t/p/w185/a.jpg' }, { title: 'Due', poster: null }];
+    const films = [
+      { id: 1, title: 'Uno', poster: 'https://image.tmdb.org/t/p/w185/a.jpg', overview: 'A story.', released: '2026-12-01', score: 7.3 },
+      { id: 2, title: 'Due', poster: null, overview: '', released: null, score: null },
+    ];
     expect(await filmSource(answers({ films }, asked), 'Lyon')('it')).toEqual(films);
     expect(asked[0]).toContain('name=Lyon');
     expect(asked[1]).toBe('/api/films?country=FR&language=it');
@@ -26,13 +29,23 @@ describe('the films showing', () => {
   });
 });
 
+describe('the details of a film', () => {
+  const details = { genres: ['Comedy'], minutes: 112, rating: '14+', video: 'abc' };
+
+  it('are asked for by the film, in the country of the chosen city and the chosen language', async () => {
+    const asked: string[] = [];
+    expect(await detailsSource(answers(details, asked), 'Lyon')(42, 'it')).toEqual(details);
+    expect(asked[1]).toBe('/api/films?film=42&country=FR&language=it');
+  });
+
+  it('are not to be had from a strange answer, or when a request fails', async () => {
+    expect(await detailsSource(answers({}), 'Lyon')(42, 'en')).toBeNull();
+    expect(await detailsSource(() => Promise.reject(new Error('offline')), 'Lyon')(42, 'en')).toBeNull();
+  });
+});
+
 describe('the posters of the village', () => {
-  const films = [
-    { title: 'Uno', poster: 'a.jpg' },
-    { title: 'Due', poster: null },
-    { title: 'Tre', poster: 'c.jpg' },
-    { title: 'Quattro', poster: 'd.jpg' },
-  ];
+  const films = ['a.jpg', null, 'c.jpg', 'd.jpg'].map((poster, id) => ({ id, title: 'Film', poster, overview: '', released: null, score: null }));
 
   it('are those of the top films that have one, most popular first', () => {
     expect(topPosters(films, 2)).toEqual(['a.jpg', 'c.jpg']);

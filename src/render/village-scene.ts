@@ -48,7 +48,7 @@ import { CALM_CONDITIONS, type Conditions } from '../core/weather';
 import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
-import type { Film } from '../core/films';
+import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
 import { drawPosters } from './posters';
@@ -153,10 +153,14 @@ export interface Overlays {
   nextQuestion: () => Promise<Question | null>;
   /** The films of the chosen city's country are wanted; answers with null when they cannot be had. */
   fetchFilms: () => Promise<Film[] | null>;
+  /** The details of a film are wanted, by the film's id; answers with null when they cannot be had. */
+  fetchDetails: (film: number) => Promise<FilmDetails | null>;
   /** The films showing as the village loads, for its posters. */
   nowShowing: Promise<Film[] | null>;
-  /** The list of films to show, if it is open. */
-  showFilms: (films: readonly Film[] | null) => void;
+  /** The list of films to show, or the one chosen from it, if it is open. */
+  showFilms: (films: VillageState['films'], place: string | null) => void;
+  /** The trailer to show over the room's screen, if one is projected. */
+  showProjection: (projection: VillageState['projection']) => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -173,6 +177,8 @@ export class VillageScene extends Phaser.Scene {
   /** A quiz question is on its way. */
   private fetchingQuestion = false;
   private fetchingFilms = false;
+  /** The film whose details have been asked for and not yet answered. */
+  private fetchingDetails: number | null = null;
   private state: VillageState;
   private playerSprite!: Character;
   private followerSprite!: Character;
@@ -992,6 +998,17 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchDetails(): void {
+    const chosen = this.state.films?.chosen;
+    if (!chosen || chosen.details || this.fetchingDetails === chosen.id) return;
+    const { id } = chosen;
+    this.fetchingDetails = id;
+    void this.overlays.fetchDetails(id).then((details) => {
+      if (this.fetchingDetails === id) this.fetchingDetails = null;
+      this.send({ type: 'details', id, details: details ?? 'unavailable' });
+    });
+  }
+
   private fetchFilms(): void {
     if (this.fetchingFilms || !this.state.films || this.state.films.list) return;
     this.fetchingFilms = true;
@@ -1053,8 +1070,10 @@ export class VillageScene extends Phaser.Scene {
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
     this.fetchQuestion();
-    this.overlays.showFilms(this.state.films?.list ?? null);
+    this.overlays.showFilms(this.state.films, place);
+    this.overlays.showProjection(this.state.projection);
     this.fetchFilms();
+    this.fetchDetails();
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro, and is not heard in the cinema.

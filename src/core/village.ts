@@ -1,7 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
-import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, type Film } from './films';
+import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, suggesting, type Film, type FilmDetails } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
   CALL_ALL,
@@ -315,6 +315,14 @@ export type VillageEvent =
   /** The films that were wanted, or null when they could not be had. */
   | { type: 'films'; films: readonly Film[] | null }
   | { type: 'closeFilms' }
+  /** A film chosen from the open list, by id, and the way back to the list. */
+  | { type: 'chooseFilm'; id: number }
+  | { type: 'backToFilms' }
+  /** The details that were wanted, of the film with this id. */
+  | { type: 'details'; id: number; details: FilmDetails | 'unavailable' }
+  /** Puts the chosen film's trailer on the screen of the room, and takes it off. */
+  | { type: 'project' }
+  | { type: 'stopProjection' }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
@@ -351,8 +359,20 @@ export interface VillageState {
   histories: Readonly<Record<string, readonly ChatEntry[]>>;
   /** The quiz question in hand: whose it is, and the question, null while it is still wanted. */
   quiz: { with: string; question: Question | null } | null;
-  /** The list of films: who was asked for it, and the films, null while they are still wanted. */
-  films: { with: string; list: readonly Film[] | null } | null;
+  /**
+   * The list of films: who was asked for it, and the films, null while they are still wanted. `chosen` is the one whose
+   * details are open, null while those are still wanted. `pick` asks for one to be recommended.
+   */
+  films: {
+    with: string;
+    list: readonly Film[] | null;
+    chosen: { id: number; details: FilmDetails | 'unavailable' | null } | null;
+    pick?: true;
+    /** The chosen film's trailer is on the screen. */
+    projected?: true;
+  } | null;
+  /** The trailer on show, and where on the page its screen is, in screen pixels. */
+  projection: (Rect & { video: string }) | null;
   /** The chat panel to show, if it is open. */
   chat: ChatView | null;
   viewport: Size;
@@ -380,6 +400,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     histories: {},
     quiz: null,
     films: null,
+    projection: null,
     chat: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
@@ -392,11 +413,15 @@ export function step(
   events: readonly VillageEvent[],
 ): VillageState {
   const next = events.reduce((current, event) => apply(config, current, event), state);
+  const camera = frameCamera(config, next);
+  const projection = projectionOf(config, next, camera);
   return {
     ...next,
     directors: next.directors.map((director) => ({ ...director, facing: facingOf(config, next, director) })),
-    chat: next.chatOpen ? openChat(config, next) : null,
-    camera: frameCamera(config, next),
+    // The chat stays open behind a projection, out of its way, and so nothing moves meanwhile.
+    chat: next.chatOpen && !projection ? openChat(config, next) : null,
+    camera,
+    projection,
     sitting: seatsTaken(config, next),
   };
 }
@@ -431,6 +456,19 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return withFilms(state, event.films);
     case 'closeFilms':
       return { ...state, films: null };
+    case 'chooseFilm':
+      return withChosen(state, event.id);
+    case 'backToFilms':
+      return state.films?.list ? { ...state, films: { ...state.films, chosen: null } } : state;
+    case 'details':
+      return withDetails(state, event.id, event.details);
+    case 'project':
+      return videoOf(state) && roomOf(config, state.place)?.screen ? { ...state, films: { ...state.films!, projected: true } } : state;
+    case 'stopProjection': {
+      if (!state.films) return state;
+      const { projected: _, ...films } = state.films;
+      return { ...state, films };
+    }
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -774,16 +812,24 @@ export function findBuilding({ buildings }: VillageConfig, id: string | undefine
   return buildings.find((building) => building.id === id);
 }
 
-/** Follows the player without ever showing space beyond the map. */
-function frameCamera(config: VillageConfig, { player, viewport, place }: VillageState): VillageState['camera'] {
-  const map: Size = roomOf(config, place)?.size ?? config.map;
+/** Follows the player without ever showing space beyond the map, except to show a projection whole. */
+function frameCamera(config: VillageConfig, state: VillageState): VillageState['camera'] {
+  const { player, viewport, place } = state;
+  const room = roomOf(config, place);
+  const map: Size = room?.size ?? config.map;
   // A screen larger than the map is zoomed in until the map covers it.
-  const zoom = Math.max(1, viewport.width / map.width, viewport.height / map.height);
+  const covering = Math.max(1, viewport.width / map.width, viewport.height / map.height);
+  const screen = state.films?.projected && videoOf(state) ? room?.screen : undefined;
+  // For a projection the view draws back as far as it takes for the whole screen to be seen.
+  const zoom = screen ? Math.min(covering, viewport.width / screen.size.width, viewport.height / screen.size.height) : covering;
+  const focus = screen ? { x: screen.at.x + screen.size.width / 2, y: screen.at.y + screen.size.height / 2 } : player;
   const halfWidth = viewport.width / zoom / 2;
   const halfHeight = viewport.height / zoom / 2;
+  // A view taller than the room, as an upright phone's is then, has the room at its top.
+  const along = (at: number, half: number, length: number): number => (half * 2 >= length ? half : clamp(at, half, length - half));
   return {
-    x: clamp(player.x, halfWidth, map.width - halfWidth),
-    y: clamp(player.y, halfHeight, map.height - halfHeight),
+    x: screen ? focus.x : clamp(focus.x, halfWidth, map.width - halfWidth),
+    y: screen ? along(focus.y, halfHeight, map.height) : clamp(focus.y, halfHeight, map.height - halfHeight),
     zoom,
   };
 }
@@ -918,10 +964,12 @@ function withQuestion(state: VillageState, question: Question | null): VillageSt
 function withListing(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
   const who = state.talkingTo;
   const chat = chatOf(config, who);
-  if (prompt !== chat.listPrompt) return null;
-  if (state.films?.with === who && !state.films.list) return state;
+  const pick = prompt === chat.pickPrompt;
+  if (!pick && prompt !== chat.listPrompt) return null;
+  // While the films are wanted, the last request is the one that counts.
+  if (state.films?.with === who && !state.films.list && Boolean(state.films.pick) === pick) return state;
   const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
-  return { ...state, films: { with: who, list: null }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_FILMS }) };
+  return { ...state, films: { with: who, list: null, chosen: null, ...(pick ? { pick } : {}) }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_FILMS }) };
 }
 
 /** The state with the wanted list open, or with the director saying it cannot be had. */
@@ -930,8 +978,45 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
   if (!films || films.list) return state;
   // Nothing opens by itself once the player has moved on to something else.
   if (!state.chatOpen || state.talkingTo !== films.with) return { ...state, films: null };
-  const reply = list ? FILMS_FOUND : NO_FILMS;
-  return { ...state, films: list ? { ...films, list } : null, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
+  const [top] = list ?? [];
+  const picked = films.pick ? top : undefined;
+  const reply = !list ? NO_FILMS : picked ? suggesting(picked) : FILMS_FOUND;
+  const open = list && { with: films.with, list, chosen: picked ? { id: picked.id, details: null } : null };
+  return { ...state, films: open, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
+}
+
+/** The state with a film of the list chosen, and its details wanted. */
+function withChosen(state: VillageState, id: number): VillageState {
+  const { films } = state;
+  if (!films?.list?.some((film) => film.id === id)) return state;
+  return { ...state, films: { ...films, chosen: { id, details: null } } };
+}
+
+function withDetails(state: VillageState, id: number, details: FilmDetails | 'unavailable'): VillageState {
+  const { films } = state;
+  if (films?.chosen?.id !== id || films.chosen.details) return state;
+  return { ...state, films: { ...films, chosen: { id, details } } };
+}
+
+/** The trailer of the chosen film, if it has one that is known. */
+function videoOf({ films }: VillageState): string | null {
+  const details = films?.chosen?.details;
+  return details && details !== 'unavailable' ? details.video : null;
+}
+
+/** What is projected, and where the room's screen is on the page with the camera where it is. */
+function projectionOf(config: VillageConfig, state: VillageState, camera: VillageState['camera']): VillageState['projection'] {
+  const screen = roomOf(config, state.place)?.screen;
+  const video = videoOf(state);
+  if (!state.films?.projected || !screen || !video) return null;
+  const { at, size } = screen;
+  return {
+    video,
+    x: (at.x - camera.x) * camera.zoom + state.viewport.width / 2,
+    y: (at.y - camera.y) * camera.zoom + state.viewport.height / 2,
+    width: size.width * camera.zoom,
+    height: size.height * camera.zoom,
+  };
 }
 
 /** The state with the prompt and its reply added to the open talk. */

@@ -197,7 +197,7 @@ export interface InteriorConfig {
   /** A room where the radio is not heard. */
   silent?: boolean;
   /** A picture on the screen of a theatre room, at its top left corner. */
-  screen?: { image: ImageName; at: Point };
+  screen?: { image: ImageName; at: Point; size: Size };
   /**
    * Things standing on the floor, each at the middle of its bottom edge, which hide whoever is behind them. What is
    * solid of them is among the walls.

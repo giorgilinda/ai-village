@@ -210,6 +210,18 @@
         padding: 0;
         list-style: none;
       }
+      #films ul[hidden] {
+        display: none;
+      }
+      /* Each film of the list is one button, poster and title. */
+      #films li button {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+      }
       #films li div {
         aspect-ratio: 2 / 3;
         border-radius: 8px;
@@ -224,8 +236,73 @@
       }
       #films li span {
         display: block;
+        padding-bottom: 4px;
         margin-top: 4px;
         text-align: center;
+      }
+      /* The chosen film's details. */
+      #films article {
+        margin-block: 12px;
+        user-select: text;
+      }
+      #films article [data-film='project'] {
+        width: 100%;
+        background: #14162b;
+        color: #fff;
+      }
+      #films dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 12px;
+      }
+      #films dt {
+        font-weight: 600;
+      }
+      #films dd {
+        margin: 0;
+      }
+      /* The trailer, laid over the screen of the theatre; where it is comes from the village. */
+      #projection {
+        position: fixed;
+        z-index: 2;
+      }
+      #projection[hidden] {
+        display: none;
+      }
+      #projection iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #000;
+      }
+      #projection button {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 50%;
+        transform: translateX(-50%);
+        min-height: 44px;
+        padding: 8px 14px;
+        border: 0;
+        border-radius: 22px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+        font: 15px/1.4 system-ui, sans-serif;
+        white-space: nowrap;
+      }
+      /* On its side a phone may have no room under the screen: the button goes beside it. */
+      @media (orientation: landscape) and (max-height: 500px) {
+        #projection button {
+          top: 0;
+          left: calc(100% + 8px);
+          transform: none;
+          white-space: normal;
+          width: 110px;
+        }
+      }
+      /* Nothing over the film. */
+      body:has(#projection:not([hidden])) :is(#joystick, #settings-open, #weather-try, #night-try, #temperature-try, #spa, #radio, #radio-bar) {
+        display: none;
       }
       /* TMDB's logo stays small, as its terms ask. */
       #films footer {
@@ -572,6 +649,7 @@
       <nav></nav>
       <footer></footer>
     </section>
+    <div id="projection" hidden></div>
     <section id="films" role="dialog" aria-labelledby="films-title" hidden></section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
-import { filmSource } from './core/films';
+import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
 import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
@@ -11,6 +11,7 @@ import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './
 import { createChatPanel } from './render/chat-panel';
 import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
+import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
@@ -56,18 +57,28 @@ const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeou
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   random: Math.random,
 });
-const films = filmSource(
-  (url) =>
-    fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => {
-      if (!response.ok) throw new Error(`${response.status}`);
-      return response.json();
-    }),
-  saved.weather.city,
-);
+const getFilmsJson = (url: string): Promise<unknown> =>
+  fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => {
+    if (!response.ok) throw new Error(`${response.status}`);
+    return response.json();
+  });
+const films = filmSource(getFilmsJson, saved.weather.city);
+const filmDetails = detailsSource(getFilmsJson, saved.weather.city);
 const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
+  language,
   close: () => scene.send({ type: 'closeFilms' }),
+  choose: (id) => scene.send({ type: 'chooseFilm', id }),
+  back: () => scene.send({ type: 'backToFilms' }),
+  project: () => scene.send({ type: 'project' }),
+  // Only a room with a screen can project.
+  hasScreen: (place) => villageConfig.buildings.some(({ id, interior }) => id === place && interior?.screen),
+});
+const showProjection = createProjection({
+  box: document.getElementById('projection')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  stop: () => scene.send({ type: 'stopProjection' }),
 });
 const showSpa = createSpaPanel({
   panel: document.getElementById('spa')!,
@@ -95,9 +106,11 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
   fetchFilms: () => films(language),
+  fetchDetails: (id) => filmDetails(id, language),
   // Asked for only when there is somewhere to put the posters. A change of city restarts the village, which asks again.
   nowShowing: villageConfig.buildings.some(({ posterFrames, interior }) => posterFrames ?? interior?.posterFrames) ? films(language) : Promise.resolve(null),
   showFilms,
+  showProjection,
   weather,
   city: saved.weather.city,
 });

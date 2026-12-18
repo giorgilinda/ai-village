@@ -419,7 +419,7 @@ describe('the cinema house', () => {
     expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Lumi');
-    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello', 'cinema-showing']);
+    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello', 'cinema-showing', 'cinema-trailer']);
     for (const language of ['it', 'en'] as const) {
       expect(villageConfig.strings[language][lumi.chat.prompts[0]!.textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.cinema']).toBeTruthy();
@@ -428,12 +428,13 @@ describe('the cinema house', () => {
   });
 
   const asking = () => step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-showing' }]);
-  const films = [{ title: 'Uno', poster: null }];
+  const film = (id: number, title: string) => ({ id, title, poster: null, overview: '', released: null, score: null });
+  const films = [film(1, 'Uno'), film(2, 'Due')];
   const said = (state: VillageState) => state.chat!.messages.at(-1)!.text;
 
   it('opens the list of films once Lumi, asked what is showing, has it, and closes it back to the chat', () => {
     let state = asking();
-    expect(state.films).toEqual({ with: 'cinema', list: null });
+    expect(state.films).toEqual({ with: 'cinema', list: null, chosen: null });
     expect(said(state)).toMatch(/look/i);
     expect(step(villageConfig, state, [{ type: 'prompt', prompt: 'cinema-showing' }]).chat).toEqual(state.chat);
 
@@ -444,6 +445,85 @@ describe('the cinema house', () => {
     state = step(villageConfig, state, [{ type: 'closeFilms' }]);
     expect(state.films).toBeNull();
     expect(state.chatOpen).toBe(true);
+  });
+
+  const listed = () => step(villageConfig, asking(), [{ type: 'films', films }]);
+
+  const details = { genres: ['Comedy'], minutes: 112, rating: '14+', video: 'abc' };
+  /** The list open while the player is in a place, with the second film chosen and its details in. */
+  const chosenIn = (place: string | null, found: typeof details | 'unavailable' | { video: null } = details) => {
+    const start = step(villageConfig, { ...createVillage(villageConfig, 'en', 1), place }, [{ type: 'viewport', width: 390, height: 780 }, { type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-showing' }]);
+    return step(villageConfig, start, [{ type: 'films', films }, { type: 'chooseFilm', id: 2 }, { type: 'details', id: 2, details: found === 'unavailable' ? found : { ...details, ...found } }]);
+  };
+
+  it('opens the details of a film chosen from the list, and goes back to the list', () => {
+    let state = step(villageConfig, listed(), [{ type: 'chooseFilm', id: 2 }]);
+    expect(state.films!.chosen).toEqual({ id: 2, details: null });
+    state = step(villageConfig, state, [{ type: 'details', id: 2, details }]);
+    expect(state.films!.chosen).toEqual({ id: 2, details });
+    state = step(villageConfig, state, [{ type: 'backToFilms' }]);
+    expect(state.films).toEqual({ with: 'cinema', list: films, chosen: null });
+  });
+
+  it('pays no heed to details no longer wanted, or to a film not in the list', () => {
+    const late = { type: 'details', id: 1, details } as const;
+    expect(step(villageConfig, listed(), [{ type: 'chooseFilm', id: 2 }, late]).films!.chosen).toEqual({ id: 2, details: null });
+    expect(step(villageConfig, listed(), [late]).films!.chosen).toBeNull();
+    expect(step(villageConfig, listed(), [{ type: 'chooseFilm', id: 9 }]).films!.chosen).toBeNull();
+  });
+
+  it('projects the trailer on the screen of the theatre, framed whole, with the chat out of the way', () => {
+    const state = step(villageConfig, chosenIn('cinema'), [{ type: 'project' }]);
+    const { video, x, y, width, height } = state.projection!;
+
+    expect(video).toBe('abc');
+    expect(state.chat).toBeNull();
+    // As wide as an upright phone, at its top.
+    expect({ x, y, width, height }).toEqual({ x: 0, y: expect.closeTo(37.9, 0), width: expect.closeTo(390), height: expect.closeTo(219.4, 0) });
+  });
+
+  it('keeps the screen inside a wide view, without enlarging the village', () => {
+    const state = step(villageConfig, chosenIn('cinema'), [{ type: 'viewport', width: 1920, height: 1080 }, { type: 'project' }]);
+    const { x, y, width, height } = state.projection!;
+
+    expect(state.camera.zoom).toBe(3);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(1920);
+    expect(y + height).toBeLessThanOrEqual(1080);
+  });
+
+  it('goes back to the details, and the usual view, when the projection is stopped', () => {
+    const before = chosenIn('cinema');
+    const state = step(villageConfig, before, [{ type: 'project' }, { type: 'stopProjection' }]);
+    expect(state.projection).toBeNull();
+    expect(state.films!.chosen).toEqual(before.films!.chosen);
+    expect(state.camera).toEqual(before.camera);
+    expect(state.chat).not.toBeNull();
+  });
+
+  it.each([
+    ['outside the cinema', () => chosenIn(null)],
+    ['with no trailer', () => chosenIn('cinema', { video: null })],
+    ['with no details', () => chosenIn('cinema', 'unavailable')],
+  ])('projects nothing %s', (_, from) => {
+    expect(step(villageConfig, from(), [{ type: 'project' }]).projection).toBeNull();
+  });
+
+  it('has Lumi, asked for a trailer, recommend the most popular film and project it', () => {
+    let state = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-trailer' }]);
+    state = step(villageConfig, state, [{ type: 'films', films }]);
+    expect(state.films!.chosen).toEqual({ id: 1, details: null });
+    expect(state.chat!.messages.at(-1)!.text).toContain('Uno');
+  });
+
+  it.each([
+    ['cinema-showing', 'cinema-trailer', { id: 1, details: null }],
+    ['cinema-trailer', 'cinema-showing', null],
+  ])('goes by the last request made while the films are wanted: %s, then %s', (first, then, chosen) => {
+    let state = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: first }]);
+    state = step(villageConfig, state, [{ type: 'prompt', prompt: then }, { type: 'films', films }]);
+    expect(state.films!.chosen).toEqual(chosen);
   });
 
   it('has Lumi say calmly that the films cannot be had', () => {

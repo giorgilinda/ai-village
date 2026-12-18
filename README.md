@@ -10,7 +10,7 @@ A small top-down village, built as a static site. See `docs/adr/` for the decisi
 Characters, names and translations live in `src/config.ts`. The rules live in `src/core/`, which
 depends on neither Phaser nor the DOM; `src/render/` draws its state and forwards input to it.
 
-The cinema's films come from TMDB through a server function, `api/films.ts`, which holds the key.
+The cinema's films and trailers come from TMDB through a server function, `api/films.ts`, which holds the key.
 Set `TMDB_READ_TOKEN` (TMDB's "API Read Access Token") in Vercel, and in `.env.local` for local
 work; `npm run dev` answers the function itself. Never give it a `VITE_` name, which would put it
 in the site.

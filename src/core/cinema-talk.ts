@@ -3,7 +3,7 @@
 import type { Reply, ReplySource } from './chat';
 
 /** The questions to ask, by the id the chat uses. */
-export const CINEMA_QUESTIONS = ['cinema-hello', 'cinema-showing'] as const;
+export const CINEMA_QUESTIONS = ['cinema-hello', 'cinema-showing', 'cinema-trailer'] as const;
 
 const HELLO: Reply = {
   text: {

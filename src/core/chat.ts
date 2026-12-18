@@ -22,6 +22,8 @@ export interface ChatConfig {
   quizPrompt?: string;
   /** The id of the prompt that asks for a list of films, for one who has it. */
   listPrompt?: string;
+  /** The id of the prompt that asks them to recommend a film of that list and project its trailer. */
+  pickPrompt?: string;
 }
 
 /** Puts a name where the text has `{name}`. */
