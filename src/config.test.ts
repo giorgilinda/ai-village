@@ -327,11 +327,43 @@ describe('the cinema house', () => {
     expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Lumi');
-    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello']);
+    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello', 'cinema-showing']);
     for (const language of ['it', 'en'] as const) {
       expect(villageConfig.strings[language][lumi.chat.prompts[0]!.textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.cinema']).toBeTruthy();
       expect(lumi.chat.replies('cinema-hello').text[language]).toMatch(/film/i);
+    }
+  });
+
+  const asking = () => step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-showing' }]);
+  const films = [{ title: 'Uno', poster: null }];
+  const said = (state: VillageState) => state.chat!.messages.at(-1)!.text;
+
+  it('opens the list of films once Lumi, asked what is showing, has it, and closes it back to the chat', () => {
+    let state = asking();
+    expect(state.films).toEqual({ with: 'cinema', list: null });
+    expect(said(state)).toMatch(/look/i);
+    expect(step(villageConfig, state, [{ type: 'prompt', prompt: 'cinema-showing' }]).chat).toEqual(state.chat);
+
+    state = step(villageConfig, state, [{ type: 'films', films }]);
+    expect(state.films!.list).toEqual(films);
+    expect(said(state)).toMatch(/showing/i);
+
+    state = step(villageConfig, state, [{ type: 'closeFilms' }]);
+    expect(state.films).toBeNull();
+    expect(state.chatOpen).toBe(true);
+  });
+
+  it('has Lumi say calmly that the films cannot be had', () => {
+    const state = step(villageConfig, asking(), [{ type: 'films', films: null }]);
+    expect(state.films).toBeNull();
+    expect(said(state)).toMatch(/try again later/i);
+  });
+
+  it('opens no list once the player has stopped talking to Lumi', () => {
+    for (const leave of [{ type: 'closeChat' }, { type: 'tapFollower' }] as VillageEvent[]) {
+      const state = step(villageConfig, asking(), [leave, { type: 'films', films }]);
+      expect(state.films).toBeNull();
     }
   });
 

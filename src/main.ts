@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
+import { filmSource } from './core/films';
 import { languageStore } from './core/language';
 import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
@@ -8,14 +9,15 @@ import { createVillage } from './core/village';
 import { playlistIdFrom } from './core/youtube';
 import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
+import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
 import { createRadioPanel } from './render/radio-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
 import { VillageScene } from './render/village-scene';
 
-/** How long a quiz request may take before the director says there is no question. */
-const QUIZ_TIMEOUT_MS = 8000;
+/** How long a quiz or films request may take before the director says there is nothing to be had. */
+const REQUEST_TIMEOUT_MS = 8000;
 
 const joystick = document.getElementById('joystick')!;
 const readMove = createMoveInput(joystick);
@@ -49,10 +51,23 @@ createSettingsPanel({
   },
 });
 const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
-const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeout(QUIZ_TIMEOUT_MS) }).then((response) => response.json()), {
+const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => response.json()), {
   now: Date.now,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   random: Math.random,
+});
+const films = filmSource(
+  (url) =>
+    fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => {
+      if (!response.ok) throw new Error(`${response.status}`);
+      return response.json();
+    }),
+  saved.weather.city,
+);
+const showFilms = createFilmsPanel({
+  panel: document.getElementById('films')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  close: () => scene.send({ type: 'closeFilms' }),
 });
 const showSpa = createSpaPanel({
   panel: document.getElementById('spa')!,
@@ -79,6 +94,8 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   openRadio: () => radio?.open(),
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
+  fetchFilms: () => films(language),
+  showFilms,
   weather,
   city: saved.weather.city,
 });

@@ -48,6 +48,7 @@ import { CALM_CONDITIONS, type Conditions } from '../core/weather';
 import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
+import type { Film } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
 import { Fireflies } from './fireflies';
@@ -149,6 +150,10 @@ export interface Overlays {
   lookUpRadio: () => void;
   /** A quiz question is wanted; answers with null when none can be had. */
   nextQuestion: () => Promise<Question | null>;
+  /** The films of the chosen city's country are wanted; answers with null when they cannot be had. */
+  fetchFilms: () => Promise<Film[] | null>;
+  /** The list of films to show, if it is open. */
+  showFilms: (films: readonly Film[] | null) => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
   /** The chosen city, as the screen of a weather room names it. */
@@ -164,6 +169,7 @@ export class VillageScene extends Phaser.Scene {
   private pending: VillageEvent[] = [];
   /** A quiz question is on its way. */
   private fetchingQuestion = false;
+  private fetchingFilms = false;
   private state: VillageState;
   private playerSprite!: Character;
   private followerSprite!: Character;
@@ -972,6 +978,15 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchFilms(): void {
+    if (this.fetchingFilms || !this.state.films || this.state.films.list) return;
+    this.fetchingFilms = true;
+    void this.overlays.fetchFilms().then((films) => {
+      this.fetchingFilms = false;
+      this.send({ type: 'films', films });
+    });
+  }
+
   private advance(events: VillageEvent[], deltaMs: number): void {
     // Sent every time, so that resizing and rotating need no handling of their own.
     const viewport: VillageEvent = {
@@ -1024,6 +1039,8 @@ export class VillageScene extends Phaser.Scene {
     this.showLanguageText();
     this.overlays.showChat(this.state.chat);
     this.fetchQuestion();
+    this.overlays.showFilms(this.state.films?.list ?? null);
+    this.fetchFilms();
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro, and is not heard in the cinema.

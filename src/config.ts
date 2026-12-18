@@ -19,6 +19,8 @@ const strings: VillageConfig['strings'] = {
     'building.radio': 'Casa della radio',
     'building.cinema': 'Cinema',
     'prompt.cinema-hello': 'Ciao!',
+    'prompt.cinema-showing': 'Cosa danno?',
+    'films.title': 'Al cinema',
     'radio.title': 'Radio',
     'radio.play': 'Ascolta',
     'radio.pause': 'Pausa',
@@ -115,6 +117,8 @@ const strings: VillageConfig['strings'] = {
     'building.radio': 'Radio house',
     'building.cinema': 'Cinema',
     'prompt.cinema-hello': 'Hello!',
+    'prompt.cinema-showing': 'What is showing?',
+    'films.title': 'Now showing',
     'radio.title': 'Radio',
     'radio.play': 'Play',
     'radio.pause': 'Pause',
@@ -854,6 +858,7 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
   const cinema: ChatConfig = {
     prompts: promptsFor(CINEMA_QUESTIONS),
     replies: cinemaReplies(),
+    listPrompt: 'cinema-showing',
   };
   return applySettings({ ...base, chats: { weather, spa, radio, cinema } }, settings);
 }

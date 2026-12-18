@@ -1,14 +1,14 @@
-// What the cinema director says. Only a welcome until the films are in.
+// What the cinema director says on their own; what they say about the films is in films.ts.
 
 import type { Reply, ReplySource } from './chat';
 
 /** The questions to ask, by the id the chat uses. */
-export const CINEMA_QUESTIONS = ['cinema-hello'] as const;
+export const CINEMA_QUESTIONS = ['cinema-hello', 'cinema-showing'] as const;
 
 const HELLO: Reply = {
   text: {
-    it: 'Benvenuto in sala! I film non sono ancora arrivati: torna presto.',
-    en: 'Welcome to the theatre! The films are not here yet: come back soon.',
+    it: 'Benvenuto in sala! Chiedimi cosa danno e ti mostro i film.',
+    en: 'Welcome to the theatre! Ask me what is showing and I will show you the films.',
   },
 };
 

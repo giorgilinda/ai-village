@@ -1,6 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
+import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, type Film } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
   CALL_ALL,
@@ -308,6 +309,9 @@ export type VillageEvent =
   | { type: 'prompt'; prompt: string }
   /** The quiz question that was wanted, or null when none could be had. */
   | { type: 'question'; question: Question | null }
+  /** The films that were wanted, or null when they could not be had. */
+  | { type: 'films'; films: readonly Film[] | null }
+  | { type: 'closeFilms' }
   /** The size of the screen area the village is drawn in, in screen pixels. */
   | ({ type: 'viewport' } & Size);
 
@@ -344,6 +348,8 @@ export interface VillageState {
   histories: Readonly<Record<string, readonly ChatEntry[]>>;
   /** The quiz question in hand: whose it is, and the question, null while it is still wanted. */
   quiz: { with: string; question: Question | null } | null;
+  /** The list of films: who was asked for it, and the films, null while they are still wanted. */
+  films: { with: string; list: readonly Film[] | null } | null;
   /** The chat panel to show, if it is open. */
   chat: ChatView | null;
   viewport: Size;
@@ -370,6 +376,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     talkingTo: FOLLOWER,
     histories: {},
     quiz: null,
+    films: null,
     chat: null,
     viewport: { width: 0, height: 0 },
     camera: { ...config.player.spawn, zoom: 1 },
@@ -414,9 +421,13 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
+    case 'films':
+      return withFilms(state, event.films);
+    case 'closeFilms':
+      return { ...state, films: null };
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
@@ -864,6 +875,26 @@ function withQuestion(state: VillageState, question: Question | null): VillageSt
   if (!quiz || quiz.question) return state;
   const reply = question ? asked(question) : NO_QUESTION;
   return { ...state, quiz: question ? { ...quiz, question } : null, histories: addToTalk(state, quiz.with, { from: 'follower', reply }) };
+}
+
+/** The state after asking for the list of films; null for any other prompt. */
+function withListing(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  if (prompt !== chat.listPrompt) return null;
+  if (state.films?.with === who && !state.films.list) return state;
+  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+  return { ...state, films: { with: who, list: null }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_FILMS }) };
+}
+
+/** The state with the wanted list open, or with the director saying it cannot be had. */
+function withFilms(state: VillageState, list: readonly Film[] | null): VillageState {
+  const { films } = state;
+  if (!films || films.list) return state;
+  // Nothing opens by itself once the player has moved on to something else.
+  if (!state.chatOpen || state.talkingTo !== films.with) return { ...state, films: null };
+  const reply = list ? FILMS_FOUND : NO_FILMS;
+  return { ...state, films: list ? { ...films, list } : null, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
 }
 
 /** The state with the prompt and its reply added to the open talk. */

@@ -20,6 +20,8 @@ export interface ChatConfig {
   replies: ReplySource;
   /** The id of the prompt that asks for a quiz question, for one who offers a quiz. */
   quizPrompt?: string;
+  /** The id of the prompt that asks for a list of films, for one who has it. */
+  listPrompt?: string;
 }
 
 /** Puts a name where the text has `{name}`. */
