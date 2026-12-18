@@ -1,4 +1,4 @@
-import { filmChoices, matchingFilms, type Film, type FilmFilters } from '../core/films';
+import { filmChoices, matchingFilms, showtimesUrl, type Film, type FilmFilters } from '../core/films';
 import type { Language, VillageState } from '../core/village';
 import { make } from './make';
 import { onPress } from './on-press';
@@ -8,6 +8,8 @@ import tmdbLogo from '../assets/tmdb-logo.svg';
 export interface FilmsPanelOptions {
   panel: HTMLElement;
   text: (key: string) => string;
+  /** The chosen city, where showtimes are searched for. */
+  city: string;
   /** For the way dates and scores are written. */
   language: Language;
   /** The close button has been pressed. */
@@ -33,7 +35,7 @@ type Chosen = NonNullable<NonNullable<VillageState['films']>['chosen']>;
  * The list of films, or the details of the one chosen from it, over everything else; it steps aside for a projection.
  * Called on every frame, so it only rebuilds when what it shows changes.
  */
-export function createFilmsPanel({ panel, text, language, close, filter, choose, back, project, hasScreen }: FilmsPanelOptions): (films: VillageState['films'], filters: FilmFilters, place: string | null) => void {
+export function createFilmsPanel({ panel, text, city, language, close, filter, choose, back, project, hasScreen }: FilmsPanelOptions): (films: VillageState['films'], filters: FilmFilters, place: string | null) => void {
   const header = make('header', panel);
   const backButton = make('button', header);
   backButton.type = 'button';
@@ -58,6 +60,9 @@ export function createFilmsPanel({ panel, text, language, close, filter, choose,
   const offer = make('div', details);
   const facts = make('dl', details);
   const overview = make('p', details);
+  const showtimes = make('a', details);
+  Object.assign(showtimes, { target: '_blank', rel: 'noopener noreferrer' });
+  showtimes.dataset.film = 'showtimes';
   const footer = make('footer', panel);
   const link = make('a', footer);
   Object.assign(link, { href: 'https://www.themoviedb.org/', target: '_blank', rel: 'noopener noreferrer' });
@@ -223,6 +228,8 @@ export function createFilmsPanel({ panel, text, language, close, filter, choose,
     if (film) {
       writeOffer(chosen!);
       writeFacts(film, chosen!);
+      showtimes.href = showtimesUrl(film.title, city, language);
+      setText(showtimes, `${text('films.showtimes')} ↗`);
     }
     if (moved) panel.scrollTop = film ? 0 : scrolled;
   };

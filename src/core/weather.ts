@@ -70,7 +70,7 @@ export const isKnown = ({ celsius, days }: Conditions): boolean => celsius !== n
 /** How many days the screen shows: today, and the five after it. */
 const DAYS_AHEAD = 6;
 
-interface Coordinates {
+export interface Coordinates {
   latitude: number;
   longitude: number;
 }

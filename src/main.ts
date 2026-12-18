@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
+import { cinemaSource } from './core/cinemas';
 import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
 import { quizSource } from './core/quiz';
@@ -9,6 +10,7 @@ import { createVillage } from './core/village';
 import { playlistIdFrom } from './core/youtube';
 import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
+import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
 import { createProjection } from './render/projection';
@@ -52,22 +54,32 @@ createSettingsPanel({
   },
 });
 const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => response.json()), {
   now: Date.now,
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  wait,
   random: Math.random,
 });
-const getFilmsJson = (url: string): Promise<unknown> =>
-  fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => {
+/** Reads an address as JSON, giving up after this long; an error's answer counts as none. */
+const getJsonWithin = (ms: number) => (url: string): Promise<unknown> =>
+  fetch(url, { signal: AbortSignal.timeout(ms) }).then((response) => {
     if (!response.ok) throw new Error(`${response.status}`);
     return response.json();
   });
-const films = filmSource(getFilmsJson, saved.weather.city);
-const filmDetails = detailsSource(getFilmsJson, saved.weather.city);
+const getJson = getJsonWithin(REQUEST_TIMEOUT_MS);
+const films = filmSource(getJson, saved.weather.city);
+const filmDetails = detailsSource(getJson, saved.weather.city);
+const cinemas = cinemaSource(getJson, saved.weather.city, () => window.localStorage, wait);
+const showCinemas = createCinemasPanel({
+  panel: document.getElementById('cinemas')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  close: () => scene.send({ type: 'closeCinemas' }),
+});
 const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
+  city: saved.weather.city,
   close: () => scene.send({ type: 'closeFilms' }),
   filter: (filters) => scene.send({ type: 'filterFilms', filters }),
   choose: (id) => scene.send({ type: 'chooseFilm', id }),
@@ -107,6 +119,8 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
   fetchFilms: () => films(language),
+  fetchCinemas: cinemas,
+  showCinemas,
   fetchDetails: (id) => filmDetails(id, language),
   // Asked for only when there is somewhere to put the posters. A change of city restarts the village, which asks again.
   nowShowing: villageConfig.buildings.some(({ posterFrames, interior }) => posterFrames ?? interior?.posterFrames) ? films(language) : Promise.resolve(null),

@@ -1,6 +1,7 @@
 // The village core: all rules, no renderer and no DOM. Events in, state out.
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
+import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
@@ -315,6 +316,9 @@ export type VillageEvent =
   /** The films that were wanted, or null when they could not be had. */
   | { type: 'films'; films: readonly Film[] | null }
   | { type: 'closeFilms' }
+  /** The city's cinemas that were wanted, or null when they could not be had. */
+  | { type: 'cinemas'; cinemas: readonly Cinema[] | null }
+  | { type: 'closeCinemas' }
   /** What the list of films is narrowed to, in place of what it was. */
   | { type: 'filterFilms'; filters: FilmFilters }
   /** A film chosen from the open list, by id, and the way back to the list. */
@@ -373,6 +377,8 @@ export interface VillageState {
     /** The chosen film's trailer is on the screen. */
     projected?: true;
   } | null;
+  /** The list of the city's cinemas: who was asked for it, and the cinemas, null while they are still wanted. */
+  cinemas: { with: string; list: readonly Cinema[] | null } | null;
   /** Chosen at the list, and gone by when a recommendation is asked for. Kept while the list is shut. */
   filmFilters: FilmFilters;
   /** The trailer on show, and where on the page its screen is, in screen pixels. */
@@ -404,6 +410,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     histories: {},
     quiz: null,
     films: null,
+    cinemas: null,
     filmFilters: {},
     projection: null,
     chat: null,
@@ -454,13 +461,17 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
     case 'films':
       return withFilms(state, event.films);
     case 'closeFilms':
       return { ...state, films: null };
+    case 'cinemas':
+      return withCinemas(state, event.cinemas);
+    case 'closeCinemas':
+      return { ...state, cinemas: null };
     case 'filterFilms':
       return { ...state, filmFilters: event.filters };
     case 'chooseFilm':
@@ -976,7 +987,7 @@ function withListing(config: VillageConfig, state: VillageState, prompt: string)
   // While the films are wanted, the last request is the one that counts.
   if (state.films?.with === who && !state.films.list && Boolean(state.films.pick) === pick) return state;
   const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
-  return { ...state, films: { with: who, list: null, chosen: null, ...(pick ? { pick } : {}) }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_FILMS }) };
+  return { ...state, cinemas: null, films: { with: who, list: null, chosen: null, ...(pick ? { pick } : {}) }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_FILMS }) };
 }
 
 /** The state with the wanted list open, or with the director saying it cannot be had. */
@@ -990,6 +1001,27 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
   const reply = !list ? NO_FILMS : noneMatches ? NONE_MATCHING : picked ? suggesting(picked) : FILMS_FOUND;
   const open = list && !noneMatches ? { with: films.with, list, chosen: picked ? { id: picked.id, details: null } : null } : null;
   return { ...state, films: open, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
+}
+
+/** The state after asking for the city's cinemas; null for any other prompt. */
+function withCinemaListing(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  if (prompt !== chat.cinemasPrompt) return null;
+  if (state.cinemas?.with === who && !state.cinemas.list) return state;
+  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+  return { ...state, films: null, cinemas: { with: who, list: null }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_CINEMAS }) };
+}
+
+/** The state with the wanted cinemas listed, or with the director saying they cannot be had. */
+function withCinemas(state: VillageState, list: readonly Cinema[] | null): VillageState {
+  const { cinemas } = state;
+  if (!cinemas || cinemas.list) return state;
+  // Nothing opens by itself once the player has moved on to something else.
+  if (!state.chatOpen || state.talkingTo !== cinemas.with) return { ...state, cinemas: null };
+  const open = list?.length ? { with: cinemas.with, list } : null;
+  const reply = !list ? NO_CINEMAS : list.length ? CINEMAS_FOUND : NONE_IN_TOWN;
+  return { ...state, cinemas: open, histories: addToTalk(state, cinemas.with, { from: 'follower', reply }) };
 }
 
 /** The state with a film of the list chosen, and its details wanted. */

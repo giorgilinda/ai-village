@@ -157,6 +157,12 @@ export function detailsSource(getJson: GetJson, city: string): (film: number, la
   };
 }
 
+/** A web search for where and when a film plays in a city, since the village has no showtimes of its own. */
+export function showtimesUrl(title: string, city: string, language: Language): string {
+  const words = language === 'it' ? 'orari cinema' : 'cinema showtimes';
+  return `https://www.google.com/search?q=${encodeURIComponent(`${title} ${words} ${city}`)}`;
+}
+
 /** The posters for this many frames: those of the first films that have one. None without films. */
 export function topPosters(films: readonly Film[] | null, frames: number): string[] {
   return (films ?? []).flatMap(({ poster }) => (poster ? [poster] : [])).slice(0, frames);

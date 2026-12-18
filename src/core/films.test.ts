@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailsSource, filmChoices, filmSource, matchingFilms, topPosters, wholePoster, type Film } from './films';
+import { detailsSource, filmChoices, filmSource, matchingFilms, showtimesUrl, topPosters, wholePoster, type Film } from './films';
 
 const geocoding = { results: [{ country_code: 'FR' }] };
 const answers = (films: unknown, asked: string[] = []) => async (url: string) => {
@@ -26,6 +26,16 @@ describe('the films showing', () => {
   it('are not to be had for an unknown city, or when a request fails', async () => {
     expect(await filmSource(async () => ({}), 'Nowhere')('en')).toBeNull();
     expect(await filmSource(() => Promise.reject(new Error('offline')), 'Lyon')('en')).toBeNull();
+  });
+});
+
+describe('the showtimes of a film', () => {
+  it.each([
+    ['it', 'Tom & Jerry orari cinema Forlì'],
+    ['en', 'Tom & Jerry cinema showtimes Forlì'],
+  ] as const)('are searched for on the web in the chosen city, in %s', (language, query) => {
+    const url = new URL(showtimesUrl('Tom & Jerry', 'Forlì', language));
+    expect(url.searchParams.get('q')).toBe(query);
   });
 });
 

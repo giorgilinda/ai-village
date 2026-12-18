@@ -419,7 +419,7 @@ describe('the cinema house', () => {
     expect(lumi).toMatchObject({ name: 'Lumi', place: 'cinema', sheet: 'cinema-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Lumi');
-    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello', 'cinema-showing', 'cinema-trailer']);
+    expect(lumi.chat.prompts.map(({ id }) => id)).toEqual(['cinema-hello', 'cinema-showing', 'cinema-trailer', 'cinema-nearby']);
     for (const language of ['it', 'en'] as const) {
       expect(villageConfig.strings[language][lumi.chat.prompts[0]!.textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.cinema']).toBeTruthy();
@@ -550,6 +550,51 @@ describe('the cinema house', () => {
     const state = step(villageConfig, asking(), [{ type: 'films', films: null }]);
     expect(state.films).toBeNull();
     expect(said(state)).toMatch(/try again later/i);
+  });
+
+  const cinemas = [{ name: 'Lumière', website: 'https://lumiere.example/', search: false }];
+  const askingCinemas = () => step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapDirector', id: 'cinema' }, { type: 'prompt', prompt: 'cinema-nearby' }]);
+
+  it('opens the list of the city’s cinemas once Lumi, asked which there are, has it, and closes it back to the chat', () => {
+    let state = askingCinemas();
+    expect(state.cinemas).toEqual({ with: 'cinema', list: null });
+    expect(said(state)).toMatch(/look/i);
+    expect(step(villageConfig, state, [{ type: 'prompt', prompt: 'cinema-nearby' }]).chat).toEqual(state.chat);
+
+    state = step(villageConfig, state, [{ type: 'cinemas', cinemas }]);
+    expect(state.cinemas!.list).toEqual(cinemas);
+    expect(said(state)).toMatch(/here are/i);
+
+    state = step(villageConfig, state, [{ type: 'closeCinemas' }]);
+    expect(state.cinemas).toBeNull();
+    expect(state.chatOpen).toBe(true);
+  });
+
+  it('has Lumi say calmly that the cinemas cannot be had', () => {
+    const state = step(villageConfig, askingCinemas(), [{ type: 'cinemas', cinemas: null }]);
+    expect(state.cinemas).toBeNull();
+    expect(said(state)).toMatch(/try again later/i);
+  });
+
+  it('has Lumi say that the map has no cinema there, with no list', () => {
+    const state = step(villageConfig, askingCinemas(), [{ type: 'cinemas', cinemas: [] }]);
+    expect(state.cinemas).toBeNull();
+    expect(said(state)).toMatch(/no cinema/i);
+  });
+
+  it('opens one list at a time, that of the last thing asked', () => {
+    const last = step(villageConfig, askingCinemas(), [{ type: 'prompt', prompt: 'cinema-showing' }, { type: 'cinemas', cinemas }, { type: 'films', films }]);
+    expect(last.cinemas).toBeNull();
+    expect(last.films!.list).toEqual(films);
+    const other = step(villageConfig, asking(), [{ type: 'prompt', prompt: 'cinema-nearby' }, { type: 'films', films }, { type: 'cinemas', cinemas }]);
+    expect(other.films).toBeNull();
+    expect(other.cinemas!.list).toEqual(cinemas);
+  });
+
+  it('opens no cinemas once the player has stopped talking to Lumi', () => {
+    for (const leave of [{ type: 'closeChat' }, { type: 'tapFollower' }] as VillageEvent[]) {
+      expect(step(villageConfig, askingCinemas(), [leave, { type: 'cinemas', cinemas }]).cinemas).toBeNull();
+    }
   });
 
   it('opens no list once the player has stopped talking to Lumi', () => {

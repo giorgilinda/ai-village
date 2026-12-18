@@ -48,6 +48,7 @@ import { CALM_CONDITIONS, type Conditions } from '../core/weather';
 import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
+import type { Cinema } from '../core/cinemas';
 import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
@@ -153,6 +154,10 @@ export interface Overlays {
   nextQuestion: () => Promise<Question | null>;
   /** The films of the chosen city's country are wanted; answers with null when they cannot be had. */
   fetchFilms: () => Promise<Film[] | null>;
+  /** The cinemas of the chosen city are wanted; answers with null when they cannot be had. */
+  fetchCinemas: () => Promise<Cinema[] | null>;
+  /** The list of cinemas to show, if it is open. */
+  showCinemas: (cinemas: VillageState['cinemas']) => void;
   /** The details of a film are wanted, by the film's id; answers with null when they cannot be had. */
   fetchDetails: (film: number) => Promise<FilmDetails | null>;
   /** The films showing as the village loads, for its posters. */
@@ -177,6 +182,7 @@ export class VillageScene extends Phaser.Scene {
   /** A quiz question is on its way. */
   private fetchingQuestion = false;
   private fetchingFilms = false;
+  private fetchingCinemas = false;
   /** The film whose details have been asked for and not yet answered. */
   private fetchingDetails: number | null = null;
   private state: VillageState;
@@ -1018,6 +1024,15 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchCinemas(): void {
+    if (this.fetchingCinemas || !this.state.cinemas || this.state.cinemas.list) return;
+    this.fetchingCinemas = true;
+    void this.overlays.fetchCinemas().then((cinemas) => {
+      this.fetchingCinemas = false;
+      this.send({ type: 'cinemas', cinemas });
+    });
+  }
+
   private advance(events: VillageEvent[], deltaMs: number): void {
     // Sent every time, so that resizing and rotating need no handling of their own.
     const viewport: VillageEvent = {
@@ -1074,6 +1089,8 @@ export class VillageScene extends Phaser.Scene {
     this.overlays.showProjection(this.state.projection);
     this.fetchFilms();
     this.fetchDetails();
+    this.overlays.showCinemas(this.state.cinemas);
+    this.fetchCinemas();
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro, and is not heard in the cinema.

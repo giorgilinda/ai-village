@@ -166,8 +166,9 @@
         gap: 8px;
         margin-top: 16px;
       }
-      /* The films showing: over everything, like the settings. */
-      #films {
+      /* The films showing, and the city's cinemas: over everything, like the settings. */
+      #films,
+      #cinemas {
         position: fixed;
         z-index: 2;
         inset: 0;
@@ -181,19 +182,23 @@
         font: 15px/1.4 system-ui, sans-serif;
         color: #222;
       }
-      #films[hidden] {
+      #films[hidden],
+      #cinemas[hidden] {
         display: none;
       }
-      #films > * {
+      #films > *,
+      #cinemas > * {
         max-width: 720px;
         margin-inline: auto;
       }
-      #films header {
+      #films header,
+      #cinemas header {
         display: flex;
         justify-content: space-between;
         align-items: center;
       }
-      #films button {
+      #films button,
+      #cinemas button {
         min-height: 44px;
         padding: 8px 14px;
         border: 1px solid #c9c9c9;
@@ -276,6 +281,17 @@
         background: #14162b;
         color: #fff;
       }
+      #films article [data-film='showtimes'] {
+        display: block;
+        min-height: 44px;
+        line-height: 44px;
+        border: 1px solid #c9c9c9;
+        border-radius: 22px;
+        background: #f4f4f4;
+        color: inherit;
+        text-align: center;
+        text-decoration: none;
+      }
       #films dl {
         display: grid;
         grid-template-columns: max-content 1fr;
@@ -329,6 +345,29 @@
       /* Nothing over the film. */
       body:has(#projection:not([hidden])) :is(#joystick, #settings-open, #weather-try, #night-try, #temperature-try, #spa, #radio, #radio-bar) {
         display: none;
+      }
+      /* Each cinema is one link, its name and where the link goes. */
+      #cinemas ul {
+        margin-block: 12px;
+        padding: 0;
+        list-style: none;
+      }
+      #cinemas li a {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        padding: 6px 0;
+        border-bottom: 1px solid #e4e4e4;
+        color: inherit;
+      }
+      #cinemas small {
+        flex-shrink: 0;
+      }
+      #cinemas footer {
+        font-size: 12px;
+        text-align: center;
       }
       /* TMDB's logo stays small, as its terms ask. */
       #films footer {
@@ -677,6 +716,7 @@
     </section>
     <div id="projection" hidden></div>
     <section id="films" role="dialog" aria-labelledby="films-title" hidden></section>
+    <section id="cinemas" role="dialog" aria-labelledby="cinemas-title" hidden></section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
     <div id="radio-bar" role="group" aria-label="Radio" hidden></div>

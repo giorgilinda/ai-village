@@ -14,3 +14,5 @@ The cinema's films and trailers come from TMDB through a server function, `api/f
 Set `TMDB_READ_TOKEN` (TMDB's "API Read Access Token") in Vercel, and in `.env.local` for local
 work; `npm run dev` answers the function itself. Never give it a `VITE_` name, which would put it
 in the site.
+
+The list of the city's cinemas comes from OpenStreetMap, which the page asks with no key.

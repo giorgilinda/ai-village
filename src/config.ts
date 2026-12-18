@@ -21,7 +21,12 @@ const strings: VillageConfig['strings'] = {
     'prompt.cinema-hello': 'Ciao!',
     'prompt.cinema-showing': 'Cosa danno?',
     'prompt.cinema-trailer': 'Consigliami un trailer',
+    'prompt.cinema-nearby': 'Quali cinema ci sono?',
+    'cinemas.title': 'I cinema in città',
+    'cinemas.website': 'Sito web',
+    'cinemas.search': 'Cerca sul web',
     'films.title': 'Al cinema',
+    'films.showtimes': 'Cerca gli orari',
     'films.filters': 'Filtri',
     'films.children': 'Bambini',
     'films.suitable': 'Adatto ai bambini',
@@ -138,7 +143,12 @@ const strings: VillageConfig['strings'] = {
     'prompt.cinema-hello': 'Hello!',
     'prompt.cinema-showing': 'What is showing?',
     'prompt.cinema-trailer': 'Recommend a trailer',
+    'prompt.cinema-nearby': 'Which cinemas are there?',
+    'cinemas.title': 'Cinemas in town',
+    'cinemas.website': 'Website',
+    'cinemas.search': 'Search the web',
     'films.title': 'Now showing',
+    'films.showtimes': 'Find showtimes',
     'films.filters': 'Filters',
     'films.children': 'Children',
     'films.suitable': 'Suitable for children',
@@ -919,6 +929,7 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     replies: cinemaReplies(),
     listPrompt: 'cinema-showing',
     pickPrompt: 'cinema-trailer',
+    cinemasPrompt: 'cinema-nearby',
   };
   return applySettings({ ...base, chats: { weather, spa, radio, cinema } }, settings);
 }
