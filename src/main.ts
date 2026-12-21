@@ -117,7 +117,12 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   loading: (progress) => {
     loadingBar.style.width = `${Math.round(progress * 100)}%`;
   },
-  loaded: () => loadingScreen.remove(),
+  loaded: () => {
+    loadingScreen.hidden = true;
+  },
+  waiting: (waiting) => {
+    loadingScreen.hidden = !waiting;
+  },
   showChat,
   showSpa,
   showRadio: (place, quiet, distance) => radio?.show(place, quiet, distance) ?? false,

@@ -149,6 +149,8 @@ export interface Overlays {
   loading: (progress: number) => void;
   /** The art is in and the village is drawn. */
   loaded: () => void;
+  /** Someone is in a room whose art is not in yet (true), or it has come in (false). */
+  waiting: (waiting: boolean) => void;
   showChat: ShowChat;
   /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
    * Answers whether a breathing session is being done, for the player to lie on a mat. */
@@ -275,6 +277,13 @@ export class VillageScene extends Phaser.Scene {
     this.bare = { ...config, map };
   }
 
+  /** Whether the rooms are drawn; until then, going in shows the loading screen. */
+  private roomsReady = false;
+  private resolveRooms: () => void = () => undefined;
+  private readonly roomsDrawn = new Promise<void>((resolve) => {
+    this.resolveRooms = resolve;
+  });
+
   preload(): void {
     this.load.on('progress', this.overlays.loading);
     const { map, buildings, player, follower } = this.config;
@@ -288,7 +297,6 @@ export class VillageScene extends Phaser.Scene {
       gate?.openImage,
       ...(fence ? FENCE_PIECES.map(fenceImage) : []),
       ...buildings.map((building) => building.image),
-      ...buildings.flatMap(({ interior }) => [interior?.screen?.image, ...new Set(interior?.furniture?.map(({ image }) => image))]),
     ];
     for (const name of stills) {
       if (name) this.load.image(name, assetUrl(name));
@@ -316,28 +324,6 @@ export class VillageScene extends Phaser.Scene {
       const { smoke, flag } = map.ambient;
       this.load.image(map.ambient.pole, assetUrl(map.ambient.pole));
       for (const { image, frame } of [smoke, flag]) sheet(image, frame.width, frame.height);
-    }
-    for (const { interior } of buildings) {
-      if (!interior) continue;
-      if (interior.kit) for (const { image } of meeting(interior.kit, interior.kit.maxDirectors).pieces) this.load.image(image, assetUrl(image));
-      this.load.image(interior.image, assetUrl(interior.image));
-      const { screen, needle } = interior.instruments ?? {};
-      if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
-      if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
-      if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
-      for (const { animation } of [...(interior.loops ?? []), ...(interior.projectionLights ?? [])]) sheet(animation.image, animation.frame.width, animation.frame.height);
-      const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
-      for (const animation of [interior.bowl?.animation, interior.pond?.animation, ...played]) {
-        if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
-      }
-      if (interior.mats) {
-        const { image, frame, rolled } = interior.mats;
-        sheet(image, frame.width, frame.height);
-        sheet(rolled.image, rolled.frame.width, rolled.frame.height);
-      }
-      for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
-        sheet(image, frame.width, frame.height);
-      }
     }
     for (const { decor } of buildings) {
       const { instruments, koi, chime, radio, lights, searchlights } = decor ?? {};
@@ -370,6 +356,39 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** The art of the rooms, which is only wanted once someone goes in, so the village does not wait for it. */
+  private loadRooms(): void {
+    const { buildings } = this.config;
+    const sheet = (name: ImageName, frameWidth: number, frameHeight: number): void => {
+      this.load.spritesheet(name, assetUrl(name), { frameWidth, frameHeight });
+    };
+    for (const { interior } of buildings) {
+      if (!interior) continue;
+      for (const image of [interior.screen?.image, ...new Set(interior.furniture?.map(({ image }) => image))]) {
+        if (image) this.load.image(image, assetUrl(image));
+      }
+      if (interior.kit) for (const { image } of meeting(interior.kit, interior.kit.maxDirectors).pieces) this.load.image(image, assetUrl(image));
+      this.load.image(interior.image, assetUrl(interior.image));
+      const { screen, needle } = interior.instruments ?? {};
+      if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
+      if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
+      if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
+      for (const { animation } of [...(interior.loops ?? []), ...(interior.projectionLights ?? [])]) sheet(animation.image, animation.frame.width, animation.frame.height);
+      const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
+      for (const animation of [interior.bowl?.animation, interior.pond?.animation, ...played]) {
+        if (animation) sheet(animation.image, animation.frame.width, animation.frame.height);
+      }
+      if (interior.mats) {
+        const { image, frame, rolled } = interior.mats;
+        sheet(image, frame.width, frame.height);
+        sheet(rolled.image, rolled.frame.width, rolled.frame.height);
+      }
+      for (const { image, frame } of interior.fire ? [interior.fire.flames, interior.fire.glow] : []) {
+        sheet(image, frame.width, frame.height);
+      }
+    }
+  }
+
   create(): void {
     const { player, follower } = this.config;
     this.dyeProps();
@@ -381,7 +400,6 @@ export class VillageScene extends Phaser.Scene {
     this.drawSquare();
     this.drawBirds();
     this.drawBuildings();
-    this.drawRooms();
     this.drawTrees();
     this.drawPerches();
     this.drawFence();
@@ -410,7 +428,6 @@ export class VillageScene extends Phaser.Scene {
       part.setInteractive().on('pointerdown', () => this.send({ type: 'tapFollower' }));
     }
     this.weatherLayer = new WeatherLayer(this);
-    this.drawWindowWeather();
     this.nightLights = new NightLights(
       this,
       this.config.map.lamps,
@@ -421,9 +438,26 @@ export class VillageScene extends Phaser.Scene {
     );
     this.drawFireflies();
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
-    void this.overlays.nowShowing.then((films) => this.showPosters(films));
+    // The posters in the rooms need the rooms.
+    void Promise.all([this.overlays.nowShowing, this.roomsDrawn]).then(([films]) => this.showPosters(films));
     this.advance([], 0);
     this.overlays.loaded();
+    this.loadRooms();
+    this.load.once('complete', () => this.finishRooms());
+    this.load.start();
+  }
+
+  /** The rooms, once their art is in: drawn, and shown what the village already shows. */
+  private finishRooms(): void {
+    for (const key of this.textures.getTextureKeys()) {
+      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    this.drawRooms();
+    this.drawWindowWeather();
+    this.showConditions(this.conditions);
+    this.roomsReady = true;
+    this.overlays.waiting(false);
+    this.resolveRooms();
   }
 
   /** The films' posters over the drawn ones, on the fronts and in the rooms. */
@@ -1199,6 +1233,7 @@ export class VillageScene extends Phaser.Scene {
     this.fetchDetails();
     this.overlays.showCinemas(this.state.cinemas);
     this.fetchCinemas();
+    if (!this.roomsReady) this.overlays.waiting(place !== null);
     const breathing = this.overlays.showSpa(place);
     this.layDown(breathing, place, player);
     // The radio makes way for the breathing, not for the pomodoro, and is not heard in the cinema.
