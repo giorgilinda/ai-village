@@ -14,6 +14,7 @@
     "phaser": "^3.90.0"
   },
   "devDependencies": {
+    "@napi-rs/image": "^1.16.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
