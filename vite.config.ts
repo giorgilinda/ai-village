@@ -38,15 +38,16 @@ const shrinkPngs = (): Plugin => ({
   },
 });
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   // The key, from .env.local; only the server side sees it, as its name does not start with VITE_.
   const env = loadEnv(mode, process.cwd(), 'TMDB_');
   process.env.TMDB_READ_TOKEN ??= env.TMDB_READ_TOKEN;
   return {
     plugins: [localFunctions(), shrinkPngs()],
-    resolve: { alias: [
+    // The trimmed Phaser is for the built game; the dev server, which turns Phaser's modules into one itself, uses it whole.
+    resolve: command === 'build' ? { alias: [
       { find: 'phaser3spectorjs', replacement: fileURLToPath(new URL('./src/spector-stub.cjs', import.meta.url)) },
-      { find: /^phaser$/, replacement: fileURLToPath(new URL('./src/phaser-lean.cjs', import.meta.url)) }] },
+      { find: /^phaser$/, replacement: fileURLToPath(new URL('./src/phaser-lean.cjs', import.meta.url)) }] } : {},
     build: {
       rolldownOptions: {
         // Phaser is most of the code and changes least, so a new deploy of the game leaves its cached copy good.
