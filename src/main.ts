@@ -111,7 +111,13 @@ const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
       text: (key) => villageConfig.strings[language][key] ?? key,
     })
   : null;
+const loadingScreen = document.getElementById('loading')!;
+const loadingBar = loadingScreen.querySelector<HTMLElement>('div div')!;
 const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
+  loading: (progress) => {
+    loadingBar.style.width = `${Math.round(progress * 100)}%`;
+  },
+  loaded: () => loadingScreen.remove(),
   showChat,
   showSpa,
   showRadio: (place, quiet, distance) => radio?.show(place, quiet, distance) ?? false,

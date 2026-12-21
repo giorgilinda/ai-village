@@ -145,6 +145,10 @@ interface InstrumentSprites {
 
 /** The HTML laid over the canvas. */
 export interface Overlays {
+  /** The art is loading: how much of it is in, from 0 to 1. */
+  loading: (progress: number) => void;
+  /** The art is in and the village is drawn. */
+  loaded: () => void;
   showChat: ShowChat;
   /** Called on every frame with the room the player is in, if any; the spa's timers live only while they are in the spa.
    * Answers whether a breathing session is being done, for the player to lie on a mat. */
@@ -272,6 +276,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   preload(): void {
+    this.load.on('progress', this.overlays.loading);
     const { map, buildings, player, follower } = this.config;
     const { square, trees, ground, fence, gate, snow } = map;
     const stills = [
@@ -418,6 +423,7 @@ export class VillageScene extends Phaser.Scene {
     void this.overlays.weather.then((conditions) => this.showConditions(conditions));
     void this.overlays.nowShowing.then((films) => this.showPosters(films));
     this.advance([], 0);
+    this.overlays.loaded();
   }
 
   /** The films' posters over the drawn ones, on the fronts and in the rooms. */

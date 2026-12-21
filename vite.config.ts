@@ -23,5 +23,13 @@ export default defineConfig(({ mode }) => {
   // The key, from .env.local; only the server side sees it, as its name does not start with VITE_.
   const env = loadEnv(mode, process.cwd(), 'TMDB_');
   process.env.TMDB_READ_TOKEN ??= env.TMDB_READ_TOKEN;
-  return { plugins: [localFunctions()] };
+  return {
+    plugins: [localFunctions()],
+    build: {
+      rolldownOptions: {
+        // Phaser is most of the code and changes least, so a new deploy of the game leaves its cached copy good.
+        output: { codeSplitting: { groups: [{ name: 'phaser', test: /node_modules[\\/]phaser/ }] } },
+      },
+    },
+  };
 });
