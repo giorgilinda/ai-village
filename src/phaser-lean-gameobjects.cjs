@@ -1,4 +1,4 @@
-// The game objects of phaser/src/gameobjects/index.js that the game makes (images, sprites, text, rectangles, ellipses,
+// The game objects of phaser/src/gameobjects/index.js that the game makes (images, sprites, text, zones, rectangles, ellipses,
 // graphics and particles), with the base classes and the lights. Left out: bitmap text, containers, DOM elements, video,
 // meshes, shaders, ropes and the other shapes. See #88.
 
@@ -22,6 +22,7 @@ const GameObjects = {
   GetTextSize: require('phaser/src/gameobjects/text/GetTextSize'),
   MeasureText: require('phaser/src/gameobjects/text/MeasureText'),
   TextStyle: require('phaser/src/gameobjects/text/TextStyle'),
+  Zone: require('phaser/src/gameobjects/zone/Zone'),
   Shape: require('phaser/src/gameobjects/shape/Shape'),
   Ellipse: require('phaser/src/gameobjects/shape/ellipse/Ellipse'),
   Rectangle: require('phaser/src/gameobjects/shape/rectangle/Rectangle'),
@@ -34,6 +35,7 @@ const GameObjects = {
     Rectangle: require('phaser/src/gameobjects/shape/rectangle/RectangleFactory'),
     Sprite: require('phaser/src/gameobjects/sprite/SpriteFactory'),
     Text: require('phaser/src/gameobjects/text/TextFactory'),
+    Zone: require('phaser/src/gameobjects/zone/ZoneFactory'),
   },
   Creators: {
     Graphics: require('phaser/src/gameobjects/graphics/GraphicsCreator'),
@@ -42,6 +44,7 @@ const GameObjects = {
     Particles: require('phaser/src/gameobjects/particles/ParticleEmitterCreator'),
     Sprite: require('phaser/src/gameobjects/sprite/SpriteCreator'),
     Text: require('phaser/src/gameobjects/text/TextCreator'),
+    Zone: require('phaser/src/gameobjects/zone/ZoneCreator'),
   },
   Light: require('phaser/src/gameobjects/lights/Light'),
   LightsManager: require('phaser/src/gameobjects/lights/LightsManager'),
