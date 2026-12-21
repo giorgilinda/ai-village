@@ -15,4 +15,7 @@ Set `TMDB_READ_TOKEN` (TMDB's "API Read Access Token") in Vercel, and in `.env.l
 work; `npm run dev` answers the function itself. Never give it a `VITE_` name, which would put it
 in the site.
 
+The library's passages come from Wikisource, or Project Gutenberg's mirror when that fails, through a server function,
+`api/books.ts`, which needs no key. Its books are listed in that file.
+
 The list of the city's cinemas comes from OpenStreetMap, which the page asks with no key.

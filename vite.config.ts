@@ -1,16 +1,21 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { GET } from './api/films.ts';
+import { GET as books } from './api/books.ts';
+import { GET as films } from './api/films.ts';
+
+const FUNCTIONS = { '/api/films': films, '/api/books': books };
 
 /** In development the server functions, which Vercel runs when deployed, are answered by the dev server. */
 const localFunctions = (): Plugin => ({
   name: 'local-functions',
   configureServer(server) {
-    server.middlewares.use('/api/films', (request, response) => {
-      void GET(new Request(new URL(request.url ?? '/', 'http://localhost'))).then(async (answer) => {
-        response.writeHead(answer.status, Object.fromEntries(answer.headers));
-        response.end(await answer.text());
+    for (const [path, GET] of Object.entries(FUNCTIONS)) {
+      server.middlewares.use(path, (request, response) => {
+        void GET(new Request(new URL(request.url ?? '/', 'http://localhost'))).then(async (answer) => {
+          response.writeHead(answer.status, Object.fromEntries(answer.headers));
+          response.end(await answer.text());
+        });
       });
-    });
+    }
   },
 });
 
