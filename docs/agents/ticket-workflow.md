@@ -1,5 +1,15 @@
 # Ticket workflow
 
+## Creating a ticket
+
+Always add every new ticket to the board right after creating it, with no status change (see [Moving a ticket on the board](#moving-a-ticket-on-the-board)):
+
+```sh
+gh project item-add 4 --owner giorgilinda --url https://github.com/giorgilinda/ai-village/issues/<n>
+```
+
+This includes sub-tickets.
+
 ## Implementing a ticket
 
 Run these checks first, reading the ticket with its comments, labels and dependencies. Report everything that applies in one message, then wait for the answer.
