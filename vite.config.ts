@@ -3,9 +3,10 @@ import { losslessCompressPng } from '@napi-rs/image';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { GET as books } from './api/books.ts';
 import { GET as films } from './api/films.ts';
+import { GET as search } from './api/search.ts';
 import { GET as summaries } from './api/summaries.ts';
 
-const FUNCTIONS = { '/api/films': films, '/api/books': books, '/api/summaries': summaries };
+const FUNCTIONS = { '/api/films': films, '/api/books': books, '/api/summaries': summaries, '/api/search': search };
 
 /** In development the server functions, which Vercel runs when deployed, are answered by the dev server. */
 const localFunctions = (): Plugin => ({
@@ -43,6 +44,7 @@ export default defineConfig(({ mode, command }) => {
   // The key, from .env.local; only the server side sees it, as its name does not start with VITE_.
   const env = loadEnv(mode, process.cwd(), 'TMDB_');
   process.env.TMDB_READ_TOKEN ??= env.TMDB_READ_TOKEN;
+  process.env.GOOGLE_BOOKS_KEY ??= loadEnv(mode, process.cwd(), 'GOOGLE_').GOOGLE_BOOKS_KEY;
   return {
     plugins: [localFunctions(), shrinkPngs()],
     // The trimmed Phaser is for the built game; the dev server, which turns Phaser's modules into one itself, uses it whole.

@@ -4,7 +4,7 @@ import { READING_MINUTES, type ReadRequest } from './books';
 import type { Reply, ReplySource } from './chat';
 
 /** The questions to ask, by the id the chat uses. */
-export const LIBRARY_QUESTIONS = ['library-hello', ...READING_MINUTES.map((minutes) => `library-read-${minutes}`), ...READING_MINUTES.map((minutes) => `library-summary-${minutes}`)];
+export const LIBRARY_QUESTIONS = ['library-hello', 'library-search', ...READING_MINUTES.map((minutes) => `library-read-${minutes}`), ...READING_MINUTES.map((minutes) => `library-summary-${minutes}`)];
 
 /** The prompts that ask for a passage or for summaries, and what each is for. */
 export const LIBRARY_READINGS: Record<string, ReadRequest> = Object.fromEntries([

@@ -86,3 +86,14 @@ describe('the passages to read', () => {
     expect(await passageSource(() => Promise.reject(new Error('offline')))('en', 5)).toBeNull();
   });
 });
+
+describe('a book found by searching', () => {
+  it('is asked for by its title, and not the ones read last', async () => {
+    const urls: string[] = [];
+    const source = passageSource(async (url) => (urls.push(url), answer));
+    await source('it', 5, 'passage', 'I Malavoglia');
+    await source('it', 5);
+
+    expect(urls).toEqual(['/api/books?language=it&minutes=5&book=I%20Malavoglia', '/api/books?language=it&minutes=5&not=Pinocchio']);
+  });
+});

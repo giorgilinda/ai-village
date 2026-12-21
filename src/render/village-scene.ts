@@ -178,9 +178,11 @@ export interface Overlays {
   /** The details of a film are wanted, by the film's id; answers with null when they cannot be had. */
   fetchDetails: (film: number) => Promise<FilmDetails | null>;
   /** A passage to read for that many minutes is wanted; answers with null when it cannot be had. */
-  fetchPassage: (language: Language, minutes: number, kind: ReadingKind) => Promise<Passage | null>;
+  fetchPassage: (language: Language, minutes: number, kind: ReadingKind, book?: string) => Promise<Passage | null>;
   /** The passage to read, if it is open. */
   showReading: (reading: VillageState['reading']) => void;
+  /** The search for books, if it is open. */
+  showBookSearch: (search: VillageState['bookSearch']) => void;
   /** Whether the lengths to read a picked book for are on offer. */
   showBookChoice: (open: boolean) => void;
   /** The films showing as the village loads, for its posters. */
@@ -955,8 +957,8 @@ export class VillageScene extends Phaser.Scene {
         this.addSound(radio.sound, origin, 0, sprite.depth);
       }
       // Invisible areas over the shelves and furniture to pick a book from.
-      for (const { x, y, width, height } of interior.bookSpots ?? []) {
-        this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickBook' }));
+      for (const { x, y, width, height, opens } of interior.bookSpots ?? []) {
+        this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickBook', ...(opens ? { opens } : {}) }));
       }
       const { screen, furniture, loops } = interior;
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
@@ -1196,9 +1198,9 @@ export class VillageScene extends Phaser.Scene {
   private fetchPassage(): void {
     const { reading } = this.state;
     if (!reading || (reading.passage && !reading.replacing) || this.fetchingPassage === reading.request) return;
-    const { minutes, language, request, kind } = reading;
+    const { minutes, language, request, kind, book } = reading;
     this.fetchingPassage = request;
-    void this.overlays.fetchPassage(language, minutes, kind).then((passage) => {
+    void this.overlays.fetchPassage(language, minutes, kind, book).then((passage) => {
       if (this.fetchingPassage === request) this.fetchingPassage = null;
       this.send({ type: 'passage', minutes, passage });
     });
@@ -1278,6 +1280,7 @@ export class VillageScene extends Phaser.Scene {
     this.fetchDetails();
     this.overlays.showReading(this.state.reading);
     this.overlays.showBookChoice(this.state.choosingBook);
+    this.overlays.showBookSearch(this.state.bookSearch);
     this.fetchPassage();
     this.overlays.showCinemas(this.state.cinemas);
     this.fetchCinemas();

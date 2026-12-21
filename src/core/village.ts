@@ -2,6 +2,7 @@
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
+import { NO_BOOKS, OPENING_SEARCH } from './book-search';
 import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage, type ReadingKind } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
@@ -335,7 +336,12 @@ export type VillageEvent =
   | { type: 'previousBook' }
   | { type: 'bookLanguage'; language: Language }
   /** A shelf or a piece of furniture of the room tapped, to pick a book from: the lengths to read for are offered. */
-  | { type: 'pickBook' }
+  | { type: 'pickBook'; opens?: 'search' | 'browse' }
+  /** The search for books, by author or subject, is closed, or could not be made. */
+  | { type: 'closeBookSearch' }
+  | { type: 'bookSearchFailed' }
+  /** A book found by searching is to be read here, for that many minutes: its title and language are those of the library's own copy. */
+  | { type: 'readFound'; title: string; language: Language; minutes: number }
   /** The length chosen, in minutes, of the book being picked. */
   | { type: 'readBook'; minutes: number; kind?: ReadingKind }
   | { type: 'closeBookChoice' }
@@ -402,12 +408,16 @@ export interface VillageState {
   } | null;
   /** The lengths to read for are on offer, after a book was tapped in a room that has them. */
   choosingBook: boolean;
+  /** The search for books is open: who was asked, and whether it opened on the list to browse. */
+  bookSearch: { with: string; browse: boolean } | null;
   /** The passage to read: who was asked for it, for how many minutes, and the passage, null while it is still wanted. */
   reading: {
     with: string;
     minutes: number;
     /** A piece of a book, or summaries of several. */
     kind: ReadingKind;
+    /** The title of the book found by searching, which the first passage is from; no other is asked for it. */
+    book?: string;
     passage: Passage | null;
     /**
      * Going to a free seat (or none, when there is none to go to), opening the book there, and the passage open over the
@@ -464,6 +474,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     films: null,
     reading: null,
     choosingBook: false,
+    bookSearch: null,
     cinemas: null,
     filmFilters: {},
     projection: null,
@@ -520,7 +531,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withSearchPrompt(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
     case 'films':
@@ -530,7 +541,13 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'passage':
       return withPassage(state, event.minutes, event.passage);
     case 'pickBook':
-      return withBookChoice(config, state);
+      return event.opens ? withBookSearch(config, state, event.opens === 'browse') : withBookChoice(config, state);
+    case 'closeBookSearch':
+      return { ...state, bookSearch: null };
+    case 'bookSearchFailed':
+      return withNoBooks(state);
+    case 'readFound':
+      return withFoundBook(config, state, event.title, event.language, event.minutes);
     case 'readBook':
       return withPickedBook(config, state, event.minutes, event.kind);
     case 'closeBookChoice':
@@ -1096,6 +1113,35 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
   return { ...state, films: open, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
 }
 
+/** The state after asking Clio to search for books; null for any other prompt. */
+function withSearchPrompt(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  if (prompt !== chat.searchPrompt) return null;
+  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+  return { ...state, bookSearch: { with: who, browse: false }, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: OPENING_SEARCH }) };
+}
+
+/** The state with the search open, after the card catalogue or the shelves were tapped. */
+function withBookSearch(config: VillageConfig, state: VillageState, browse: boolean): VillageState {
+  return canPick(config, state) ? { ...state, choosingBook: false, bookSearch: { with: state.place!, browse } } : state;
+}
+
+/** The state with the search closed and the director saying, calmly, that books cannot be had. */
+function withNoBooks(state: VillageState): VillageState {
+  const { bookSearch } = state;
+  if (!bookSearch) return state;
+  return { ...state, bookSearch: null, chatOpen: true, talkingTo: bookSearch.with, histories: addToTalk(state, bookSearch.with, { from: 'follower', reply: NO_BOOKS }) };
+}
+
+/** The state after a found book was chosen to be read: the search closes, and the passage is asked for as for any. */
+function withFoundBook(config: VillageConfig, state: VillageState, title: string, language: Language, minutes: number): VillageState {
+  const { bookSearch } = state;
+  if (!bookSearch || !(READING_MINUTES as readonly number[]).includes(minutes)) return state;
+  const started = startReading(config, { ...state, bookSearch: null }, bookSearch.with, minutes, 'passage');
+  return { ...started, reading: { ...started.reading!, language, book: title }, histories: addToTalk(state, bookSearch.with, { from: 'follower', reply: LOOKING_FOR_PASSAGE }) };
+}
+
 /** The state after asking to read for some minutes; null for any other prompt. */
 function withReading(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
   const who = state.talkingTo;
@@ -1196,7 +1242,8 @@ function browse(state: VillageState, event: Extract<VillageEvent, { type: 'nextB
   }
   if (event.type === 'bookLanguage' && event.language === reading.language) return state;
   const language = event.type === 'bookLanguage' ? event.language : reading.language;
-  return { ...state, reading: { ...reading, language, replacing: true, failed: false, request: reading.request + 1 } };
+  const { book: _first, ...rest } = reading;
+  return { ...state, reading: { ...rest, language, replacing: true, failed: false, request: reading.request + 1 } };
 }
 
 /** The state after asking for the city's cinemas; null for any other prompt. */

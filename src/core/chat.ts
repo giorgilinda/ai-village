@@ -27,6 +27,8 @@ export interface ChatConfig {
   pickPrompt?: string;
   /** The prompts that ask for a passage or summaries to read, by id, and what each one is for. */
   readPrompts?: Record<string, ReadRequest>;
+  /** The id of the prompt that opens the search for books, for a director who has the card catalogue. */
+  searchPrompt?: string;
   /** The id of the prompt that asks for the city's cinemas, for a director who can list them. */
   cinemasPrompt?: string;
 }

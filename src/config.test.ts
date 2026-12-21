@@ -822,12 +822,23 @@ describe('the library house', () => {
     expect(clio).toMatchObject({ name: 'Clio', place: 'library', sheet: 'library-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Clio');
-    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello', 'library-read-5', 'library-read-10', 'library-read-30', 'library-summary-5', 'library-summary-10', 'library-summary-30']);
+    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello', 'library-search', 'library-read-5', 'library-read-10', 'library-read-30', 'library-summary-5', 'library-summary-10', 'library-summary-30']);
     for (const language of ['it', 'en'] as const) {
       for (const { textKey } of clio.chat.prompts) expect(villageConfig.strings[language][textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.library']).toBeTruthy();
       expect(villageConfig.strings[language]['reading.source']).toBeTruthy();
       expect(clio.chat.replies('library-hello').text[language]).toBeTruthy();
+    }
+  });
+
+  it('lets Clio be asked to search for books, and opens the search from the card catalogue and the browsing list from the bookshelves, in both languages', () => {
+    expect(clio.chat.searchPrompt).toBe('library-search');
+    const spots = villageConfig.buildings.find(({ id }) => id === 'library')!.interior!.bookSpots!;
+    expect(spots.map(({ opens }) => opens)).toEqual(['browse', 'browse', undefined, 'search']);
+    for (const language of ['it', 'en'] as const) {
+      for (const key of ['search.title', 'search.browse', 'search.byAuthor', 'search.bySubject', 'search.go', 'search.none', 'search.read', 'search.preview', 'search.neither', 'search.readHere', 'search.previewHere', 'search.credit']) {
+        expect(villageConfig.strings[language][key], key).toBeTruthy();
+      }
     }
   });
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
+import { bookSearch } from './core/book-search';
 import { passageSource, READING_MINUTES } from './core/books';
 import { cinemaSource } from './core/cinemas';
 import { detailsSource, filmSource } from './core/films';
@@ -17,6 +18,7 @@ import { createMoveInput } from './render/move-input';
 import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
 import { createBookChoice } from './render/book-choice';
+import { createBookSearchPanel } from './render/book-search-panel';
 import { createReadingPanel } from './render/reading-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
@@ -94,6 +96,15 @@ const showBookChoice = createBookChoice({
   choose: (minutes, kind) => scene.send({ type: 'readBook', minutes, kind }),
   close: () => scene.send({ type: 'closeBookChoice' }),
 });
+const showBookSearch = createBookSearchPanel({
+  panel: document.getElementById('book-search')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  language,
+  search: bookSearch(getJson),
+  close: () => scene.send({ type: 'closeBookSearch' }),
+  failed: () => scene.send({ type: 'bookSearchFailed' }),
+  read: ({ title, language: bookLanguage }, minutes) => scene.send({ type: 'readFound', title, language: bookLanguage, minutes }),
+});
 const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
@@ -152,6 +163,7 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   fetchPassage: passages,
   showReading,
   showBookChoice,
+  showBookSearch,
   fetchCinemas: cinemas,
   showCinemas,
   fetchDetails: (id) => filmDetails(id, language),

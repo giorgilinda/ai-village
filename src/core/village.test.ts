@@ -269,7 +269,7 @@ describe('village core', () => {
     const farther = seat(330, 200);
     const keeper: DirectorConfig = {
       id: 'post', name: 'Clio', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 },
-      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'read-5', textKey: 'prompt.read5' }, { id: 'read-10', textKey: 'prompt.read10' }, { id: 'sum-30', textKey: 'prompt.sum30' }], replies: mockReplies(strings), readPrompts: { 'read-5': { minutes: 5, kind: 'passage' }, 'read-10': { minutes: 10, kind: 'passage' }, 'sum-30': { minutes: 30, kind: 'summary' } } },
+      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'read-5', textKey: 'prompt.read5' }, { id: 'read-10', textKey: 'prompt.read10' }, { id: 'sum-30', textKey: 'prompt.sum30' }, { id: 'find', textKey: 'prompt.find' }], replies: mockReplies(strings), searchPrompt: 'find', readPrompts: { 'read-5': { minutes: 5, kind: 'passage' }, 'read-10': { minutes: 10, kind: 'passage' }, 'sum-30': { minutes: 30, kind: 'summary' } } },
     };
     // The hall at pixels 600-700 x 600-700, whose room has two seats, the player's entry being nearer to the first.
     const room = (seats: Seat[]): VillageConfig => ({
@@ -374,6 +374,48 @@ describe('village core', () => {
       it('does nothing before the book is open', () => {
         const going = talk(library, ask('read-5'));
         expect(step(library, going, [{ type: 'nextBook' }]).reading).toEqual(going.reading);
+      });
+    });
+
+    describe('the search for books', () => {
+      const shelved: VillageConfig = { ...library, buildings: library.buildings.map((each) => ({ ...each, interior: { ...each.interior!, bookSpots: [{ x: 0, y: 0, width: 100, height: 90 }] } })) };
+
+      it('opens when Clio is asked, with the chat still open, and when the card catalogue or the shelves are tapped', () => {
+        expect(talk(library, ask('find')).bookSearch).toEqual({ with: 'post', browse: false });
+        expect(talk(library, ask('find')).chatOpen).toBe(true);
+        expect(step(shelved, inRoom(shelved), [{ type: 'pickBook', opens: 'search' }]).bookSearch).toEqual({ with: 'hall', browse: false });
+        expect(step(shelved, inRoom(shelved), [{ type: 'pickBook', opens: 'browse' }]).bookSearch).toEqual({ with: 'hall', browse: true });
+        // The desk offers the lengths, as before.
+        expect(step(shelved, inRoom(shelved), [{ type: 'pickBook' }])).toMatchObject({ choosingBook: true, bookSearch: null });
+      });
+
+      it('takes the place of the lengths on offer when the furniture is tapped meanwhile', () => {
+        const choosing = step(shelved, inRoom(shelved), [{ type: 'pickBook' }]);
+        expect(step(shelved, choosing, [{ type: 'pickBook', opens: 'search' }])).toMatchObject({ choosingBook: false, bookSearch: { with: 'hall', browse: false } });
+      });
+
+      it('opens from the furniture only in a room that has it, with nothing else going on', () => {
+        expect(step(library, inRoom(library), [{ type: 'pickBook', opens: 'search' }]).bookSearch).toBeNull();
+        expect(step(shelved, createVillage(shelved), [{ type: 'pickBook', opens: 'search' }]).bookSearch).toBeNull();
+      });
+
+      it('closes, and has the director say calmly that books cannot be had when the search fails', () => {
+        const open = step(shelved, inRoom(shelved), [{ type: 'pickBook', opens: 'search' }]);
+        expect(step(shelved, open, [{ type: 'closeBookSearch' }]).bookSearch).toBeNull();
+        const failed = step(shelved, open, [{ type: 'bookSearchFailed' }]);
+        expect(failed).toMatchObject({ bookSearch: null, chatOpen: true, talkingTo: 'hall' });
+        expect(step(shelved, createVillage(shelved), [{ type: 'bookSearchFailed' }]).chatOpen).toBe(false);
+      });
+
+      it('starts reading a book found, as the library has it, in its language, and only for the first passage', () => {
+        const open = talk(library, ask('find'));
+        const state = step(library, open, [{ type: 'readFound', title: 'I Malavoglia', language: 'it', minutes: 10 }]);
+        expect(state).toMatchObject({ bookSearch: null, chatOpen: false, reading: { with: 'post', minutes: 10, kind: 'passage', book: 'I Malavoglia', language: 'it', stage: 'going' } });
+
+        const reading = step(library, state, [arrive(10), ...ticks(3), { type: 'nextBook' }]);
+        expect(reading.reading!.book).toBeUndefined();
+        expect(step(library, createVillage(library), [{ type: 'readFound', title: 'x', language: 'it', minutes: 5 }]).reading).toBeNull();
+        expect(step(library, open, [{ type: 'readFound', title: 'x', language: 'it', minutes: 7 }]).reading).toBeNull();
       });
     });
 

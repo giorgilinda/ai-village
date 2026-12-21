@@ -112,12 +112,13 @@ export function passageFrom(answer: unknown): Passage | null {
 }
 
 /** Gives a passage, or summaries, to read for that many minutes at each call, or null when none can be had; it never rejects. */
-export function passageSource(getJson: GetJson): (language: Language, minutes: number, kind?: ReadingKind) => Promise<Passage | null> {
+export function passageSource(getJson: GetJson): (language: Language, minutes: number, kind?: ReadingKind, book?: string) => Promise<Passage | null> {
   /** The titles of the books last given, of each kind, to ask for others next. */
   const last: Record<ReadingKind, string[]> = { passage: [], summary: [] };
-  return async (language, minutes, kind = 'passage') => {
+  return async (language, minutes, kind = 'passage', book) => {
     try {
-      const not = last[kind].map((title) => `&not=${encodeURIComponent(title)}`).join('');
+      // A book found by searching is asked for by its title; otherwise not the ones given last.
+      const not = book ? `&book=${encodeURIComponent(book)}` : last[kind].map((title) => `&not=${encodeURIComponent(title)}`).join('');
       const path = kind === 'summary' ? 'summaries' : 'books';
       const passage = passageFrom(await getJson(`/api/${path}?language=${language}&minutes=${minutes}${not}`));
       if (passage) last[kind] = passage.parts ? passage.parts.map((part) => part.title) : [passage.title];

@@ -173,6 +173,9 @@ function head(atX: number, figureX: number, facing: Facing, chairBottom: number)
   return { at: { x: atX, y: chairBottom - CLEAR_ACROSS }, facing, figure: { x: figureX, y: chairBottom, depth: chairBottom + OVER_CHAIR } };
 }
 
+/** A place to pick a book from. The card catalogue opens the search, the bookshelves the list to browse, and any other the lengths to read for. */
+export type BookSpot = Rect & { opens?: 'search' | 'browse' };
+
 /** A room, entered by the door of a building. Its own coordinates run from its top left corner. */
 export interface InteriorConfig {
   image: ImageName;
@@ -194,7 +197,7 @@ export interface InteriorConfig {
   /** The seats the player, the chief of staff and a director who drops in may take. */
   visitSeats?: Seat[];
   /** The places, shelves or furniture, where the player taps to pick a book to read, as areas of the room. */
-  bookSpots?: Rect[];
+  bookSpots?: BookSpot[];
   /**
    * Where a director who drops in may stand. They may also take their own chair at a meeting table; a room with no
    * table, seats or spots is not visited.
