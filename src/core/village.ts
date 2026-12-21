@@ -490,7 +490,8 @@ export function step(
   events: readonly VillageEvent[],
 ): VillageState {
   const next = events.reduce((current, event) => apply(config, current, event), state);
-  const camera = frameCamera(config, next);
+  const sitting = seatsTaken(config, next);
+  const camera = frameCamera(config, { ...next, sitting });
   const projection = projectionOf(config, next, camera);
   return {
     ...next,
@@ -499,7 +500,7 @@ export function step(
     chat: next.chatOpen && !projection ? openChat(config, next) : null,
     camera,
     projection,
-    sitting: seatsTaken(config, next),
+    sitting,
   };
 }
 
@@ -930,6 +931,9 @@ export function findBuilding({ buildings }: VillageConfig, id: string | undefine
   return buildings.find((building) => building.id === id);
 }
 
+/** What is in view round a table, in room pixels: from the table's top, the middle and the whole height, and the width beside each head. */
+const AROUND_TABLE = { centre: 35, height: 160, beside: 28 };
+
 /**
  * Follows the player without showing space beyond the map, except to show a projection whole, or a room on a view wider
  * than it is, which has the whole room in the middle: the player cannot walk far enough up to bring its top into view.
@@ -944,8 +948,19 @@ function frameCamera(config: VillageConfig, state: VillageState): VillageState['
   const usual = wide ? viewport.height / map.height : covering;
   const screen = state.films?.projected && videoOf(state) ? room?.screen : undefined;
   // For a projection the view draws back as far as it takes for the whole screen to be seen.
-  const zoom = screen ? Math.min(usual, viewport.width / screen.size.width, viewport.height / screen.size.height) : usual;
-  const focus = screen ? { x: screen.at.x + screen.size.width / 2, y: screen.at.y + screen.size.height / 2 } : player;
+  // Sitting at the table, the view draws back as far as it takes to see everyone round it, from head to head.
+  const table = state.sitting[PLAYER] ? tableIn(config, place) : undefined;
+  const around = table && {
+    x: (table.heads.west.figure.x + table.heads.east.figure.x) / 2,
+    y: table.table.y + AROUND_TABLE.centre,
+    width: table.heads.east.figure.x - table.heads.west.figure.x + 2 * AROUND_TABLE.beside,
+  };
+  const zoom = screen
+    ? Math.min(usual, viewport.width / screen.size.width, viewport.height / screen.size.height)
+    : around
+      ? Math.min(usual, viewport.width / around.width, viewport.height / AROUND_TABLE.height)
+      : usual;
+  const focus = screen ? { x: screen.at.x + screen.size.width / 2, y: screen.at.y + screen.size.height / 2 } : around ?? player;
   const halfWidth = viewport.width / zoom / 2;
   const halfHeight = viewport.height / zoom / 2;
   // A view taller than the room, as an upright phone's is then, has the room at its top.

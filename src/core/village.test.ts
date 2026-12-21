@@ -1014,6 +1014,21 @@ describe('a room behind a door', () => {
     expect(state.camera).toMatchObject({ x: 200, y: 150, zoom: 1 });
   });
 
+  it('draws back to show the whole table when the player sits at it on a narrow screen', () => {
+    const narrow: VillageEvent = { type: 'viewport', width: 100, height: 300 };
+    const standing = walk([narrow, { type: 'tick', dtMs: 16 }], inside());
+    // The west head is 16 clear of the table's end, which is at 180 with no director to widen it.
+    const head = { ...standing.player, x: 164, y: 164 };
+    const seated = walk([{ type: 'move', x: 0, y: 0 }, { type: 'tick', dtMs: 16 }], { ...standing, player: head });
+
+    expect(seated.sitting.player).toBeDefined();
+    const { x, zoom } = seated.camera;
+    // The view is wide enough for all of the table, from the west head's chair to the east head's.
+    expect(zoom).toBeLessThan(1);
+    expect(x).toBe(200);
+    expect(100 / zoom).toBeGreaterThanOrEqual(40 + 2 * 3 + 2 * 12);
+  });
+
   it('goes back out on walking into the exit, below the door', () => {
     const state = walk(down(2), inside());
 
