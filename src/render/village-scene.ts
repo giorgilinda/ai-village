@@ -26,6 +26,7 @@ import {
 } from '../core/village';
 import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
+import { minuteHandAngle } from '../core/clock';
 import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
 import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, heldOffset, propImage, propsFor, seasonOf, skinPixels, type Dye, type Handful, type Prop } from '../core/props';
@@ -230,6 +231,8 @@ export class VillageScene extends Phaser.Scene {
   private readonly instruments: InstrumentSprites[] = [];
   /** The needles of the barometers on the walls of the weather rooms. */
   private readonly needles: Phaser.GameObjects.Sprite[] = [];
+  /** The minute hands of the clocks in the rooms. */
+  private readonly clockHands: Phaser.GameObjects.Image[] = [];
   /** The singing bowls of the spa rooms, and for how many more milliseconds each rings. */
   private readonly bowls: { sprite: Phaser.GameObjects.Sprite; frames: number; ringMs: number }[] = [];
   /** What moves while the radio plays: the dials stay on show when it stops, the rest does not. */
@@ -387,6 +390,7 @@ export class VillageScene extends Phaser.Scene {
       const { screen, needle } = interior.instruments ?? {};
       if (screen) for (const { image, size } of [screen.icons.large, screen.icons.small]) sheet(image, size, size);
       if (needle) sheet(needle.image, needle.frame.width, needle.frame.height);
+      if (interior.clockHand) this.load.image(interior.clockHand.image, assetUrl(interior.clockHand.image));
       if (interior.radio) this.load.image(interior.radio.speaker.still, assetUrl(interior.radio.speaker.still));
       for (const { animation } of [...(interior.loops ?? []), ...(interior.projectionLights ?? [])]) sheet(animation.image, animation.frame.width, animation.frame.height);
       const played = interior.radio ? [interior.radio.speaker.playing, ...[...interior.radio.playing, ...interior.radio.sound].map(({ animation }) => animation)] : [];
@@ -539,6 +543,8 @@ export class VillageScene extends Phaser.Scene {
 
   private turnInstruments(deltaMs: number): void {
     this.clockMs += deltaMs;
+    const hand = Phaser.Math.DegToRad(minuteHandAngle(new Date()));
+    for (const sprite of this.clockHands) sprite.setRotation(hand);
     this.cupTurn += (spinFps(this.conditions.air.windKmh) * deltaMs) / 1000;
     const lit = beaconBlinks(this.conditions.weather) && Math.floor(this.clockMs / BLINK_MS) % 2 === 1;
     for (const { anemometer, beacon } of this.instruments) {
@@ -989,6 +995,11 @@ export class VillageScene extends Phaser.Scene {
       if (fire) {
         this.loop(fire.glow, origin + fire.glowAt.x, fire.glowAt.y, 0, 0).setDepth(1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
         this.loop(fire.flames, origin + fire.flamesAt.x, fire.flamesAt.y, 0, 0).setDepth(150);
+      }
+      if (interior.clockHand) {
+        const { image, at, pivot } = interior.clockHand;
+        const { width, height } = this.textures.getFrame(image);
+        this.clockHands.push(this.add.image(origin + at.x, at.y, image).setOrigin(pivot.x / width, pivot.y / height).setDepth(-0.5));
       }
       if (instruments) {
         // Over the room's picture, under whoever walks in front of them.

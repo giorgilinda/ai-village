@@ -225,6 +225,8 @@ export interface InteriorConfig {
    * solid of them is among the walls.
    */
   furniture?: (Point & { image: ImageName })[];
+  /** A clock's minute hand, a picture turned about `pivot` (a point of its own) and set at `at`, the middle of the clock. */
+  clockHand?: { image: ImageName; at: Point; pivot: Point };
   /** What else in the room is always moving. */
   loops?: (Overlay & { blend?: 'add' })[];
   /** The light there is in the room only while something is projected on its screen. */

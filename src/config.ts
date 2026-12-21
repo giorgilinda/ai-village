@@ -903,6 +903,8 @@ const libraryRoom: InteriorConfig = {
     { x: 440, y: 170, width: 76, height: 40, opens: 'search' },
   ],
   furniture: libraryChairs,
+  // The hand of the clock over the window, which tells the time.
+  clockHand: { image: 'library-clock-hand.png', at: { x: 320, y: 16 }, pivot: { x: 1, y: 11 } },
   // The glow of the lamps on the desk and on the reading table.
   loops: [
     { x: 260, y: 176 },
