@@ -260,7 +260,7 @@ async function fromGutenberg(book: Book, target: number): Promise<string> {
 
 const pageUrl = (language: Language, page: string) => `https://${language}.wikisource.org/wiki/${encodeURIComponent(page.replace(/ /g, '_')).replace(/%2F/g, '/')}`;
 
-/** A passage in `language`, to read for `minutes` (5, 10 or 30). Without a source to give it, the answer says it is unavailable. */
+/** A passage in `language`, to read for `minutes` (5, 10 or 30), from any book but `not`. Without a source to give it, the answer says it is unavailable. */
 export async function GET(request: Request): Promise<Response> {
   const query = new URL(request.url).searchParams;
   const language = query.get('language') as Language | null;
@@ -270,7 +270,10 @@ export async function GET(request: Request): Promise<Response> {
   const answer = (body: unknown): Response => Response.json(body, { headers: { 'cache-control': 'no-store' } });
   const passage = (chosen: Book, text: string, source: 'wikisource' | 'gutenberg', link: string): Response =>
     answer({ title: chosen.title, author: chosen.author, language, text, words: words(text), source, link, credit: CREDITS[source]![language] });
-  const book = pick(BOOKS[language]);
+  // Not the book the player has just read, when there is another.
+  const last = query.get('not');
+  const others = BOOKS[language].filter(({ title }) => title !== last);
+  const book = pick(others.length ? others : BOOKS[language]);
   try {
     const { text, page } = await fromWikisource(language, book, target);
     return passage(book, text, 'wikisource', pageUrl(language, page));

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   areaRect,
   isPaved,
+  OPENING_MS,
   lawnAt,
   radioMakesWay,
   speakerDistance,
@@ -14,6 +15,7 @@ import {
   type BuildingConfig,
   type ImageName,
   type KoiPond,
+  type Language,
   type OutdoorSpeaker,
   type Overlay,
   type Point,
@@ -26,7 +28,7 @@ import type { BirdsConfig } from '../core/birds';
 import { firefliesAfter, firefliesWanted } from '../core/fireflies';
 import { meeting, type Seat } from '../core/interior';
 import { koiAt, type Pond, type Swim } from '../core/koi';
-import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, heldOffset, propImage, propsFor, seasonOf, skinPixels, type Dye, type Prop } from '../core/props';
+import { DYED_PARTS, DYES, HANDFULS, PROPS, SITTING_PHONE, dyeFor, dyePixels, handfulFor, handfulImage, heldOffset, propImage, propsFor, seasonOf, skinPixels, type Dye, type Handful, type Prop } from '../core/props';
 import { leaveTrail, noTrail, printFrame, type Trail } from '../core/footprints';
 import { lightAt } from '../core/lights';
 import { darknessAfter, darknessAt } from '../core/night';
@@ -49,6 +51,7 @@ import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import type { Cinema } from '../core/cinemas';
+import type { Passage } from '../core/books';
 import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
@@ -174,6 +177,12 @@ export interface Overlays {
   showCinemas: (cinemas: VillageState['cinemas']) => void;
   /** The details of a film are wanted, by the film's id; answers with null when they cannot be had. */
   fetchDetails: (film: number) => Promise<FilmDetails | null>;
+  /** A passage to read for that many minutes is wanted; answers with null when it cannot be had. */
+  fetchPassage: (language: Language, minutes: number) => Promise<Passage | null>;
+  /** The passage to read, if it is open. */
+  showReading: (reading: VillageState['reading']) => void;
+  /** Whether the lengths to read a picked book for are on offer. */
+  showBookChoice: (open: boolean) => void;
   /** The films showing as the village loads, for its posters. */
   nowShowing: Promise<Film[] | null>;
   /** The list of films to show, or the one chosen from it, if it is open. */
@@ -197,10 +206,14 @@ export class VillageScene extends Phaser.Scene {
   private fetchingQuestion = false;
   private fetchingFilms = false;
   private fetchingCinemas = false;
+  /** The length of the passage being fetched, if one is on its way. */
+  private fetchingPassage: number | null = null;
   /** The film whose details have been asked for and not yet answered. */
   private fetchingDetails: number | null = null;
   private state: VillageState;
   private playerSprite!: Character;
+  /** The book shown opening while the player settles to read. */
+  private bookIcon!: Phaser.GameObjects.Text;
   private followerSprite!: Character;
   /** By director id. */
   private readonly directorSprites = new Map<string, Character>();
@@ -422,6 +435,7 @@ export class VillageScene extends Phaser.Scene {
     // The player is added last, to be drawn over the follower when they are level.
     this.followerSprite = this.addCharacter(follower, this.state.follower.name, 'follower');
     this.playerSprite = this.addCharacter(player, this.state.player.name, 'player');
+    this.bookIcon = this.add.text(0, 0, '📖', { fontSize: '24px' }).setOrigin(0.5, 1).setResolution(window.devicePixelRatio).setDepth(NAME_DEPTH).setVisible(false);
     // The name is tappable too, to give a finger more to hit.
     const { walker, label, seat } = this.followerSprite;
     for (const part of [walker.sprite, label, ...(seat ? [seat.figure] : [])]) {
@@ -623,7 +637,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
-  private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat): void {
+  private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat, carrying?: Handful): void {
     const { id, props, hand, held: inHand, walker, seat, label, labelY } = character;
     const sitting = seat && chair;
     // Someone sitting is where their chair has them, drawn from the bottom of the figure.
@@ -632,7 +646,7 @@ export class VillageScene extends Phaser.Scene {
     const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
     // The phone and the umbrella take the hand that would carry anything else.
     const busy = worn.includes('phone') || worn.includes('umbrella');
-    const item = busy ? null : handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
+    const item = busy ? null : carrying ?? handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
     walker.holding = busy || item !== null;
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs, outdoors);
@@ -940,6 +954,10 @@ export class VillageScene extends Phaser.Scene {
         for (const part of radio.playing) this.radioParts.push(this.loop(part.animation, origin + part.at.x, part.at.y, 0, 0).setDepth(-0.5).setVisible(false));
         this.addSound(radio.sound, origin, 0, sprite.depth);
       }
+      // Invisible areas over the shelves and furniture to pick a book from.
+      for (const { x, y, width, height } of interior.bookSpots ?? []) {
+        this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickBook' }));
+      }
       const { screen, furniture, loops } = interior;
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
       for (const { image, x, y } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(y);
@@ -1116,6 +1134,19 @@ export class VillageScene extends Phaser.Scene {
       .setDepth(NAME_DEPTH);
   }
 
+  /** The book that opens over the player's head while they settle to read, from closed and small to open and large. */
+  private showOpeningBook(reading: VillageState['reading'], at: Point, chair?: Seat): void {
+    const opening = reading?.stage === 'opening';
+    this.bookIcon.setVisible(opening);
+    if (!reading || !opening) return;
+    const progress = Math.min(1, reading.ms / OPENING_MS);
+    // Out of the book, quickly and then slowly, and bobbing a little while the passage is still awaited.
+    const grown = 1 - (1 - progress) ** 3;
+    const bob = progress < 1 ? 0 : Math.sin(this.clockMs / 250) * 2;
+    const from = chair ? chair.figure : { x: at.x, y: at.y + this.config.feet / 2 };
+    this.bookIcon.setScale(0.3 + 0.9 * grown).setAlpha(Math.min(1, progress * 4)).setPosition(from.x, from.y - this.config.player.height - 8 + bob);
+  }
+
   /** Names show only for a moment after a tap; the player's own never does. */
   private showNames(): void {
     const { named } = this.state;
@@ -1162,6 +1193,17 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchPassage(): void {
+    const { reading } = this.state;
+    if (!reading || (reading.passage && !reading.replacing) || this.fetchingPassage === reading.request) return;
+    const { minutes, language, request } = reading;
+    this.fetchingPassage = request;
+    void this.overlays.fetchPassage(language, minutes).then((passage) => {
+      if (this.fetchingPassage === request) this.fetchingPassage = null;
+      this.send({ type: 'passage', minutes, passage });
+    });
+  }
+
   private fetchCinemas(): void {
     if (this.fetchingCinemas || !this.state.cinemas || this.state.cinemas.list) return;
     this.fetchingCinemas = true;
@@ -1188,7 +1230,10 @@ export class VillageScene extends Phaser.Scene {
     const { player, camera, place } = this.state;
     // Inside, the player and the follower are in the room's pixels, which are drawn off to the east.
     const shift = place ? this.roomOrigin(place) : 0;
-    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs, place === null, [], this.chairOf('player', shift));
+    const { reading } = this.state;
+    // Whoever is getting ready to read has the book in hand, and opens it over their head.
+    this.placeCharacter(this.playerSprite, { x: player.x + shift, y: player.y }, deltaMs, place === null, [], this.chairOf('player', shift), reading ? 'book' : undefined);
+    this.showOpeningBook(reading, { x: player.x + shift, y: player.y }, this.chairOf('player', shift));
     this.placeCharacter(this.followerSprite, { x: this.state.follower.x + shift, y: this.state.follower.y }, deltaMs, place === null, this.state.phoning ? ['phone'] : [], this.chairOf('follower', shift));
     for (const director of this.state.directors) {
       const character = this.directorSprites.get(director.id)!;
@@ -1231,6 +1276,9 @@ export class VillageScene extends Phaser.Scene {
     for (const light of this.projectionLights) light.setVisible(this.state.projection !== null);
     this.fetchFilms();
     this.fetchDetails();
+    this.overlays.showReading(this.state.reading);
+    this.overlays.showBookChoice(this.state.choosingBook);
+    this.fetchPassage();
     this.overlays.showCinemas(this.state.cinemas);
     this.fetchCinemas();
     if (!this.roomsReady) this.overlays.waiting(place !== null);

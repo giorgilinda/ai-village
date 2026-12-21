@@ -120,6 +120,16 @@ describe('the books function', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('never gives the book named as the last one, while there is another', async () => {
+    for (const [language, last, other] of [['en', 'Alice’s Adventures in Wonderland', 'The Wonderful Wizard of Oz'], ['en', 'The Wonderful Wizard of Oz', 'Alice’s Adventures in Wonderland']] as const) {
+      for (let times = 0; times < 6; times++) {
+        sources({});
+        const body = await (await GET(request(`language=${language}&minutes=5&not=${encodeURIComponent(last)}`))).json();
+        expect(body.title).toBe(other);
+      }
+    }
+  });
+
   it('asks for the chapters of one book, in order, and for no more than it needs', async () => {
     const fetched = sources({});
     await GET(request('language=en&minutes=30'));

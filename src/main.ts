@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
+import { passageSource, READING_MINUTES } from './core/books';
 import { cinemaSource } from './core/cinemas';
 import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
@@ -15,6 +16,8 @@ import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
 import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
+import { createBookChoice } from './render/book-choice';
+import { createReadingPanel } from './render/reading-panel';
 import { createSettingsPanel } from './render/settings-panel';
 import { createSpaPanel } from './render/spa-panel';
 import { VillageScene } from './render/village-scene';
@@ -75,6 +78,22 @@ const showCinemas = createCinemasPanel({
   text: (key) => villageConfig.strings[language][key] ?? key,
   close: () => scene.send({ type: 'closeCinemas' }),
 });
+const passages = passageSource(getJson);
+const showReading = createReadingPanel({
+  panel: document.getElementById('reading')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  close: () => scene.send({ type: 'closeReading' }),
+  previous: () => scene.send({ type: 'previousBook' }),
+  next: () => scene.send({ type: 'nextBook' }),
+  chooseLanguage: (chosen) => scene.send({ type: 'bookLanguage', language: chosen }),
+});
+const showBookChoice = createBookChoice({
+  panel: document.getElementById('book-choice')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  minutes: READING_MINUTES,
+  choose: (minutes) => scene.send({ type: 'readBook', minutes }),
+  close: () => scene.send({ type: 'closeBookChoice' }),
+});
 const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
@@ -130,6 +149,9 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
   fetchFilms: () => films(language),
+  fetchPassage: passages,
+  showReading,
+  showBookChoice,
   fetchCinemas: cinemas,
   showCinemas,
   fetchDetails: (id) => filmDetails(id, language),

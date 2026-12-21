@@ -3,7 +3,7 @@ import { CINEMA_QUESTIONS, cinemaReplies } from './core/cinema-talk';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { Instruments, ScreenLayout } from './core/instruments';
 import type { InteriorConfig, Seat, TableKit } from './core/interior';
-import { LIBRARY_QUESTIONS, libraryReplies } from './core/library-talk';
+import { LIBRARY_QUESTIONS, LIBRARY_READINGS, libraryReplies } from './core/library-talk';
 import type { VillageConfig, Facing } from './core/village';
 import type { SpaConfig } from './core/spa';
 import { SPA_QUESTIONS, spaReplies } from './core/spa-talk';
@@ -21,6 +21,15 @@ const strings: VillageConfig['strings'] = {
     'building.cinema': 'Cinema',
     'building.library': 'Biblioteca',
     'prompt.library-hello': 'Ciao!',
+    'prompt.library-read-5': 'Leggo per 5 minuti',
+    'prompt.library-read-10': 'Leggo per 10 minuti',
+    'prompt.library-read-30': 'Leggo per 30 minuti',
+    'reading.source': 'Vai alla fonte',
+    'reading.previous': '‹ Precedente',
+    'reading.next': 'Altro libro ›',
+    'reading.loading': 'Cerco un altro testo…',
+    'reading.failed': 'Per ora non riesco ad avere un altro testo.',
+    'bookChoice.title': 'Per quanto vuoi leggere?',
     'prompt.cinema-hello': 'Ciao!',
     'prompt.cinema-showing': 'Cosa danno?',
     'prompt.cinema-trailer': 'Consigliami un trailer',
@@ -145,6 +154,15 @@ const strings: VillageConfig['strings'] = {
     'building.cinema': 'Cinema',
     'building.library': 'Library',
     'prompt.library-hello': 'Hello!',
+    'prompt.library-read-5': 'Read for 5 minutes',
+    'prompt.library-read-10': 'Read for 10 minutes',
+    'prompt.library-read-30': 'Read for 30 minutes',
+    'reading.source': 'Go to the source',
+    'reading.previous': '‹ Previous',
+    'reading.next': 'Next book ›',
+    'reading.loading': 'Finding another text…',
+    'reading.failed': 'I cannot get another text just now.',
+    'bookChoice.title': 'How long do you want to read?',
     'prompt.cinema-hello': 'Hello!',
     'prompt.cinema-showing': 'What is showing?',
     'prompt.cinema-trailer': 'Recommend a trailer',
@@ -805,6 +823,13 @@ const libraryRoom: InteriorConfig = {
   // The big window between the bookshelves, under the clock.
   windows: [{ x: 264, y: 36, width: 112, height: 112 }],
   visitSeats: librarySeats,
+  // Where a book can be picked: the two bookcases either side of the window, the desk and the card catalogue.
+  bookSpots: [
+    { x: 12, y: 14, width: 208, height: 138 },
+    { x: 424, y: 14, width: 204, height: 138 },
+    { x: 240, y: 172, width: 160, height: 44 },
+    { x: 440, y: 170, width: 76, height: 40 },
+  ],
   furniture: libraryChairs,
   // The glow of the lamps on the desk and on the reading table.
   loops: [
@@ -1053,6 +1078,7 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
   const library: ChatConfig = {
     prompts: promptsFor(LIBRARY_QUESTIONS),
     replies: libraryReplies(),
+    readPrompts: LIBRARY_READINGS,
   };
   return applySettings({ ...base, chats: { weather, spa, radio, cinema, library } }, settings);
 }

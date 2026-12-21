@@ -822,12 +822,17 @@ describe('the library house', () => {
     expect(clio).toMatchObject({ name: 'Clio', place: 'library', sheet: 'library-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Clio');
-    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello']);
+    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello', 'library-read-5', 'library-read-10', 'library-read-30']);
     for (const language of ['it', 'en'] as const) {
-      expect(villageConfig.strings[language][clio.chat.prompts[0]!.textKey]).toBeTruthy();
+      for (const { textKey } of clio.chat.prompts) expect(villageConfig.strings[language][textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.library']).toBeTruthy();
+      expect(villageConfig.strings[language]['reading.source']).toBeTruthy();
       expect(clio.chat.replies('library-hello').text[language]).toBeTruthy();
     }
+  });
+
+  it('lets Clio be asked for a passage to read for 5, 10 or 30 minutes', () => {
+    expect(clio.chat.readPrompts).toEqual({ 'library-read-5': 5, 'library-read-10': 10, 'library-read-30': 30 });
   });
 
   it('can be renamed, and goes when the house is hidden', () => {

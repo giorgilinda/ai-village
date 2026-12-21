@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { Passage } from './books';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
 import type { TableKit } from './interior';
+import type { Seat } from './interior';
 import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
@@ -9,13 +11,13 @@ const strings = {
     'player.name': 'Giocatrice di prova', 'hall.name': 'Municipio', 'post.name': 'Posta',
     'chat.close': 'Chiudi', 'quiz.choice': '{name}',
     'prompt.mail': 'Posta?', 'reply.mail': 'Due lettere finte', 'prompt.day': 'Oggi?', 'reply.day': 'Niente di vero',
-    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto',
+    'prompt.brief': 'Il briefing?', 'reply.brief': 'Un briefing finto', 'prompt.read5': '5 minuti', 'prompt.read10': '10 minuti',
   },
   en: {
     'player.name': 'Test player', 'hall.name': 'Town hall', 'post.name': 'Post office',
     'chat.close': 'Close', 'quiz.choice': '{name}',
     'prompt.mail': 'Mail?', 'reply.mail': 'Two made-up letters', 'prompt.day': 'Today?', 'reply.day': 'Nothing real',
-    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing',
+    'prompt.brief': 'The briefing?', 'reply.brief': 'A made-up briefing', 'prompt.read5': '5 minutes', 'prompt.read10': '10 minutes',
   },
 };
 
@@ -258,6 +260,189 @@ describe('village core', () => {
     it('credits the source of the questions once the quiz has been asked for', () => {
       expect(talk().chat!.credit).toBeUndefined();
       expect(talk(ask('quiz')).chat!.credit?.map(({ text }) => text)).toEqual(['Open Trivia DB', 'CC BY-SA 4.0']);
+    });
+  });
+
+  describe('reading', () => {
+    const seat = (x: number, y: number) => ({ at: { x, y }, facing: 'down' as const, figure: { x, y: y + 6, depth: y } });
+    const nearest = seat(150, 230);
+    const farther = seat(330, 200);
+    const keeper = {
+      id: 'post', name: 'Clio', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 },
+      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'read-5', textKey: 'prompt.read5' }, { id: 'read-10', textKey: 'prompt.read10' }], replies: mockReplies(strings), readPrompts: { 'read-5': 5, 'read-10': 10 } },
+    };
+    // The hall at pixels 600-700 x 600-700, whose room has two seats, the player's entry being nearer to the first.
+    const room = (seats: Seat[]): VillageConfig => ({
+      ...config,
+      directors: [keeper],
+      buildings: [{ ...building('hall', 60, 60), interior: { image: 'room.png', size: { width: 400, height: 300 }, door: { x: 30, width: 40 }, entry: { x: 200, y: 250 }, exit: { x: 180, y: 275, width: 40, height: 25 }, walls: [{ x: 0, y: 0, width: 400, height: 100 }], visitSeats: seats } }],
+      player: { ...config.player, spawn: { x: 650, y: 800 } },
+    });
+    const library = room([nearest, farther]);
+    const passage: Passage = { title: 'Pinocchio', author: 'Collodi', language: 'it', text: 'C’era una volta…', words: 4, source: 'wikisource', link: 'https://it.wikisource.org/wiki/x', credit: 'Testo da Wikisource' };
+    const ask = (prompt: string): VillageEvent => ({ type: 'prompt', prompt });
+    const arrive = (minutes = 5, found: typeof passage | null = passage): VillageEvent => ({ type: 'passage', minutes, passage: found });
+    const ticks = (seconds: number): VillageEvent[] => Array.from({ length: Math.round(seconds * 10) }, () => ({ type: 'tick' as const, dtMs: 100 }));
+    const inRoom = (where: VillageConfig) => step(where, createVillage(where), up(2));
+    /** In the room, talking to the keeper. */
+    const talk = (where: VillageConfig, ...events: VillageEvent[]) => step(where, inRoom(where), [{ type: 'tapDirector', id: 'post' }, ...events]);
+    const said = (state: ReturnType<typeof inRoom>) => state.chat!.messages.map(({ text }) => text);
+
+    it('closes the chat when asked, and sets off for the free seat nearest, wanting a passage of that length', () => {
+      const state = talk(library, ask('read-10'));
+
+      expect(state.chatOpen).toBe(false);
+      expect(state.reading).toMatchObject({ with: 'post', minutes: 10, passage: null, stage: 'going', ms: 0 });
+      expect(state.reading!.route.at(-1)).toEqual(nearest.at);
+    });
+
+    it('offers the lengths for a book picked from a shelf, and sets off the same way for the one chosen', () => {
+      const shelved: VillageConfig = { ...library, buildings: library.buildings.map((each) => ({ ...each, interior: { ...each.interior!, bookSpots: [{ x: 0, y: 0, width: 100, height: 90 }] } })) };
+      const choosing = step(shelved, inRoom(shelved), [{ type: 'pickBook' }]);
+      expect(choosing).toMatchObject({ choosingBook: true, reading: null });
+
+      const state = step(shelved, choosing, [{ type: 'readBook', minutes: 30 }]);
+      expect(state.choosingBook).toBe(false);
+      expect(state.chatOpen).toBe(false);
+      expect(state.reading).toMatchObject({ with: 'hall', minutes: 30, passage: null, stage: 'going' });
+      expect(state.reading!.route.at(-1)).toEqual(nearest.at);
+      expect(step(shelved, state, ticks(1))).toMatchObject({ sitting: { player: nearest } });
+    });
+
+    it('picks no book where the room has no shelves, outdoors, while reading, or with the chat open', () => {
+      const shelved: VillageConfig = { ...library, buildings: library.buildings.map((each) => ({ ...each, interior: { ...each.interior!, bookSpots: [{ x: 0, y: 0, width: 100, height: 90 }] } })) };
+      const pick: VillageEvent = { type: 'pickBook' };
+      expect(step(library, inRoom(library), [pick]).reading).toBeNull();
+      expect(step(shelved, createVillage(shelved), [pick]).reading).toBeNull();
+      expect(step(shelved, step(shelved, inRoom(shelved), [{ type: 'tapDirector', id: 'post' }]), [pick]).reading).toBeNull();
+      const reading = step(shelved, inRoom(shelved), [pick]);
+      expect(step(shelved, reading, [pick]).reading).toBe(reading.reading);
+    });
+
+    it('reads nothing for a length that is not offered, or when none was being chosen, and lets the choice go', () => {
+      const shelved: VillageConfig = { ...library, buildings: library.buildings.map((each) => ({ ...each, interior: { ...each.interior!, bookSpots: [{ x: 0, y: 0, width: 100, height: 90 }] } })) };
+      const choosing = step(shelved, inRoom(shelved), [{ type: 'pickBook' }]);
+      expect(step(shelved, choosing, [{ type: 'readBook', minutes: 7 }]).reading).toBeNull();
+      expect(step(shelved, inRoom(shelved), [{ type: 'readBook', minutes: 5 }]).reading).toBeNull();
+      expect(step(shelved, choosing, [{ type: 'closeBookChoice' }]).choosingBook).toBe(false);
+      expect(step(shelved, choosing, [{ type: 'tapDirector', id: 'post' }]).choosingBook).toBe(false);
+    });
+
+    describe('in the open view', () => {
+      const other: Passage = { ...passage, title: 'Alice', language: 'en' };
+      const open = () => step(library, talk(library, ask('read-5'), arrive()), ticks(3));
+      const browsed = (...events: VillageEvent[]) => step(library, open(), events);
+
+      it('asks for another book, keeping the one being read until it comes, and goes back to the one before', () => {
+        expect(open().reading).toMatchObject({ stage: 'open', replacing: false, earlier: [], request: 0 });
+        const asked = browsed({ type: 'nextBook' });
+        expect(asked.reading).toMatchObject({ passage, replacing: true, request: 1 });
+
+        const came = step(library, asked, [arrive(5, other)]);
+        expect(came.reading).toMatchObject({ passage: other, replacing: false, earlier: [passage] });
+
+        const back = step(library, came, [{ type: 'previousBook' }]);
+        expect(back.reading).toMatchObject({ passage, earlier: [] });
+        expect(step(library, back, [{ type: 'previousBook' }]).reading).toEqual(back.reading);
+      });
+
+      it('asks for the books of another language, and for nothing when it is the one it is', () => {
+        const same = browsed({ type: 'bookLanguage', language: 'it' });
+        expect(same.reading).toMatchObject({ replacing: false, request: 0 });
+        const asked = browsed({ type: 'bookLanguage', language: 'en' });
+        expect(asked.reading).toMatchObject({ language: 'en', replacing: true, request: 1 });
+        expect(step(library, asked, [arrive(5, other)]).reading).toMatchObject({ passage: other, language: 'en' });
+      });
+
+      it('keeps the passage and says so when no other can be had, and does nothing while one is on its way', () => {
+        const asked = browsed({ type: 'nextBook' });
+        expect(step(library, asked, [{ type: 'nextBook' }, { type: 'previousBook' }, { type: 'bookLanguage', language: 'en' }]).reading).toEqual(asked.reading);
+        const failed = step(library, asked, [arrive(5, null)]);
+        expect(failed.reading).toMatchObject({ passage, replacing: false, failed: true, earlier: [] });
+        expect(step(library, failed, [{ type: 'nextBook' }]).reading).toMatchObject({ failed: false, replacing: true });
+      });
+
+      it('does nothing before the book is open', () => {
+        const going = talk(library, ask('read-5'));
+        expect(step(library, going, [{ type: 'nextBook' }]).reading).toEqual(going.reading);
+      });
+    });
+
+    it('walks there, sits, and takes a moment to open the book before the passage opens over the village', () => {
+      const asked = talk(library, ask('read-5'), arrive());
+      // About half a second to walk the 54 pixels there.
+      const seated = step(library, asked, ticks(1));
+      expect(seated.sitting.player).toEqual(nearest);
+      expect(seated.reading).toMatchObject({ stage: 'opening' });
+
+      const early = step(library, seated, ticks(0.5));
+      expect(early.reading!.stage).toBe('opening');
+
+      const opened = step(library, seated, ticks(1.5));
+      expect(opened.reading).toMatchObject({ stage: 'open', passage });
+    });
+
+    it('goes on opening the book until the passage arrives, and opens it at once when it does', () => {
+      const waiting = step(library, talk(library, ask('read-5')), ticks(6));
+      expect(waiting.reading).toMatchObject({ stage: 'opening', passage: null });
+
+      expect(step(library, waiting, [arrive()]).reading).toMatchObject({ stage: 'open', passage });
+    });
+
+    it('stands where it is, and opens the book there, when no seat is free', () => {
+      const standing = room([]);
+      const asked = talk(standing, ask('read-5'), arrive());
+      const before = asked.player;
+      const state = step(standing, asked, ticks(3));
+
+      expect(state.sitting.player).toBeUndefined();
+      expect(state.player).toEqual(before);
+      expect(state.reading).toMatchObject({ stage: 'open', passage });
+    });
+
+    it('stands in the village, where there are no seats, in the same way', () => {
+      const state = step(library, step(library, createVillage(library), [{ type: 'tapDirector', id: 'post' }, ask('read-5'), arrive()]), ticks(3));
+
+      expect(state.place).toBeNull();
+      expect(state.reading).toMatchObject({ stage: 'open', passage });
+    });
+
+    it('wants no other passage than the one it asked for, so an answer to an earlier length is ignored', () => {
+      const first = talk(library, ask('read-5'));
+      const moved = step(library, first, [{ type: 'move', x: 1, y: 0 }, { type: 'move', x: 0, y: 0 }]);
+      expect(moved.reading).toBeNull();
+
+      const again = step(library, moved, [{ type: 'tapDirector', id: 'post' }, ask('read-10'), arrive(5)]);
+      expect(again.reading).toMatchObject({ minutes: 10, passage: null });
+      expect(step(library, again, [arrive(10)]).reading).toMatchObject({ minutes: 10, passage });
+    });
+
+    it('is given up by walking away, or tapping someone, but not once the passage is open', () => {
+      const going = talk(library, ask('read-5'), arrive());
+      expect(step(library, going, [{ type: 'move', x: 1, y: 0 }]).reading).toBeNull();
+      expect(step(library, going, [{ type: 'tapFollower' }]).reading).toBeNull();
+
+      const open = step(library, going, ticks(6));
+      expect(open.reading!.stage).toBe('open');
+      expect(step(library, open, [{ type: 'move', x: 1, y: 0 }, ...ticks(1)]).reading!.stage).toBe('open');
+    });
+
+    it('says calmly that there is none, in the chat opened again, which can ask again', () => {
+      const state = step(library, talk(library, ask('read-5')), [arrive(5, null)]);
+
+      expect(state.reading).toBeNull();
+      expect(state.chatOpen).toBe(true);
+      expect(said(state).at(-1)).toBe('Per ora non riesco ad avere un testo. Riprova più tardi.');
+      expect(state.chat!.prompts.map(({ id }) => id)).toContain('read-5');
+    });
+
+    it('closes back to the room, where the player stays seated and the chat is shut', () => {
+      const open = step(library, talk(library, ask('read-5'), arrive()), ticks(6));
+      const state = step(library, open, [{ type: 'closeReading' }]);
+
+      expect(state.reading).toBeNull();
+      expect(state.chatOpen).toBe(false);
+      expect(state.sitting.player).toEqual(nearest);
     });
   });
 

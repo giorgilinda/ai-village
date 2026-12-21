@@ -166,6 +166,149 @@
         gap: 8px;
         margin-top: 16px;
       }
+      /* A passage to read: the whole screen, a page of its own, with room to hold the phone and scroll. */
+      #reading {
+        position: fixed;
+        z-index: 2;
+        inset: 0;
+        box-sizing: border-box;
+        padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+        overflow-y: auto;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+        background: #fbf7ee;
+        color: #2a2622;
+        font: 15px/1.4 system-ui, sans-serif;
+      }
+      #reading[hidden],
+      #reading [hidden] {
+        display: none;
+      }
+      #reading > * {
+        max-width: 38rem;
+        margin-inline: auto;
+      }
+      #reading header {
+        position: sticky;
+        top: calc(-8px - env(safe-area-inset-top));
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding-block: 8px;
+        background: #fbf7ee;
+      }
+      #reading header nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        flex-basis: 100%;
+      }
+      #reading header {
+        flex-wrap: wrap;
+      }
+      #reading header p {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 14px;
+      }
+      #reading button[aria-pressed='true'] {
+        background: #8a3b2f;
+        border-color: #8a3b2f;
+        color: #f8efe0;
+      }
+      #reading button:disabled {
+        opacity: 0.45;
+      }
+      #reading button {
+        min-height: 44px;
+        padding: 8px 14px;
+        border: 1px solid #c9c0ae;
+        border-radius: 22px;
+        background: #f1ead9;
+        font: inherit;
+        color: inherit;
+      }
+      #reading figure {
+        margin: 12px auto 20px;
+        width: 160px;
+      }
+      #reading figure img,
+      #reading figcaption {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 8px;
+        box-sizing: border-box;
+        width: 160px;
+        height: 240px;
+        padding: 16px;
+        border-radius: 4px 8px 8px 4px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        object-fit: cover;
+        text-align: center;
+      }
+      #reading figcaption {
+        background: #8a3b2f;
+        color: #f8efe0;
+        font-family: Georgia, serif;
+      }
+      #reading figcaption strong {
+        font-size: 18px;
+      }
+      /* Large enough to read for half an hour. */
+      #reading article > div {
+        font: 19px/1.65 Georgia, 'Times New Roman', serif;
+      }
+      #reading article > div p {
+        margin: 0 0 1em;
+        hyphens: auto;
+      }
+      #reading footer {
+        margin-top: 24px;
+        border-top: 1px solid #d8cfba;
+        padding-top: 12px;
+        font-size: 14px;
+      }
+      #reading footer a {
+        color: inherit;
+      }
+      /* The lengths to read a picked book for: a small card over the room. */
+      #book-choice {
+        position: fixed;
+        z-index: 2;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-sizing: border-box;
+        width: min(320px, calc(100vw - 32px));
+        padding: 16px;
+        border-radius: 12px;
+        background: #fbf7ee;
+        color: #2a2622;
+        font: 15px/1.4 system-ui, sans-serif;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+      }
+      #book-choice[hidden] {
+        display: none;
+      }
+      #book-choice strong {
+        display: block;
+        margin-bottom: 12px;
+        font: 18px Georgia, serif;
+      }
+      #book-choice button {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        margin-top: 8px;
+        padding: 8px 14px;
+        border: 1px solid #c9c0ae;
+        border-radius: 22px;
+        background: #f1ead9;
+        font: inherit;
+        color: inherit;
+      }
       /* The films showing, and the city's cinemas: over everything, like the settings. */
       #films,
       #cinemas {
@@ -747,6 +890,8 @@
     </section>
     <div id="projection" hidden></div>
     <section id="films" role="dialog" aria-labelledby="films-title" hidden></section>
+    <section id="reading" role="dialog" aria-labelledby="reading-title" hidden></section>
+    <section id="book-choice" role="dialog" aria-labelledby="book-choice-title" hidden></section>
     <section id="cinemas" role="dialog" aria-labelledby="cinemas-title" hidden></section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>

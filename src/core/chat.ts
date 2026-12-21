@@ -24,6 +24,8 @@ export interface ChatConfig {
   listPrompt?: string;
   /** The id of the prompt that asks them to recommend a film of that list and project its trailer. */
   pickPrompt?: string;
+  /** The prompts that ask for a passage to read, by id, and the minutes each one is for. */
+  readPrompts?: Record<string, number>;
   /** The id of the prompt that asks for the city's cinemas, for a director who can list them. */
   cinemasPrompt?: string;
 }

@@ -193,6 +193,8 @@ export interface InteriorConfig {
   posterFrames?: Rect[];
   /** The seats the player, the chief of staff and a director who drops in may take. */
   visitSeats?: Seat[];
+  /** The places, shelves or furniture, where the player taps to pick a book to read, as areas of the room. */
+  bookSpots?: Rect[];
   /**
    * Where a director who drops in may stand. They may also take their own chair at a meeting table; a room with no
    * table, seats or spots is not visited.

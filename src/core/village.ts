@@ -2,6 +2,7 @@
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
+import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
@@ -29,6 +30,7 @@ import type { PerchSpot, Resting } from './perching';
 import { fencePieces, gateWalls, type FenceConfig, type GateConfig } from './fence';
 import { isSeat, meeting, sameSeat, sameSpot, type InteriorConfig, type Meeting, type Seat, type Spot } from './interior';
 import { clearBetween, follow } from './follower';
+import { routeTo } from './route';
 import type { FootprintsConfig } from './footprints';
 import type { Instruments } from './instruments';
 import type { Pond, Swim } from './koi';
@@ -39,6 +41,12 @@ const PLAYER = 'player';
 
 /** Standing still this near a seat they may take, in map pixels, the player sits down. */
 const SIT_REACH = 24;
+
+/** How long the player takes to open the book, settled in their place, before the passage opens over the village. */
+export const OPENING_MS = 1500;
+
+/** The longest to walk to a seat before reading on one's feet instead. */
+const SETTLING_MS = 8000;
 
 export const LANGUAGES = ['it', 'en'] as const;
 
@@ -318,6 +326,19 @@ export type VillageEvent =
   /** The films that were wanted, or null when they could not be had. */
   | { type: 'films'; films: readonly Film[] | null }
   | { type: 'closeFilms' }
+  /** The passage that was wanted for that many minutes, or null when none could be had. */
+  | { type: 'passage'; minutes: number; passage: Passage | null }
+  /** Closes the passage being read. */
+  | { type: 'closeReading' }
+  /** In the open reading view: another book, the one read before, and the books of another language. */
+  | { type: 'nextBook' }
+  | { type: 'previousBook' }
+  | { type: 'bookLanguage'; language: Language }
+  /** A shelf or a piece of furniture of the room tapped, to pick a book from: the lengths to read for are offered. */
+  | { type: 'pickBook' }
+  /** The length chosen, in minutes, of the book being picked. */
+  | { type: 'readBook'; minutes: number }
+  | { type: 'closeBookChoice' }
   /** The city's cinemas that were wanted, or null when they could not be had. */
   | { type: 'cinemas'; cinemas: readonly Cinema[] | null }
   | { type: 'closeCinemas' }
@@ -379,6 +400,33 @@ export interface VillageState {
     /** The chosen film's trailer is on the screen. */
     projected?: true;
   } | null;
+  /** The lengths to read for are on offer, after a book was tapped in a room that has them. */
+  choosingBook: boolean;
+  /** The passage to read: who was asked for it, for how many minutes, and the passage, null while it is still wanted. */
+  reading: {
+    with: string;
+    minutes: number;
+    passage: Passage | null;
+    /**
+     * Going to a free seat (or none, when there is none to go to), opening the book there, and the passage open over the
+     * village, which hides it until it is closed.
+     */
+    stage: 'going' | 'opening' | 'open';
+    /** The language of the books wanted, which the open view can change. */
+    language: Language;
+    /** Counts the passages asked for, so that each one is asked for once. */
+    request: number;
+    /** The passages read before this one, the last being the one before. */
+    earlier: readonly Passage[];
+    /** Another passage is wanted to take the place of the one being read, which stays until it comes. */
+    replacing: boolean;
+    /** The other passage that was wanted could not be had. */
+    failed: boolean;
+    /** The places still to walk through to the seat, the last one being the seat. */
+    route: readonly Point[];
+    /** How long the player has been at this stage. */
+    ms: number;
+  } | null;
   /** The list of the city's cinemas: who was asked for it, and the cinemas, null while they are still wanted. */
   cinemas: { with: string; list: readonly Cinema[] | null } | null;
   /** Chosen at the list, and gone by when a recommendation is asked for. Kept while the list is shut. */
@@ -412,6 +460,8 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     histories: {},
     quiz: null,
     films: null,
+    reading: null,
+    choosingBook: false,
     cinemas: null,
     filmFilters: {},
     projection: null,
@@ -442,17 +492,22 @@ export function step(
 
 function apply(config: VillageConfig, state: VillageState, event: VillageEvent): VillageState {
   switch (event.type) {
-    case 'move':
-      return { ...state, movement: limitToUnit(event) };
+    case 'move': {
+      const movement = limitToUnit(event);
+      const steering = movement.x !== 0 || movement.y !== 0;
+      // Walking gives up what was being got ready, but not a passage already open, which has to be closed.
+      if (state.reading?.stage === 'open') return state;
+      return { ...state, movement, reading: steering ? null : state.reading };
+    }
     case 'tick':
-      return tick(config, phone(config, fadeNames(state, event.dtMs), event.dtMs), event.dtMs);
+      return tick(config, phone(config, fadeNames(readyToRead(config, state, event.dtMs), event.dtMs), event.dtMs), event.dtMs);
     case 'tap':
       return findBuilding(config, event.building) ? { ...state, named: nameShown(config, state, event.building) } : state;
     case 'tapFollower':
-      return { ...state, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
+      return { ...state, reading: null, choosingBook: false, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
     case 'tapDirector':
       return config.directors.some(({ id }) => id === event.id)
-        ? { ...state, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
+        ? { ...state, reading: null, choosingBook: false, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
         : state;
     case 'closeChat':
       // A director who was called goes back to their own ways once the talk is over.
@@ -463,13 +518,28 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
     case 'films':
       return withFilms(state, event.films);
     case 'closeFilms':
       return { ...state, films: null };
+    case 'passage':
+      return withPassage(state, event.minutes, event.passage);
+    case 'pickBook':
+      return withBookChoice(config, state);
+    case 'readBook':
+      return withPickedBook(config, state, event.minutes);
+    case 'closeBookChoice':
+      return { ...state, choosingBook: false };
+    case 'nextBook':
+    case 'previousBook':
+    case 'bookLanguage':
+      return browse(state, event);
+    case 'closeReading':
+      // Back in the room, and the director goes back to their own ways.
+      return state.reading ? { ...state, reading: null, directors: release(state.directors, config, state.reading.with) } : state;
     case 'cinemas':
       return withCinemas(state, event.cinemas);
     case 'closeCinemas':
@@ -649,8 +719,7 @@ function seatsTaken(config: VillageConfig, state: VillageState): VillageState['s
     }
     return sitting;
   }
-  const visitors = state.directors.filter(({ place }) => place === state.place).map(visitorSeat);
-  const free = (roomOf(config, state.place)?.visitSeats ?? []).filter((seat) => !visitors.some((theirs) => theirs && sameSeat(theirs, seat)));
+  const free = freeSeats(config, state);
   const [own] = free
     .filter(({ at }) => distanceBetween(state.player, at) <= SIT_REACH)
     .sort((a, b) => distanceBetween(state.player, a.at) - distanceBetween(state.player, b.at));
@@ -1023,6 +1092,109 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
   const reply = !list ? NO_FILMS : noneMatches ? NONE_MATCHING : picked ? suggesting(picked) : FILMS_FOUND;
   const open = list && !noneMatches ? { with: films.with, list, chosen: picked ? { id: picked.id, details: null } : null } : null;
   return { ...state, films: open, histories: addToTalk(state, films.with, { from: 'follower', reply }) };
+}
+
+/** The state after asking to read for some minutes; null for any other prompt. */
+function withReading(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  const minutes = chat.readPrompts?.[prompt];
+  if (minutes === undefined) return null;
+  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+  const started = startReading(config, state, who, minutes);
+  return { ...started, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_PASSAGE }) };
+}
+
+/** Whether a book may be picked now: in a room that has shelves for it, with nothing else going on. */
+function canPick(config: VillageConfig, state: VillageState): boolean {
+  const { place, reading, chatOpen } = state;
+  return Boolean(place && !reading && !chatOpen && roomOf(config, place)?.bookSpots);
+}
+
+/** The state with the lengths on offer, after a book was tapped. */
+function withBookChoice(config: VillageConfig, state: VillageState): VillageState {
+  return canPick(config, state) ? { ...state, choosingBook: true } : state;
+}
+
+/** The state after a length was chosen for the book picked; the room's own director is the one who finds it. */
+function withPickedBook(config: VillageConfig, state: VillageState, minutes: number): VillageState {
+  if (!state.choosingBook || !canPick(config, state) || !(READING_MINUTES as readonly number[]).includes(minutes)) return state;
+  return startReading(config, { ...state, choosingBook: false }, state.place!, minutes);
+}
+
+/** The player on the way to read for that many minutes, asked of this director: the chat closes, to show it. */
+function startReading(config: VillageConfig, state: VillageState, who: string, minutes: number): VillageState {
+  return { ...state, chatOpen: false, reading: { with: who, minutes, passage: null, stage: 'going', language: state.language, request: 0, earlier: [], replacing: false, failed: false, route: routeToFreeSeat(config, state), ms: 0 } };
+}
+
+/** The free seats of the room the player is in, which the directors visiting it do not have. */
+function freeSeats(config: VillageConfig, state: VillageState): Seat[] {
+  const visitors = state.directors.filter(({ place }) => place === state.place).map(visitorSeat);
+  return (roomOf(config, state.place)?.visitSeats ?? []).filter((seat) => !visitors.some((theirs) => theirs && sameSeat(theirs, seat)));
+}
+
+/** The way to the free seat nearest the player, or none to walk when there is no seat, or no way to it. */
+function routeToFreeSeat(config: VillageConfig, state: VillageState): Point[] {
+  const [seat] = freeSeats(config, state).sort((a, b) => distanceBetween(state.player, a.at) - distanceBetween(state.player, b.at));
+  if (!seat) return [];
+  const { walls, size } = groundOf(config, state.directors, state.place, state.gateOpen);
+  return routeTo({ ...config.player, height: config.feet }, state.player, seat.at, walls, size, config.map.tile) ?? [];
+}
+
+/**
+ * The player on the way to a seat, then opening the book. The steering is set here, as the player's own is given up
+ * while this goes on; once there, standing still, the player sits down by the rule for any seat.
+ */
+function readyToRead(config: VillageConfig, state: VillageState, dtMs: number): VillageState {
+  const { reading, chatOpen } = state;
+  if (!reading || reading.stage === 'open' || chatOpen) return state;
+  const ms = reading.ms + dtMs;
+  if (reading.stage === 'opening') {
+    const opened = ms >= OPENING_MS && reading.passage !== null;
+    return { ...state, movement: { x: 0, y: 0 }, reading: { ...reading, ms, stage: opened ? 'open' : 'opening' } };
+  }
+  const [next, ...rest] = reading.route;
+  if (!next || ms > SETTLING_MS) return { ...state, movement: { x: 0, y: 0 }, reading: { ...reading, stage: 'opening', route: [], ms: 0 } };
+  const dx = next.x - state.player.x;
+  const dy = next.y - state.player.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 0.5) return { ...state, reading: { ...reading, route: rest, ms } };
+  // Never a longer step than what is left, so that the player stops on the spot instead of shuffling about it.
+  const step = (config.player.speed * dtMs) / 1000;
+  const scale = Math.min(1, distance / step) / distance;
+  return { ...state, movement: { x: dx * scale, y: dy * scale }, reading: { ...reading, ms } };
+}
+
+/** The state with the wanted passage in hand, or with the director saying it cannot be had. */
+function withPassage(state: VillageState, minutes: number, passage: Passage | null): VillageState {
+  const { reading } = state;
+  // An answer to an earlier length, since asked for again, is not the one wanted.
+  if (!reading || reading.minutes !== minutes || (reading.passage && !reading.replacing)) return state;
+  if (reading.passage) {
+    // The one being read stays when no other comes.
+    const next = passage ? { ...reading, passage, earlier: [...reading.earlier, reading.passage], replacing: false, failed: false } : { ...reading, replacing: false, failed: true };
+    return { ...state, reading: next };
+  }
+  if (!passage) {
+    // The chat opens again, for the director to say so.
+    return { ...state, reading: null, chatOpen: true, talkingTo: reading.with, histories: addToTalk(state, reading.with, { from: 'follower', reply: NO_PASSAGE }) };
+  }
+  const opened = reading.stage === 'opening' && reading.ms >= OPENING_MS;
+  return { ...state, reading: { ...reading, passage, stage: opened ? 'open' : reading.stage }, histories: addToTalk(state, reading.with, { from: 'follower', reply: PASSAGE_FOUND }) };
+}
+
+/** The state of the open reading view after its buttons: another book, the one before, or books of another language. */
+function browse(state: VillageState, event: Extract<VillageEvent, { type: 'nextBook' | 'previousBook' | 'bookLanguage' }>): VillageState {
+  const { reading } = state;
+  // Nothing while the view is not open, or another passage is on its way.
+  if (reading?.stage !== 'open' || !reading.passage || reading.replacing) return state;
+  if (event.type === 'previousBook') {
+    const before = reading.earlier.at(-1);
+    return before ? { ...state, reading: { ...reading, passage: before, earlier: reading.earlier.slice(0, -1), language: before.language, failed: false } } : state;
+  }
+  if (event.type === 'bookLanguage' && event.language === reading.language) return state;
+  const language = event.type === 'bookLanguage' ? event.language : reading.language;
+  return { ...state, reading: { ...reading, language, replacing: true, failed: false, request: reading.request + 1 } };
 }
 
 /** The state after asking for the city's cinemas; null for any other prompt. */
