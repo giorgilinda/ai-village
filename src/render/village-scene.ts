@@ -51,7 +51,7 @@ import { screenFrom } from '../core/weather-screen';
 import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import type { Cinema } from '../core/cinemas';
-import type { Passage } from '../core/books';
+import type { Passage, ReadingKind } from '../core/books';
 import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
@@ -178,7 +178,7 @@ export interface Overlays {
   /** The details of a film are wanted, by the film's id; answers with null when they cannot be had. */
   fetchDetails: (film: number) => Promise<FilmDetails | null>;
   /** A passage to read for that many minutes is wanted; answers with null when it cannot be had. */
-  fetchPassage: (language: Language, minutes: number) => Promise<Passage | null>;
+  fetchPassage: (language: Language, minutes: number, kind: ReadingKind) => Promise<Passage | null>;
   /** The passage to read, if it is open. */
   showReading: (reading: VillageState['reading']) => void;
   /** Whether the lengths to read a picked book for are on offer. */
@@ -1196,9 +1196,9 @@ export class VillageScene extends Phaser.Scene {
   private fetchPassage(): void {
     const { reading } = this.state;
     if (!reading || (reading.passage && !reading.replacing) || this.fetchingPassage === reading.request) return;
-    const { minutes, language, request } = reading;
+    const { minutes, language, request, kind } = reading;
     this.fetchingPassage = request;
-    void this.overlays.fetchPassage(language, minutes).then((passage) => {
+    void this.overlays.fetchPassage(language, minutes, kind).then((passage) => {
       if (this.fetchingPassage === request) this.fetchingPassage = null;
       this.send({ type: 'passage', minutes, passage });
     });

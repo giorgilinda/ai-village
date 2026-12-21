@@ -15,6 +15,13 @@ export interface ReadingPanelOptions {
   chooseLanguage: (language: Language) => void;
 }
 
+/** A paragraph of text. */
+const paragraph = (text: string): HTMLParagraphElement => {
+  const item = document.createElement('p');
+  item.textContent = text;
+  return item;
+};
+
 /**
  * The passage being read, over the whole screen and everything else. Called on every frame, so it only
  * rebuilds when the passage changes.
@@ -92,18 +99,30 @@ export function createReadingPanel({ panel, text, close, previous, next, chooseL
     status.hidden = !status.textContent;
     if (passage === written) return;
     written = passage;
-    setText(heading, passage.title);
+    const summaries = passage.parts;
+    setText(heading, summaries ? text('reading.summaries') : passage.title);
+    // Summaries have a credit and a source each, in the text, and no cover.
+    figure.hidden = Boolean(summaries);
+    footer.hidden = Boolean(summaries);
     coverImage.hidden = !passage.cover;
     plainCover.hidden = Boolean(passage.cover);
     if (passage.cover) coverImage.src = passage.cover;
     setText(coverTitle, passage.title);
     setText(coverAuthor, passage.author);
     body.replaceChildren(
-      ...paragraphsOf(passage).map((paragraph) => {
-        const item = document.createElement('p');
-        item.textContent = paragraph;
-        return item;
-      }),
+      ...(summaries
+        ? summaries.map((part) => {
+            const section = document.createElement('section');
+            make('h2', section).textContent = part.title;
+            make('h3', section).textContent = part.author;
+            section.append(...paragraphsOf(part).map(paragraph));
+            const end = make('footer', section);
+            make('p', end).textContent = part.credit;
+            const source = make('a', end);
+            Object.assign(source, { href: part.link, target: '_blank', rel: 'noopener noreferrer', textContent: `${text('reading.source')} ↗` });
+            return section;
+          })
+        : paragraphsOf(passage).map(paragraph)),
     );
     setText(credit, `${passage.author} · ${passage.credit}`);
     link.href = passage.link;

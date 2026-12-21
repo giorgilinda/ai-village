@@ -91,7 +91,7 @@ const showBookChoice = createBookChoice({
   panel: document.getElementById('book-choice')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   minutes: READING_MINUTES,
-  choose: (minutes) => scene.send({ type: 'readBook', minutes }),
+  choose: (minutes, kind) => scene.send({ type: 'readBook', minutes, kind }),
   close: () => scene.send({ type: 'closeBookChoice' }),
 });
 const showFilms = createFilmsPanel({

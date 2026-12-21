@@ -3,8 +3,9 @@ import { losslessCompressPng } from '@napi-rs/image';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { GET as books } from './api/books.ts';
 import { GET as films } from './api/films.ts';
+import { GET as summaries } from './api/summaries.ts';
 
-const FUNCTIONS = { '/api/films': films, '/api/books': books };
+const FUNCTIONS = { '/api/films': films, '/api/books': books, '/api/summaries': summaries };
 
 /** In development the server functions, which Vercel runs when deployed, are answered by the dev server. */
 const localFunctions = (): Plugin => ({

@@ -2,7 +2,7 @@
 
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
-import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage } from './books';
+import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage, type ReadingKind } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
@@ -337,7 +337,7 @@ export type VillageEvent =
   /** A shelf or a piece of furniture of the room tapped, to pick a book from: the lengths to read for are offered. */
   | { type: 'pickBook' }
   /** The length chosen, in minutes, of the book being picked. */
-  | { type: 'readBook'; minutes: number }
+  | { type: 'readBook'; minutes: number; kind?: ReadingKind }
   | { type: 'closeBookChoice' }
   /** The city's cinemas that were wanted, or null when they could not be had. */
   | { type: 'cinemas'; cinemas: readonly Cinema[] | null }
@@ -406,6 +406,8 @@ export interface VillageState {
   reading: {
     with: string;
     minutes: number;
+    /** A piece of a book, or summaries of several. */
+    kind: ReadingKind;
     passage: Passage | null;
     /**
      * Going to a free seat (or none, when there is none to go to), opening the book there, and the passage open over the
@@ -530,7 +532,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'pickBook':
       return withBookChoice(config, state);
     case 'readBook':
-      return withPickedBook(config, state, event.minutes);
+      return withPickedBook(config, state, event.minutes, event.kind);
     case 'closeBookChoice':
       return { ...state, choosingBook: false };
     case 'nextBook':
@@ -1098,10 +1100,10 @@ function withFilms(state: VillageState, list: readonly Film[] | null): VillageSt
 function withReading(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
   const who = state.talkingTo;
   const chat = chatOf(config, who);
-  const minutes = chat.readPrompts?.[prompt];
-  if (minutes === undefined) return null;
+  const request = chat.readPrompts?.[prompt];
+  if (request === undefined) return null;
   const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
-  const started = startReading(config, state, who, minutes);
+  const started = startReading(config, state, who, request.minutes, request.kind);
   return { ...started, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: LOOKING_FOR_PASSAGE }) };
 }
 
@@ -1117,14 +1119,14 @@ function withBookChoice(config: VillageConfig, state: VillageState): VillageStat
 }
 
 /** The state after a length was chosen for the book picked; the room's own director is the one who finds it. */
-function withPickedBook(config: VillageConfig, state: VillageState, minutes: number): VillageState {
+function withPickedBook(config: VillageConfig, state: VillageState, minutes: number, kind: ReadingKind = 'passage'): VillageState {
   if (!state.choosingBook || !canPick(config, state) || !(READING_MINUTES as readonly number[]).includes(minutes)) return state;
-  return startReading(config, { ...state, choosingBook: false }, state.place!, minutes);
+  return startReading(config, { ...state, choosingBook: false }, state.place!, minutes, kind);
 }
 
 /** The player on the way to read for that many minutes, asked of this director: the chat closes, to show it. */
-function startReading(config: VillageConfig, state: VillageState, who: string, minutes: number): VillageState {
-  return { ...state, chatOpen: false, reading: { with: who, minutes, passage: null, stage: 'going', language: state.language, request: 0, earlier: [], replacing: false, failed: false, route: routeToFreeSeat(config, state), ms: 0 } };
+function startReading(config: VillageConfig, state: VillageState, who: string, minutes: number, kind: ReadingKind): VillageState {
+  return { ...state, chatOpen: false, reading: { with: who, minutes, kind, passage: null, stage: 'going', language: state.language, request: 0, earlier: [], replacing: false, failed: false, route: routeToFreeSeat(config, state), ms: 0 } };
 }
 
 /** The free seats of the room the player is in, which the directors visiting it do not have. */

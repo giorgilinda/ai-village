@@ -16,6 +16,7 @@ work; `npm run dev` answers the function itself. Never give it a `VITE_` name, w
 in the site.
 
 The library's passages come from Wikisource, or Project Gutenberg's mirror when that fails, through a server function,
-`api/books.ts`, which needs no key. Its books are listed in that file.
+`api/books.ts`, which needs no key. Its books are listed in that file. Its summaries come from the plot section of
+Wikipedia (Open Library and Google Books as backups) through `api/summaries.ts`, also with no key.
 
 The list of the city's cinemas comes from OpenStreetMap, which the page asks with no key.

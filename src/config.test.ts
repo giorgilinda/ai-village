@@ -822,7 +822,7 @@ describe('the library house', () => {
     expect(clio).toMatchObject({ name: 'Clio', place: 'library', sheet: 'library-director-walk.png' });
     const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
     expect(start.chat!.prompts.map(({ text }) => text)).toContain('Call Clio');
-    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello', 'library-read-5', 'library-read-10', 'library-read-30']);
+    expect(clio.chat.prompts.map(({ id }) => id)).toEqual(['library-hello', 'library-read-5', 'library-read-10', 'library-read-30', 'library-summary-5', 'library-summary-10', 'library-summary-30']);
     for (const language of ['it', 'en'] as const) {
       for (const { textKey } of clio.chat.prompts) expect(villageConfig.strings[language][textKey]).toBeTruthy();
       expect(villageConfig.strings[language]['building.library']).toBeTruthy();
@@ -831,8 +831,15 @@ describe('the library house', () => {
     }
   });
 
-  it('lets Clio be asked for a passage to read for 5, 10 or 30 minutes', () => {
-    expect(clio.chat.readPrompts).toEqual({ 'library-read-5': 5, 'library-read-10': 10, 'library-read-30': 30 });
+  it('lets Clio be asked for a passage, or for summaries, to read for 5, 10 or 30 minutes', () => {
+    expect(clio.chat.readPrompts).toEqual({
+      'library-read-5': { minutes: 5, kind: 'passage' },
+      'library-read-10': { minutes: 10, kind: 'passage' },
+      'library-read-30': { minutes: 30, kind: 'passage' },
+      'library-summary-5': { minutes: 5, kind: 'summary' },
+      'library-summary-10': { minutes: 10, kind: 'summary' },
+      'library-summary-30': { minutes: 30, kind: 'summary' },
+    });
   });
 
   it('can be renamed, and goes when the house is hidden', () => {

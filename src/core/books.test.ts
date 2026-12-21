@@ -3,6 +3,39 @@ import { paragraphsOf, passageFrom, passageSource } from './books';
 
 const answer = { title: 'Pinocchio', author: 'Collodi', language: 'it', text: 'C’era una volta…\n\nUn re.', words: 5, source: 'wikisource', link: 'https://it.wikisource.org/wiki/x', credit: 'Testo da Wikisource (CC BY-SA 4.0)' };
 
+const part = (title: string, source = 'wikipedia') => ({ title, author: `Author of ${title}`, text: `The plot of ${title}.\n\nIt ends.`, source, link: 'https://it.wikipedia.org/wiki/x#Trama', credit: 'Testo da Wikipedia (CC BY-SA 4.0)' });
+const summaries = { kind: 'summary', language: 'it', parts: [part('Uno'), part('Due', 'googlebooks')] };
+
+describe('the summaries to read', () => {
+  it('are one reading, with the source, link and credit of each book kept', () => {
+    const reading = passageFrom(summaries)!;
+    expect(reading.parts).toEqual(summaries.parts);
+    expect(reading).toMatchObject({ title: 'Uno · Due', language: 'it' });
+    expect(reading.parts![1]).toMatchObject({ source: 'googlebooks', link: 'https://it.wikipedia.org/wiki/x#Trama', credit: 'Testo da Wikipedia (CC BY-SA 4.0)' });
+  });
+
+  it.each([
+    ['no books', { ...summaries, parts: [] }],
+    ['a book with an insecure link', { ...summaries, parts: [{ ...part('Uno'), link: 'http://x.example/' }] }],
+    ['a book with no credit', { ...summaries, parts: [{ ...part('Uno'), credit: '' }] }],
+    ['a book from an unknown source', { ...summaries, parts: [{ ...part('Uno'), source: 'blog' }] }],
+    ['no language', { ...summaries, language: 'fr' }],
+    ['unavailable', { unavailable: true }],
+  ])('are none for %s', (_, bad) => {
+    expect(passageFrom(bad)).toBeNull();
+  });
+
+  it('are asked of their own function, and for books other than the ones read last', async () => {
+    const urls: string[] = [];
+    const source = passageSource(async (url) => (urls.push(url), url.includes('summaries') ? summaries : answer));
+    await source('it', 30, 'summary');
+    await source('it', 5);
+    await source('it', 30, 'summary');
+
+    expect(urls).toEqual(['/api/summaries?language=it&minutes=30', '/api/books?language=it&minutes=5', '/api/summaries?language=it&minutes=30&not=Uno&not=Due']);
+  });
+});
+
 describe('the passages to read', () => {
   it('asks for another book than the last one it gave', async () => {
     const urls: string[] = [];

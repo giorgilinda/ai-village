@@ -4,7 +4,7 @@ import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
 import type { TableKit } from './interior';
 import type { Seat } from './interior';
-import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type VillageConfig, type VillageEvent } from './village';
+import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type DirectorConfig, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
   it: {
@@ -267,9 +267,9 @@ describe('village core', () => {
     const seat = (x: number, y: number) => ({ at: { x, y }, facing: 'down' as const, figure: { x, y: y + 6, depth: y } });
     const nearest = seat(150, 230);
     const farther = seat(330, 200);
-    const keeper = {
+    const keeper: DirectorConfig = {
       id: 'post', name: 'Clio', sheet: 'director.png', width: 30, height: 40, position: { x: 600, y: 900 },
-      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'read-5', textKey: 'prompt.read5' }, { id: 'read-10', textKey: 'prompt.read10' }], replies: mockReplies(strings), readPrompts: { 'read-5': 5, 'read-10': 10 } },
+      chat: { prompts: [{ id: 'brief', textKey: 'prompt.brief' }, { id: 'read-5', textKey: 'prompt.read5' }, { id: 'read-10', textKey: 'prompt.read10' }, { id: 'sum-30', textKey: 'prompt.sum30' }], replies: mockReplies(strings), readPrompts: { 'read-5': { minutes: 5, kind: 'passage' }, 'read-10': { minutes: 10, kind: 'passage' }, 'sum-30': { minutes: 30, kind: 'summary' } } },
     };
     // The hall at pixels 600-700 x 600-700, whose room has two seats, the player's entry being nearer to the first.
     const room = (seats: Seat[]): VillageConfig => ({
@@ -294,6 +294,15 @@ describe('village core', () => {
       expect(state.chatOpen).toBe(false);
       expect(state.reading).toMatchObject({ with: 'post', minutes: 10, passage: null, stage: 'going', ms: 0 });
       expect(state.reading!.route.at(-1)).toEqual(nearest.at);
+    });
+
+    it('wants summaries, not a passage, when asked for them, and also for the summaries picked from a shelf', () => {
+      expect(talk(library, ask('sum-30')).reading).toMatchObject({ minutes: 30, kind: 'summary', passage: null, stage: 'going' });
+      expect(talk(library, ask('read-5')).reading).toMatchObject({ kind: 'passage' });
+      const shelved: VillageConfig = { ...library, buildings: library.buildings.map((each) => ({ ...each, interior: { ...each.interior!, bookSpots: [{ x: 0, y: 0, width: 100, height: 90 }] } })) };
+      const choosing = step(shelved, inRoom(shelved), [{ type: 'pickBook' }]);
+      expect(step(shelved, choosing, [{ type: 'readBook', minutes: 10, kind: 'summary' }]).reading).toMatchObject({ minutes: 10, kind: 'summary' });
+      expect(step(shelved, choosing, [{ type: 'readBook', minutes: 10 }]).reading).toMatchObject({ kind: 'passage' });
     });
 
     it('offers the lengths for a book picked from a shelf, and sets off the same way for the one chosen', () => {
