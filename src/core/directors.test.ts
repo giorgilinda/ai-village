@@ -1,3 +1,4 @@
+import { ORDERS } from './drinks';
 import { describe, expect, it } from 'vitest';
 import { mockReplies } from './chat';
 import { callPrompts, type DirectorState } from './directors';
@@ -609,5 +610,30 @@ describe('a director dropping in on a house', () => {
     const places = new Set<string | null>();
     run({ ...visited, buildings: config.buildings }, createVillage(visited), 90, (state) => places.add(director(state).place));
     expect(places).toEqual(new Set(['hut', null]));
+  });
+});
+
+describe('a director dropping in on the café', () => {
+  const seat = { at: { x: 100, y: 120 }, facing: 'up' as const, figure: { x: 100, y: 140, depth: 139.9 } };
+  const cafe = (orderChance: number): VillageConfig => ({
+    ...config,
+    buildings: [...config.buildings, { id: 'hall', area: { column: 12, row: 5, columns: 4, rows: 3 }, image: 'hall.png', nameKey: 'hut.name', interior: { ...room, visitSeats: [seat], menu: { area: { x: 0, y: 0, width: 40, height: 40 }, names: [] } } }],
+    wander: { ...config.wander!, visit: { chance: 1, stay: { min: 2000, max: 2000 }, most: 2, orderChance } },
+  });
+  const inTheHall = (state: VillageState) => director(state).place === 'hall' && director(state).doing === 'resting';
+
+  it('sometimes orders something, and has it in their seat until leaving', () => {
+    const always = cafe(1);
+    const there = until(always, createVillage(always), inTheHall);
+    expect(ORDERS).toContain(there.served.sage);
+    // Still theirs on getting up, and left behind at the door.
+    const up = until(always, there, (state) => director(state).doing !== 'resting');
+    expect(up.served.sage).toBe(there.served.sage);
+    const gone = until(always, there, (state) => director(state).place === null);
+    expect(gone.served).toEqual({});
+    expect(director(gone).order).toBeUndefined();
+
+    const never = cafe(0);
+    expect(until(never, createVillage(never), inTheHall).served).toEqual({});
   });
 });

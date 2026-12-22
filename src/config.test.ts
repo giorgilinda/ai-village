@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CALM_CONDITIONS } from './core/weather';
 import { defaultSettings, spaConfig, villageConfigFrom } from './config';
 import { parseSettings } from './core/settings';
+import { DRINKS, ORDERS, SERVING_MS } from './core/drinks';
 import { HANDFULS, handfulImage, SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
 import { routeTo } from './core/route';
@@ -943,10 +944,27 @@ describe('the café house', () => {
     expect(called.directors.find(({ id }) => id === 'cafe')!.doing).toBe('resting');
     for (const language of ['it', 'en'] as const) {
       expect(villageConfig.strings[language]['building.cafe']).toBeTruthy();
-      expect(moka.chat.prompts.map(({ id }) => id)).toEqual(['cafe-hello']);
+      expect(moka.chat.prompts.map(({ id }) => id)).toEqual(['cafe-hello', 'cafe-order']);
       expect(villageConfig.strings[language][moka.chat.prompts[0]!.textKey]).toBeTruthy();
       expect(moka.chat.replies('cafe-hello').text[language]).toBeTruthy();
     }
+  });
+
+  it('writes every drink on its menu, and names all it serves in both languages', () => {
+    expect(room.menu!.names).toHaveLength(DRINKS.length);
+    for (const language of ['it', 'en'] as const) for (const order of ORDERS) expect(villageConfig.strings[language][`drink.${order}`], order).toBeTruthy();
+  });
+
+  it('has a place on a table for the drink of every seat but the far end of the wall sofa', () => {
+    expect(room.visitSeats!.filter(({ cup }) => !cup)).toHaveLength(1);
+  });
+
+  it('serves what is asked of Moka', () => {
+    let state = inside(room.entry);
+    state = step(villageConfig, state, [{ type: 'tapDirector', id: 'cafe' }, { type: 'prompt', prompt: 'cafe-order' }]);
+    expect(state).toMatchObject({ chat: null, choosingOrder: true });
+    state = step(villageConfig, state, [{ type: 'order', item: 'lemonade' }, { type: 'tick', dtMs: SERVING_MS }]);
+    expect(state.served.player).toBe('lemonade');
   });
 
   it('can be renamed, and goes when the house is hidden', () => {

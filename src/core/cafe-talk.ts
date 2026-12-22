@@ -3,7 +3,10 @@
 import type { Reply, ReplySource } from './chat';
 
 /** The questions to ask, by the id the chat uses. */
-export const CAFE_QUESTIONS = ['cafe-hello'];
+export const CAFE_QUESTIONS = ['cafe-hello', 'cafe-order'];
+
+/** What is answered to someone who wants to order, as the menu opens. */
+export const OPENING_MENU: Reply = { text: { it: 'Certo, scegli pure.', en: 'Of course, take your pick.' } };
 
 const HELLO: Reply = {
   text: {

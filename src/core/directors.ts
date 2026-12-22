@@ -1,6 +1,7 @@
 // Directors on the move: they stroll about the village, go home to rest, and come when they are called.
 // Pure: all that is random follows from a seed that each director carries, so the same events give the same walks.
 
+import { ORDERS, type Order } from './drinks';
 import { fill } from './chat';
 import { overlapping, spotBeside } from './follower';
 import { isSeat, sameSpot, type Seat, type Spot } from './interior';
@@ -41,6 +42,8 @@ export interface WanderConfig {
     most: number;
     /** How likely a visitor to a house with newspapers is to read one there, from 0 to 1. */
     paperChance?: number;
+    /** How likely a visitor to a house with a menu is to order from it, from 0 to 1. */
+    orderChance?: number;
   };
 }
 
@@ -70,6 +73,8 @@ export interface DirectorState extends Point {
   visit: Visit | null;
   /** On this visit they read the newspaper, should the house have any and they a seat. */
   paper?: boolean;
+  /** What they order on this visit, should the house have a menu and they a seat. */
+  order?: Order | undefined;
   /** The places they are walking through, next first. */
   route: readonly Point[];
   /** Milliseconds before the route may be worked out again. */
@@ -336,7 +341,7 @@ function toDoor(config: VillageConfig, wander: WanderConfig, director: DirectorS
     const { x, y, width, height } = places.exit(director.place);
     const walked = walk(config, wander, director, { x: x + width / 2, y: y + height / 2 }, 0, watch, dtMs);
     if (!walked.arrived) return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
-    return { ...walked.director, place: null, ...places.door(director.place), facing: 'down', route: [], replanMs: 0 };
+    return { ...walked.director, place: null, ...places.door(director.place), facing: 'down', order: undefined, route: [], replanMs: 0 };
   }
   const walked = walk(config, wander, director, places.door(goal.place!), 0, watch, dtMs);
   if (!walked.arrived) return walked.blocked ? gaveUp(wander, walked.director) : walked.director;
@@ -379,7 +384,9 @@ function arrived(wander: WanderConfig, director: DirectorState): DirectorState {
         const { at, facing } = director.visit.spot;
         const ms = between(wander.visit!.stay, random());
         const paper = random() < (wander.visit!.paperChance ?? 0);
-        return { ...director, ...at, facing, doing: 'resting', ms, paper, legs: director.legs - 1, route: [], seed };
+        const orders = random() < (wander.visit!.orderChance ?? 0);
+        const order = orders ? ORDERS[Math.floor(random() * ORDERS.length)] : undefined;
+        return { ...director, ...at, facing, doing: 'resting', ms, paper, order, legs: director.legs - 1, route: [], seed };
       }
       return { ...director, doing: 'resting', ms: between(wander.rest, random()), legs: director.legs - 1, stroll: null, route: [], seed };
   }

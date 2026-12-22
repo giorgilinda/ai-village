@@ -50,6 +50,8 @@ export interface Seat {
   facing: Facing;
   /** Where the sitting figure is drawn: the middle of its bottom edge, and the depth it is sorted at. */
   figure: Point & { depth: number };
+  /** Where on a table the sitter's drink is set, by its middle, and its depth; with no table in reach, they hold it. */
+  cup?: Point & { depth: number };
 }
 
 /** A place in a room to go to, and the way to look there: a seat, or somewhere to stand. */
@@ -198,6 +200,16 @@ export interface InteriorConfig {
   visitSeats?: Seat[];
   /** The places, shelves or furniture, where the player taps to pick a book to read, as areas of the room. */
   bookSpots?: BookSpot[];
+  /**
+   * The menu board, where drinks are ordered: the area of the room that the player taps, and where each drink's name is
+   * written on it, in the order of `DRINKS`.
+   */
+  menu?: {
+    area: Rect;
+    names: Rect[];
+    /** Where on the counter what the player and then the chief of staff ordered is, while being served. */
+    serving?: (Point & { depth: number })[];
+  };
   /** The pile of newspapers, as an area of the room: the player taps it to read one. */
   newspapers?: Rect;
   /**

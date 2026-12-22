@@ -4,6 +4,8 @@ import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, ty
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
 import { NO_BOOKS, OPENING_SEARCH } from './book-search';
 import type { News } from './news';
+import { orderAlong, ORDERS, SERVING_MS, type Order } from './drinks';
+import { OPENING_MENU } from './cafe-talk';
 import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage, type ReadingKind } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
@@ -350,6 +352,11 @@ export type VillageEvent =
   /** The length chosen, in minutes, of the book being picked. */
   | { type: 'readBook'; minutes: number; kind?: ReadingKind }
   | { type: 'closeBookChoice' }
+  /** The menu of the room tapped, to order from. */
+  | { type: 'pickMenu' }
+  /** What was chosen from the open menu. */
+  | { type: 'order'; item: Order }
+  | { type: 'closeOrder' }
   /** The pile of newspapers of the room tapped, to read one. */
   | { type: 'pickNewspaper' }
   | { type: 'closeNewspaper' }
@@ -375,6 +382,14 @@ export type VillageEvent =
 export interface Captions {
   /** By building id. */
   buildings: Record<string, string>;
+  /** What is on the café's menu, by order. */
+  menu: Record<Order, string>;
+}
+
+/** What the player and the chief of staff have at the café. */
+export interface Had {
+  player: Order;
+  follower: Order;
 }
 
 export interface VillageState {
@@ -449,6 +464,17 @@ export interface VillageState {
     /** How long the player has been at this stage. */
     ms: number;
   } | null;
+  /** The menu is open, to order from. */
+  choosingOrder: boolean;
+  /**
+   * What the player last ordered, what the chief of staff had with it, and how long since, up to the time it takes to
+   * serve. None once the player leaves the room.
+   */
+  order: (Had & { ms: number; before?: Had | undefined }) | null;
+  /** How many times the player has ordered. */
+  orders: number;
+  /** Who has been served: by director id, 'player' or 'follower'. */
+  served: Readonly<Record<string, Order>>;
   /**
    * The player's copy of the newspaper: its news, null while they are still wanted. It is being unfolded in their
    * hands, then open over the village, and once closed still held, until they walk off. `ms` is the time unfolding.
@@ -492,6 +518,10 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     reading: null,
     choosingBook: false,
     bookSearch: null,
+    choosingOrder: false,
+    order: null,
+    orders: 0,
+    served: {},
     newspaper: null,
     papers: [],
     cinemas: null,
@@ -508,7 +538,9 @@ export function step(
   state: VillageState,
   events: readonly VillageEvent[],
 ): VillageState {
-  const next = events.reduce((current, event) => apply(config, current, event), state);
+  const applied = events.reduce((current, event) => apply(config, current, event), state);
+  // What was ordered is left behind with the room.
+  const next = roomOf(config, applied.place)?.menu ? applied : { ...applied, choosingOrder: false, order: null };
   const sitting = seatsTaken(config, next);
   const camera = frameCamera(config, { ...next, sitting });
   const projection = projectionOf(config, next, camera);
@@ -521,6 +553,7 @@ export function step(
     projection,
     sitting,
     papers: papersIn(config, next),
+    served: servedIn(config, next),
   };
 }
 
@@ -531,17 +564,17 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       const steering = movement.x !== 0 || movement.y !== 0;
       // Walking gives up what was being got ready, but not a passage already open, which has to be closed.
       if (state.reading?.stage === 'open' || state.newspaper?.stage === 'open') return state;
-      return { ...state, movement, reading: steering ? null : state.reading, newspaper: steering ? null : state.newspaper };
+      return { ...state, movement, reading: steering ? null : state.reading, newspaper: steering ? null : state.newspaper, choosingOrder: !steering && state.choosingOrder };
     }
     case 'tick':
-      return tick(config, phone(config, fadeNames(unfold(readyToRead(config, state, event.dtMs), event.dtMs), event.dtMs), event.dtMs), event.dtMs);
+      return tick(config, phone(config, fadeNames(unfold(serve(readyToRead(config, state, event.dtMs), event.dtMs), event.dtMs), event.dtMs), event.dtMs), event.dtMs);
     case 'tap':
       return findBuilding(config, event.building) ? { ...state, named: nameShown(config, state, event.building) } : state;
     case 'tapFollower':
-      return { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
+      return { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, choosingOrder: false, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
     case 'tapDirector':
       return config.directors.some(({ id }) => id === event.id)
-        ? { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
+        ? { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, choosingOrder: false, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
         : state;
     case 'closeChat':
       // A director who was called goes back to their own ways once the talk is over.
@@ -552,7 +585,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withSearchPrompt(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withSearchPrompt(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withOrderPrompt(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
     case 'films':
@@ -573,6 +606,12 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return withPickedBook(config, state, event.minutes, event.kind);
     case 'closeBookChoice':
       return { ...state, choosingBook: false };
+    case 'pickMenu':
+      return withMenu(config, state);
+    case 'order':
+      return withOrder(state, event.item);
+    case 'closeOrder':
+      return { ...state, choosingOrder: false };
     case 'pickNewspaper':
       return withNewspaper(config, state);
     case 'closeNewspaper':
@@ -622,7 +661,50 @@ function withNewspaper(config: VillageConfig, state: VillageState): VillageState
   const newspaper: VillageState['newspaper'] = held
     ? { ...held, stage: 'open', news: held.news === 'unavailable' ? null : held.news }
     : { news: null, stage: 'unfolding', ms: 0 };
-  return { ...state, movement: { x: 0, y: 0 }, newspaper };
+  return { ...state, movement: { x: 0, y: 0 }, newspaper, choosingOrder: false };
+}
+
+/** The state with the menu open, after it was tapped or asked for. */
+function withMenu(config: VillageConfig, state: VillageState): VillageState {
+  const { place, chatOpen, reading, newspaper } = state;
+  if (!roomOf(config, place)?.menu || chatOpen || reading || (newspaper && newspaper.stage !== 'lowered')) return state;
+  return { ...state, movement: { x: 0, y: 0 }, choosingOrder: true };
+}
+
+/** The director who takes orders was asked: the chat closes, to show the menu. */
+function withOrderPrompt(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  const chat = chatOf(config, who);
+  if (prompt !== chat.orderPrompt) return null;
+  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
+  const asked = { ...state, chatOpen: false, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: OPENING_MENU }) };
+  return withMenu(config, asked);
+}
+
+function withOrder(state: VillageState, item: Order): VillageState {
+  if (!state.choosingOrder) return state;
+  const order = { player: item, follower: orderAlong(item, state.orders), ms: 0, before: had(state.order) };
+  return { ...state, choosingOrder: false, order, orders: state.orders + 1 };
+}
+
+/** What has been served: the order, or while it is still on the counter the one before. */
+function had(order: VillageState['order']): Had | undefined {
+  if (!order) return undefined;
+  return order.ms >= SERVING_MS ? { player: order.player, follower: order.follower } : order.before;
+}
+
+function serve(state: VillageState, dtMs: number): VillageState {
+  const { order } = state;
+  return order && order.ms < SERVING_MS ? { ...state, order: { ...order, ms: order.ms + dtMs } } : state;
+}
+
+/** The player and the chief of staff once served, and the visitors who ordered, for as long as they are in the room. */
+function servedIn(config: VillageConfig, state: VillageState): Record<string, Order> {
+  const { order, place, directors } = state;
+  const ours = roomOf(config, place)?.menu ? had(order) : undefined;
+  const own: Record<string, Order> = ours ? { [PLAYER]: ours.player, [FOLLOWER]: ours.follower } : {};
+  const visitors = directors.flatMap((director) => (director.order && roomOf(config, director.place)?.menu ? [[director.id, director.order] as const] : []));
+  return { ...own, ...Object.fromEntries(visitors) };
 }
 
 function unfold(state: VillageState, dtMs: number): VillageState {
@@ -660,6 +742,7 @@ function captionsIn(config: VillageConfig, language: Language): Captions {
   const word = (key: TranslationKey): string => translate(config, language, key);
   return {
     buildings: Object.fromEntries(config.buildings.map(({ id, nameKey }) => [id, word(nameKey)])),
+    menu: Object.fromEntries(ORDERS.map((order) => [order, word(`drink.${order}`)])) as Record<Order, string>,
   };
 }
 

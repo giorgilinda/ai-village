@@ -17,6 +17,7 @@ import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
 import { createNewspaperPanel } from './render/newspaper-panel';
+import { createOrderChoice } from './render/order-choice';
 import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
 import { createBookChoice } from './render/book-choice';
@@ -106,6 +107,12 @@ const showBookChoice = createBookChoice({
   choose: (minutes, kind) => scene.send({ type: 'readBook', minutes, kind }),
   close: () => scene.send({ type: 'closeBookChoice' }),
 });
+const showOrderChoice = createOrderChoice({
+  panel: document.getElementById('order-choice')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  choose: (item) => scene.send({ type: 'order', item }),
+  close: () => scene.send({ type: 'closeOrder' }),
+});
 const showBookSearch = createBookSearchPanel({
   panel: document.getElementById('book-search')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
@@ -175,6 +182,7 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   fetchNews: () => news(language),
   showNewspaper,
   showBookChoice,
+  showOrderChoice,
   showBookSearch,
   fetchCinemas: cinemas,
   showCinemas,

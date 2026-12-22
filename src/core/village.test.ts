@@ -5,6 +5,7 @@ import { languageStore, type KeyValueStorage } from './language';
 import type { News } from './news';
 import type { TableKit } from './interior';
 import type { Seat } from './interior';
+import { SERVING_MS } from './drinks';
 import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type DirectorConfig, type VillageConfig, type VillageEvent } from './village';
 
 const strings = {
@@ -725,7 +726,7 @@ describe('village core', () => {
     it('starts with the painted names in Italian', () => {
       const state = createVillage(config);
 
-      expect(state.captions).toEqual({ buildings: { hall: 'Municipio', post: 'Posta' } });
+      expect(state.captions).toEqual({ buildings: { hall: 'Municipio', post: 'Posta' }, menu: expect.any(Object) });
     });
 
     it('shows every visible string in the chosen language', () => {
@@ -737,7 +738,7 @@ describe('village core', () => {
 
       expect(state.language).toBe('en');
       expect(state.player.name).toBe('Test player');
-      expect(state.captions).toEqual({ buildings: { hall: 'Town hall', post: 'Post office' } });
+      expect(state.captions).toEqual({ buildings: { hall: 'Town hall', post: 'Post office' }, menu: expect.any(Object) });
       expect(state.chat).toEqual({
         name: 'Aiutante',
         close: 'Close',
@@ -1254,5 +1255,84 @@ describe('the newspaper', () => {
   it('is not to be had outdoors, or with the chat open', () => {
     expect(step(cafe, createVillage(cafe), [pick]).newspaper).toBeNull();
     expect(step(cafe, inside(), [{ type: 'tapFollower' }, pick]).newspaper).toBeNull();
+  });
+});
+
+describe('ordering at the café', () => {
+  const cup = { x: 120, y: 190, depth: 200 };
+  const seat: Seat = { at: { x: 100, y: 200 }, facing: 'right', figure: { x: 100, y: 220, depth: 220 }, cup };
+  // The café at pixels 600-700 x 600-700, whose room has a menu and one seat.
+  const cafe: VillageConfig = {
+    ...config,
+    buildings: [{ ...building('hall', 60, 60), interior: { image: 'room.png', size: { width: 400, height: 300 }, door: { x: 30, width: 40 }, entry: { x: 200, y: 250 }, exit: { x: 180, y: 275, width: 40, height: 25 }, walls: [{ x: 0, y: 0, width: 400, height: 100 }], visitSeats: [seat], menu: { area: { x: 0, y: 0, width: 60, height: 40 }, names: [] } } }],
+    player: { ...config.player, spawn: { x: 650, y: 800 } },
+  };
+  const inside = () => step(cafe, createVillage(cafe), up(2));
+  const tap: VillageEvent = { type: 'pickMenu' };
+  const wait: VillageEvent[] = Array.from({ length: 20 }, () => ({ type: 'tick' as const, dtMs: 100 }));
+  const ordered = (item: 'matcha' | 'icecream' = 'matcha') => step(cafe, inside(), [tap, { type: 'order', item }]);
+  const served = () => step(cafe, ordered(), wait);
+
+  it('offers the menu when it is tapped in the café', () => {
+    expect(inside().choosingOrder).toBe(false);
+    expect(step(cafe, inside(), [tap]).choosingOrder).toBe(true);
+    expect(step(cafe, inside(), [tap, { type: 'closeOrder' }]).choosingOrder).toBe(false);
+  });
+
+  it('is not to be had outdoors, or with the chat open', () => {
+    expect(step(cafe, createVillage(cafe), [tap]).choosingOrder).toBe(false);
+    expect(step(cafe, inside(), [{ type: 'tapFollower' }, tap]).choosingOrder).toBe(false);
+    expect(step(cafe, inside(), [{ type: 'order', item: 'matcha' }]).order).toBeNull();
+  });
+
+  it('gives up the menu on walking off', () => {
+    expect(step(cafe, inside(), [tap, { type: 'move', x: 1, y: 0 }]).choosingOrder).toBe(false);
+  });
+
+  it('is served by the director first, and then had by the player and the chief of staff', () => {
+    expect(ordered().choosingOrder).toBe(false);
+    expect(ordered().order).toMatchObject({ player: 'matcha', ms: 0 });
+    expect(ordered().served).toEqual({});
+    expect(served().served.player).toBe('matcha');
+    expect(served().served.follower).toBeDefined();
+    expect(served().served.follower).not.toBe('matcha');
+  });
+
+  it('can be ice cream', () => {
+    expect(step(cafe, ordered('icecream'), wait).served.player).toBe('icecream');
+  });
+
+  it('is replaced by ordering again', () => {
+    const again = step(cafe, served(), [tap, { type: 'order', item: 'icecream' }, ...wait]);
+
+    expect(again.served.player).toBe('icecream');
+  });
+
+  it('is kept while walking about the café, and goes on leaving', () => {
+    const walked = step(cafe, served(), left(0.5));
+
+    expect(walked.place).toBe('hall');
+    expect(walked.served.player).toBe('matcha');
+
+    const gone = step(cafe, walked, [...right(0.5), ...down(2)]);
+    expect(gone.place).toBeNull();
+    expect(gone.order).toBeNull();
+    expect(gone.served).toEqual({});
+  });
+});
+
+describe('ordering again at the café', () => {
+  const cafe: VillageConfig = {
+    ...config,
+    buildings: [{ ...building('hall', 60, 60), interior: { image: 'room.png', size: { width: 400, height: 300 }, door: { x: 30, width: 40 }, entry: { x: 200, y: 250 }, exit: { x: 180, y: 275, width: 40, height: 25 }, walls: [], menu: { area: { x: 0, y: 0, width: 60, height: 40 }, names: [] } } }],
+    player: { ...config.player, spawn: { x: 650, y: 800 } },
+  };
+
+  it('keeps what was had until the new order is served', () => {
+    const served = step(cafe, createVillage(cafe), [...up(2), { type: 'pickMenu' }, { type: 'order', item: 'matcha' }, { type: 'tick', dtMs: SERVING_MS }]);
+    const again = step(cafe, served, [{ type: 'pickMenu' }, { type: 'order', item: 'lemonade' }]);
+
+    expect(again.served).toEqual(served.served);
+    expect(step(cafe, again, [{ type: 'tick', dtMs: SERVING_MS }]).served.player).toBe('lemonade');
   });
 });

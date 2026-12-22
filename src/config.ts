@@ -23,6 +23,19 @@ const strings: VillageConfig['strings'] = {
     'building.library': 'Biblioteca',
     'building.cafe': 'Caffè',
     'prompt.cafe-hello': 'Ciao!',
+    'prompt.cafe-order': 'Vorrei ordinare',
+    'order.title': 'Cosa prendi?',
+    'order.hot': 'Caldo',
+    'order.cold': 'Freddo',
+    'drink.espresso': 'espresso',
+    'drink.cappuccino': 'cappuccino',
+    'drink.matcha': 'matcha latte',
+    'drink.hot-chocolate': 'cioccolata calda',
+    'drink.iced-tea': 'tè freddo',
+    'drink.iced-coffee': 'caffè freddo',
+    'drink.iced-matcha': 'matcha latte freddo',
+    'drink.lemonade': 'limonata',
+    'drink.icecream': 'gelato',
     'prompt.library-hello': 'Ciao!',
     'prompt.library-search': 'Cerca un libro',
     'search.title': 'Cerca un libro',
@@ -197,6 +210,19 @@ const strings: VillageConfig['strings'] = {
     'building.library': 'Library',
     'building.cafe': 'Café',
     'prompt.cafe-hello': 'Hello!',
+    'prompt.cafe-order': 'I would like to order',
+    'order.title': 'What will you have?',
+    'order.hot': 'Warm',
+    'order.cold': 'Cold',
+    'drink.espresso': 'espresso',
+    'drink.cappuccino': 'cappuccino',
+    'drink.matcha': 'matcha latte',
+    'drink.hot-chocolate': 'hot chocolate',
+    'drink.iced-tea': 'iced tea',
+    'drink.iced-coffee': 'iced coffee',
+    'drink.iced-matcha': 'iced matcha latte',
+    'drink.lemonade': 'lemonade',
+    'drink.icecream': 'ice cream',
     'prompt.library-hello': 'Hello!',
     'prompt.library-search': 'Find a book',
     'search.title': 'Find a book',
@@ -580,7 +606,7 @@ const base: VillageBase = {
     giveUpMs: 60000,
     near: 44,
     // Now and then a stroll ends in another director's house.
-    visit: { chance: 0.25, stay: { min: 8000, max: 20000 }, most: 2, paperChance: 0.5 },
+    visit: { chance: 0.25, stay: { min: 8000, max: 20000 }, most: 2, paperChance: 0.5, orderChance: 0.6 },
   },
   strings,
 };
@@ -928,7 +954,47 @@ const libraryRoom: InteriorConfig = {
 };
 
 /** A seat facing this way, its sitting figure's bottom edge at x and y, walked to from `walkTo` pixels above. */
-const cafeSeat = (facing: Facing, x: number, y: number, { walkTo = 4, depth = y + 0.1 } = {}): Seat => ({ at: { x, y: y - walkTo }, facing, figure: { x, y, depth } });
+const cafeSeat = (facing: Facing, x: number, y: number, { walkTo = 4, depth = y + 0.1 } = {}): Seat => ({ at: { x, y: y - walkTo }, facing, figure: { x, y, depth }, ...cupFor(x, y) });
+
+/**
+ * Where the drink of whoever sits at a place goes: on the top of which table, by the table's middle at its bottom edge,
+ * and how far from the middle of the top, towards the sitter. The seat at the far end of the wall sofa reaches none.
+ */
+const cafeCups: { seat: [number, number]; table: [number, number]; off: [number, number] }[] = [
+  { seat: [110, 306], table: [110, 330], off: [0, -5] },
+  { seat: [144, 324], table: [110, 330], off: [12, 0] },
+  { seat: [110, 340], table: [110, 330], off: [13, 3] },
+  { seat: [68, 317], table: [110, 330], off: [-12, 0] },
+  { seat: [246, 274], table: [246, 300], off: [0, -5] },
+  { seat: [280, 294], table: [246, 300], off: [12, 0] },
+  { seat: [212, 294], table: [246, 300], off: [-12, 0] },
+  { seat: [594, 256], table: [560, 262], off: [12, 0] },
+  { seat: [526, 256], table: [560, 262], off: [-12, 0] },
+  { seat: [520, 298], table: [520, 318], off: [0, -4] },
+  { seat: [520, 326], table: [520, 318], off: [12, 2] },
+  { seat: [93, 193], table: [110, 238], off: [-7, 0] },
+  { seat: [127, 193], table: [110, 238], off: [7, 0] },
+];
+
+/** How far above the bottom of a table of each picture the middle of its top is. */
+const cafeTableTops: Record<string, number> = { 'cafe-table-round.png': 29, 'cafe-table-small.png': 24 };
+
+function cupFor(x: number, y: number): Pick<Seat, 'cup'> {
+  const set = cafeCups.find(({ seat }) => seat[0] === x && seat[1] === y);
+  if (!set) return {};
+  const [tableX, tableY] = set.table;
+  const table = cafeTables.find((each) => each.x === tableX && each.y === tableY)!;
+  return { cup: { x: tableX + set.off[0], y: tableY - cafeTableTops[table.image]! + set.off[1], depth: tableY + 0.15 } };
+}
+
+/** The menu board on the wall, as on the art's layout: each name beside its icon, the warm drinks on the left. */
+const cafeMenu: NonNullable<InteriorConfig['menu']> = {
+  area: { x: 262, y: 10, width: 224, height: 86 },
+  // On the counter, beside the director.
+  // Just over the counter, which is sorted at its bottom edge.
+  serving: [{ x: 484, y: 172, depth: 212.1 }, { x: 502, y: 172, depth: 212.1 }],
+  names: [289, 401].flatMap((x) => [35, 50, 65, 80].map((y) => ({ x, y, width: 80, height: 11 }))),
+};
 
 /** The café's chairs, each at the middle of its bottom edge, by the way whoever sits in them looks. */
 const cafeChairs = {
@@ -985,6 +1051,7 @@ const cafeRoom: InteriorConfig = {
   visitSeats: cafeSeats,
   // The rack on the wall.
   newspapers: { x: 186, y: 116, width: 52, height: 40 },
+  menu: cafeMenu,
   furniture: [
     { image: 'cafe-counter.png', x: 440, y: 212 },
     // The newspapers, in the rack on the wall.
@@ -1284,6 +1351,7 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
   const cafe: ChatConfig = {
     prompts: promptsFor(CAFE_QUESTIONS),
     replies: cafeReplies(),
+    orderPrompt: 'cafe-order',
   };
   return applySettings({ ...base, chats: { weather, spa, radio, cinema, library, cafe } }, settings);
 }

@@ -54,6 +54,7 @@ import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import type { Cinema } from '../core/cinemas';
 import type { Passage, ReadingKind } from '../core/books';
+import { DRINKS, DRINKS_SHEET, ICECREAM_ICON, SERVING_MS, type Order } from '../core/drinks';
 import type { News } from '../core/news';
 import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
@@ -73,6 +74,14 @@ const NAME_DEPTH = 1_000_000;
 const BIRD_DEPTH = NAME_DEPTH - 1;
 /** The rooms are drawn this far to the east of the village, out of its way: the player is moved there to go inside. */
 const ROOM_ORIGIN = 10_000;
+/**
+ * Where the middle of a drink's icon is in the hand of someone standing, from the middle of their figure, and of someone
+ * sitting, from the middle of its bottom edge. From behind no hand is seen.
+ */
+const DRINK_IN_HAND: Record<'standing' | 'sitting', Partial<Record<Facing, Point>>> = {
+  standing: { down: { x: 0, y: 3 }, left: { x: -10, y: 0 }, right: { x: 10, y: 0 } },
+  sitting: { down: { x: 0, y: -18 }, left: { x: -10, y: -22 }, right: { x: 10, y: -22 } },
+};
 /** Each room has a place of its own, this far from the last, wider than any room. */
 const ROOM_STRIDE = 1_000;
 /** How far below the top of a pole the flag starts, in map pixels. */
@@ -120,6 +129,8 @@ const HAND = { x: 16, y: 31, frame: 1 };
 const STAND_UP_DISTANCE = 3;
 /** A longer gap, such as after switching tabs, must not jump the player across the map. */
 const MAX_TICK_MS = 100;
+/** How many screen pixels to a map pixel the menu board's small names are drawn with. */
+const MENU_RESOLUTION = 6;
 
 /** Over the original art, from nothing to all as snow settles. */
 type Snowy = Phaser.GameObjects.Image | Phaser.Tilemaps.TilemapLayer;
@@ -127,6 +138,8 @@ type Snowy = Phaser.GameObjects.Image | Phaser.Tilemaps.TilemapLayer;
 interface Character {
   /** Whom the props are chosen for. */
   id: string;
+  /** What was ordered, in the hand or on the table, hidden until served. */
+  cup: Phaser.GameObjects.Sprite;
   /** Hidden until a newspaper is being read. */
   paper: Phaser.GameObjects.Sprite;
   /** Hidden until worn, by prop. */
@@ -204,6 +217,8 @@ export interface Overlays {
   showBookSearch: (search: VillageState['bookSearch']) => void;
   /** Whether the lengths to read a picked book for are on offer. */
   showBookChoice: (open: boolean) => void;
+  /** The café's menu, if it is open. */
+  showOrderChoice: (open: boolean) => void;
   /** The films showing as the village loads, for its posters. */
   nowShowing: Promise<Film[] | null>;
   /** The list of films to show, or the one chosen from it, if it is open. */
@@ -252,6 +267,10 @@ export class VillageScene extends Phaser.Scene {
   private readonly needles: Phaser.GameObjects.Sprite[] = [];
   /** The minute hands of the clocks in the rooms. */
   private readonly clockHands: Phaser.GameObjects.Image[] = [];
+  /** The names written on the menu board, each squeezed into its width. */
+  private readonly menuNames: { text: Phaser.GameObjects.Text; order: Order; width: number }[] = [];
+  /** What can be seen on the counter while it is being served, each where it goes in its room. */
+  private readonly counterCups: { sprite: Phaser.GameObjects.Sprite; at: Point }[] = [];
   /** The singing bowls of the spa rooms, and for how many more milliseconds each rings. */
   private readonly bowls: { sprite: Phaser.GameObjects.Sprite; frames: number; ringMs: number }[] = [];
   /** What moves while the radio plays: the dials stay on show when it stops, the rest does not. */
@@ -348,6 +367,7 @@ export class VillageScene extends Phaser.Scene {
       if (poses) for (const name of [poses.holding, poses.sit, poses.sitHolding]) sheet(name, body.width, body.height);
     }
     sheet(SITTING_PHONE, player.width, player.height);
+    sheet(DRINKS_SHEET.image, DRINKS_SHEET.size, DRINKS_SHEET.size);
     for (const name of PAPER_SHEETS) sheet(name, player.width, player.height);
     for (const item of HANDFULS) {
       for (const sitting of [false, true]) sheet(handfulImage(item, sitting), player.width, player.height);
@@ -431,6 +451,8 @@ export class VillageScene extends Phaser.Scene {
   create(): void {
     const { player, follower } = this.config;
     this.dyeProps();
+    // The ice cream alone, out of its holding sheet, to stand on a table.
+    this.textures.get(handfulImage('icecream')).add('icon', 0, ICECREAM_ICON.x, ICECREAM_ICON.y, ICECREAM_ICON.width, ICECREAM_ICON.height);
     // The art, all loaded by now, is stretched without smoothing; the lettering drawn later is not.
     for (const key of this.textures.getTextureKeys()) {
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -590,7 +612,7 @@ export class VillageScene extends Phaser.Scene {
   /** The chair someone sits on, in the map's pixels, where their room is drawn. */
   private chairOf(who: string, shift: number): Seat | undefined {
     const seat = this.state.sitting[who];
-    return seat && { ...seat, figure: { ...seat.figure, x: seat.figure.x + shift } };
+    return seat && { ...seat, figure: { ...seat.figure, x: seat.figure.x + shift }, ...(seat.cup && { cup: { ...seat.cup, x: seat.cup.x + shift } }) };
   }
 
   /** A copy of each coloured prop's sheet in each dye, on the same frames. */
@@ -663,7 +685,8 @@ export class VillageScene extends Phaser.Scene {
       ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
       : [];
     const paper = this.add.sprite(0, 0, PAPERS.stand.down).setVisible(false);
-    return { id, props, hand, held, paper, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
+    const cup = this.add.sprite(0, 0, DRINKS_SHEET.image).setVisible(false);
+    return { id, cup, props, hand, held, paper, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
@@ -677,9 +700,14 @@ export class VillageScene extends Phaser.Scene {
     const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
     // The phone and the umbrella take the hand that would carry anything else.
     const busy = worn.includes('phone') || worn.includes('umbrella');
+    const had = this.state.served[id];
+    const onTable = had !== undefined && sitting && chair.cup !== undefined;
+    // What was ordered and is not on a table is held: ice cream like any other, and a had as its icon.
+    const ordered = had === 'icecream' && !onTable ? 'icecream' : null;
     // A newspaper takes both hands.
-    const item = busy || reads ? null : carrying ?? handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
-    walker.holding = busy || item !== null;
+    const item = busy || reads ? null : carrying ?? (had ? ordered : handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season));
+    const holdsIcon = had !== undefined && had !== 'icecream' && !onTable && !busy && !reads && !carrying;
+    walker.holding = busy || item !== null || holdsIcon;
     // Turned towards the viewer, so that the page is seen.
     if (reads && walker.facing === 'up') walker.turn('down');
     walker.moveTo(at, deltaMs);
@@ -712,15 +740,46 @@ export class VillageScene extends Phaser.Scene {
       const seatGrip = chair ? heldOffset(chair.facing, true) : null;
       seat.held.setVisible(held !== null && seatGrip !== null);
       if (chair) {
+        const raised = held !== null || holdsIcon;
         const frame = SIT_ROWS[chair.facing] * 2 + (Math.floor(this.clockMs / SIT_FRAME_MS) % 2);
         const bottom = { x: standing.x, y: standing.y + this.config.feet / 2 };
-        seat.figure.setTexture(held ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
+        seat.figure.setTexture(raised ? seat.poses.sitHolding : seat.poses.sit, frame).setPosition(bottom.x, bottom.y).setDepth(chair.figure.depth);
         if (held && seatGrip) seat.held.setTexture(inHand.get(held)!, frame).setPosition(bottom.x + seatGrip.x, bottom.y + seatGrip.y).setDepth(chair.figure.depth + 0.01);
       }
     }
     this.showPaper(character, reads, chair);
+    this.showOrder(character, had, onTable ? chair?.cup : undefined, holdsIcon, chair);
     // At the top edge the name slides down over the body instead of leaving the map.
     label.setPosition(at.x, Math.max(at.y + labelY, label.height));
+  }
+
+  /** What was ordered, on the table of whoever sits at one, or else a drink's icon in their hand. */
+  private showOrder({ cup, walker, seat }: Character, had: Order | undefined, table: Seat['cup'], held: boolean, chair?: Seat): void {
+    if (had && table) {
+      this.showOrderIcon(cup, had).setPosition(table.x, table.y).setDepth(table.depth).setVisible(true);
+      return;
+    }
+    const sitting = seat && chair;
+    const figure = sitting ? seat.figure : walker.sprite;
+    const grip = DRINK_IN_HAND[sitting ? 'sitting' : 'standing'][sitting ? chair.facing : walker.shownFacing];
+    cup.setVisible(held && grip !== undefined);
+    if (had && held && grip) this.showOrderIcon(cup, had).setPosition(figure.x + grip.x, figure.y + grip.y).setDepth(figure.depth + 0.01 * (PROPS.length + 1));
+  }
+
+  /** The icon of something ordered. */
+  private showOrderIcon(sprite: Phaser.GameObjects.Sprite, order: Order): Phaser.GameObjects.Sprite {
+    return order === 'icecream' ? sprite.setTexture(handfulImage('icecream'), 'icon') : sprite.setTexture(DRINKS_SHEET.image, DRINKS.indexOf(order));
+  }
+
+  /** What is on the counter while it is being served. */
+  private showServing(): void {
+    const { order, place } = this.state;
+    const serving = order && order.ms < SERVING_MS ? [order.player, order.follower] : [];
+    for (const [index, { sprite, at }] of this.counterCups.entries()) {
+      const each = serving[index];
+      sprite.setVisible(each !== undefined);
+      if (each && place) this.showOrderIcon(sprite, each).setPosition(this.roomOrigin(place) + at.x, at.y);
+    }
   }
 
   /** The newspaper over the figure of someone reading one; behind it for one seen from behind. */
@@ -1010,6 +1069,20 @@ export class VillageScene extends Phaser.Scene {
       for (const { x, y, width, height, opens } of interior.bookSpots ?? []) {
         this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickBook', ...(opens ? { opens } : {}) }));
       }
+      const { menu } = interior;
+      if (menu) {
+        const { x, y, width, height } = menu.area;
+        this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickMenu' }));
+        menu.names.forEach((rect, index) => {
+          const text = this.add
+            .text(origin + rect.x, rect.y + rect.height / 2, '', { fontFamily: 'system-ui, sans-serif', fontSize: '9px', color: '#f4efe0' })
+            .setOrigin(0, 0.5)
+            .setResolution(MENU_RESOLUTION)
+            .setDepth(-0.4);
+          this.menuNames.push({ text, order: DRINKS[index]!, width: rect.width });
+        });
+        for (const at of menu.serving ?? []) this.counterCups.push({ sprite: this.add.sprite(0, 0, DRINKS_SHEET.image).setDepth(at.depth).setVisible(false), at });
+      }
       const { newspapers } = interior;
       if (newspapers) {
         const { x, y, width, height } = newspapers;
@@ -1223,6 +1296,8 @@ export class VillageScene extends Phaser.Scene {
     const { captions, player } = this.state;
     this.playerSprite.label.setText(player.name);
     for (const [id, name] of this.buildingNames) name.setText(captions.buildings[id]!);
+    // A long name is squeezed into its line of the board.
+    for (const { text, order, width } of this.menuNames) text.setText(captions.menu[order]).setScale(Math.min(1, width / text.width), 1);
     this.showScreens();
   }
 
@@ -1349,6 +1424,8 @@ export class VillageScene extends Phaser.Scene {
     this.fetchDetails();
     this.overlays.showReading(this.state.reading);
     this.overlays.showBookChoice(this.state.choosingBook);
+    this.overlays.showOrderChoice(this.state.choosingOrder);
+    this.showServing();
     this.overlays.showBookSearch(this.state.bookSearch);
     this.fetchPassage();
     this.overlays.showNewspaper(this.state.newspaper);
