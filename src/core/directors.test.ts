@@ -461,6 +461,28 @@ describe('a director dropping in on a house', () => {
     expect(gone.sitting.sage).toBeUndefined();
   });
 
+  it('sometimes takes a newspaper where there is a pile, and reads it in their seat until leaving', () => {
+    const cafe = (paperChance: number): VillageConfig => ({
+      ...visited,
+      buildings: [visited.buildings[0]!, { ...visited.buildings[1]!, interior: { ...hall, newspapers: { x: 0, y: 0, width: 40, height: 40 } } }],
+      wander: { ...visited.wander!, visit: { ...visited.wander!.visit!, paperChance } },
+    });
+    const always = cafe(1);
+    const there = until(always, createVillage(always), inTheHall);
+    expect(there.papers).toEqual(['sage']);
+    // The phone takes the hand.
+    expect(run(always, { ...there, phoning: { ids: ['sage'], ms: 1000 } }, 0.1).papers).toEqual([]);
+    expect(until(always, there, (state) => director(state).place === null).papers).toEqual([]);
+
+    const never = cafe(0);
+    expect(until(never, createVillage(never), inTheHall).papers).toEqual([]);
+  });
+
+  it('takes no newspaper where there is no pile', () => {
+    const keen = { ...visited, wander: { ...visited.wander!, visit: { ...visited.wander!.visit!, paperChance: 1 } } };
+    expect(until(keen, createVillage(keen), inTheHall).papers).toEqual([]);
+  });
+
   it('can be called out of it', () => {
     const there = until(visited, createVillage(visited), inTheHall);
     const state = until(visited, called(visited, there), arrivedAt);

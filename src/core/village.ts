@@ -46,6 +46,8 @@ const SIT_REACH = 24;
 
 /** How long the player takes to open the book, settled in their place, before the passage opens over the village. */
 export const OPENING_MS = 1500;
+/** How long the newspaper is seen in the player's hands before it opens over the village. */
+const UNFOLDING_MS = 1500;
 
 /** The longest to walk to a seat before reading on one's feet instead. */
 const SETTLING_MS = 8000;
@@ -447,8 +449,13 @@ export interface VillageState {
     /** How long the player has been at this stage. */
     ms: number;
   } | null;
-  /** The newspaper open over the village: its news, null while they are still wanted. */
-  newspaper: { news: News | 'unavailable' | null } | null;
+  /**
+   * The player's copy of the newspaper: its news, null while they are still wanted. It is being unfolded in their
+   * hands, then open over the village, and once closed still held, until they walk off. `ms` is the time unfolding.
+   */
+  newspaper: { news: News | 'unavailable' | null; stage: 'unfolding' | 'open' | 'lowered'; ms: number } | null;
+  /** Who has a newspaper in their hands: by director id, 'player' or 'follower'. */
+  papers: readonly string[];
   /** The list of the city's cinemas: who was asked for it, and the cinemas, null while they are still wanted. */
   cinemas: { with: string; list: readonly Cinema[] | null } | null;
   /** Chosen at the list, and gone by when a recommendation is asked for. Kept while the list is shut. */
@@ -486,6 +493,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     choosingBook: false,
     bookSearch: null,
     newspaper: null,
+    papers: [],
     cinemas: null,
     filmFilters: {},
     projection: null,
@@ -512,6 +520,7 @@ export function step(
     camera,
     projection,
     sitting,
+    papers: papersIn(config, next),
   };
 }
 
@@ -521,18 +530,18 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       const movement = limitToUnit(event);
       const steering = movement.x !== 0 || movement.y !== 0;
       // Walking gives up what was being got ready, but not a passage already open, which has to be closed.
-      if (state.reading?.stage === 'open' || state.newspaper) return state;
-      return { ...state, movement, reading: steering ? null : state.reading };
+      if (state.reading?.stage === 'open' || state.newspaper?.stage === 'open') return state;
+      return { ...state, movement, reading: steering ? null : state.reading, newspaper: steering ? null : state.newspaper };
     }
     case 'tick':
-      return tick(config, phone(config, fadeNames(readyToRead(config, state, event.dtMs), event.dtMs), event.dtMs), event.dtMs);
+      return tick(config, phone(config, fadeNames(unfold(readyToRead(config, state, event.dtMs), event.dtMs), event.dtMs), event.dtMs), event.dtMs);
     case 'tap':
       return findBuilding(config, event.building) ? { ...state, named: nameShown(config, state, event.building) } : state;
     case 'tapFollower':
-      return { ...state, reading: null, choosingBook: false, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
+      return { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, chatOpen: true, talkingTo: FOLLOWER, named: nameShown(config, state, FOLLOWER) };
     case 'tapDirector':
       return config.directors.some(({ id }) => id === event.id)
-        ? { ...state, reading: null, choosingBook: false, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
+        ? { ...state, newspaper: lower(state.newspaper), reading: null, choosingBook: false, chatOpen: true, talkingTo: event.id, named: nameShown(config, state, event.id) }
         : state;
     case 'closeChat':
       // A director who was called goes back to their own ways once the talk is over.
@@ -565,11 +574,11 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'closeBookChoice':
       return { ...state, choosingBook: false };
     case 'pickNewspaper':
-      return roomOf(config, state.place)?.newspapers && !state.chatOpen && !state.reading ? { ...state, movement: { x: 0, y: 0 }, newspaper: { news: null } } : state;
+      return withNewspaper(config, state);
     case 'closeNewspaper':
-      return { ...state, newspaper: null };
+      return { ...state, newspaper: lower(state.newspaper) };
     case 'news':
-      return state.newspaper ? { ...state, newspaper: { news: event.news ?? 'unavailable' } } : state;
+      return state.newspaper ? { ...state, newspaper: { ...state.newspaper, news: event.news ?? 'unavailable' } } : state;
     case 'nextBook':
     case 'previousBook':
     case 'bookLanguage':
@@ -599,6 +608,37 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'viewport':
       return { ...state, viewport: { width: event.width, height: event.height } };
   }
+}
+
+/** The newspaper, held but not open over the village. */
+function lower(newspaper: VillageState['newspaper']): VillageState['newspaper'] {
+  return newspaper && { ...newspaper, stage: 'lowered' };
+}
+
+/** The state after the pile is tapped: a copy is unfolded, or the one already held opens again. */
+function withNewspaper(config: VillageConfig, state: VillageState): VillageState {
+  const { place, chatOpen, reading, newspaper: held } = state;
+  if (!roomOf(config, place)?.newspapers || chatOpen || reading || held?.stage === 'unfolding') return state;
+  const newspaper: VillageState['newspaper'] = held
+    ? { ...held, stage: 'open', news: held.news === 'unavailable' ? null : held.news }
+    : { news: null, stage: 'unfolding', ms: 0 };
+  return { ...state, movement: { x: 0, y: 0 }, newspaper };
+}
+
+function unfold(state: VillageState, dtMs: number): VillageState {
+  const { newspaper } = state;
+  if (newspaper?.stage !== 'unfolding') return state;
+  const ms = newspaper.ms + dtMs;
+  return { ...state, newspaper: { ...newspaper, ms, stage: ms >= UNFOLDING_MS ? 'open' : 'unfolding' } };
+}
+
+/** The player and the chief of staff, who takes a copy when they do, and the visitors reading in their seats. */
+function papersIn(config: VillageConfig, state: VillageState): string[] {
+  const own = state.newspaper ? [PLAYER, ...(state.phoning ? [] : [FOLLOWER])] : [];
+  const visitors = state.directors.filter(
+    (director) => director.paper && visitorSeat(director) && roomOf(config, director.place)?.newspapers && !state.phoning?.ids.includes(director.id),
+  );
+  return [...own, ...visitors.map(({ id }) => id)];
 }
 
 function toggleGate(config: VillageConfig, state: VillageState): VillageState {
@@ -1209,7 +1249,8 @@ function withPickedBook(config: VillageConfig, state: VillageState, minutes: num
 
 /** The player on the way to read for that many minutes, asked of this director: the chat closes, to show it. */
 function startReading(config: VillageConfig, state: VillageState, who: string, minutes: number, kind: ReadingKind): VillageState {
-  return { ...state, chatOpen: false, reading: { with: who, minutes, kind, passage: null, stage: 'going', language: state.language, request: 0, earlier: [], replacing: false, failed: false, route: routeToFreeSeat(config, state), ms: 0 } };
+  // The book takes the hands, so a newspaper held is put back.
+  return { ...state, chatOpen: false, newspaper: null, reading: { with: who, minutes, kind, passage: null, stage: 'going', language: state.language, request: 0, earlier: [], replacing: false, failed: false, route: routeToFreeSeat(config, state), ms: 0 } };
 }
 
 /** The free seats of the room the player is in, which the directors visiting it do not have. */

@@ -49,8 +49,9 @@ export function createNewspaperPanel({ panel, text, language, city, close }: New
   };
 
   return (newspaper) => {
-    panel.hidden = !newspaper;
-    if (!newspaper) {
+    // Over everything only once unfolded: before that, and once closed, it is seen in the player's hands.
+    panel.hidden = newspaper?.stage !== 'open';
+    if (newspaper?.stage !== 'open') {
       written = undefined;
       return;
     }

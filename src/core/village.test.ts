@@ -1190,32 +1190,65 @@ describe('the newspaper', () => {
   };
   const inside = () => step(cafe, createVillage(cafe), up(2));
   const pick: VillageEvent = { type: 'pickNewspaper' };
-  const opened = () => step(cafe, inside(), [pick]);
+  const wait: VillageEvent[] = Array.from({ length: 20 }, () => ({ type: 'tick' as const, dtMs: 100 }));
+  const picked = () => step(cafe, inside(), [pick]);
+  const opened = () => step(cafe, picked(), wait);
+  const lowered = () => step(cafe, opened(), [{ type: 'closeNewspaper' }]);
 
-  it('is opened from the pile, with its news still wanted', () => {
+  it('is unfolded in the hand first, and then opens over the village', () => {
     expect(inside().newspaper).toBeNull();
-    expect(opened().newspaper).toEqual({ news: null });
+    expect(inside().papers).toEqual([]);
+    expect(picked().newspaper).toEqual({ news: null, stage: 'unfolding', ms: 0 });
+    expect(picked().papers).toEqual(['player', 'follower']);
+    expect(opened().newspaper).toMatchObject({ stage: 'open' });
   });
 
   const news: News = { city: 'Roma', headlines: [{ title: 'A Roma nevica', source: 'Il Post', link: 'https://x.example/', published: '2026-12-22T09:00:00.000Z' }] };
 
   it('shows the news that arrive, or that there are none', () => {
-    expect(step(cafe, opened(), [{ type: 'news', news }]).newspaper).toEqual({ news });
-    expect(step(cafe, opened(), [{ type: 'news', news: null }]).newspaper).toEqual({ news: 'unavailable' });
+    expect(step(cafe, opened(), [{ type: 'news', news }]).newspaper).toMatchObject({ news });
+    expect(step(cafe, opened(), [{ type: 'news', news: null }]).newspaper).toMatchObject({ news: 'unavailable' });
   });
 
-  it('is closed, and news that arrive afterwards do not open it again', () => {
-    const closed = step(cafe, opened(), [{ type: 'closeNewspaper' }]);
+  it('stays in the hand once closed, and opens again at once from the pile', () => {
+    const closed = step(cafe, opened(), [{ type: 'news', news }, { type: 'closeNewspaper' }]);
 
-    expect(closed.newspaper).toBeNull();
-    expect(step(cafe, closed, [{ type: 'news', news }]).newspaper).toBeNull();
+    expect(closed.newspaper).toMatchObject({ news, stage: 'lowered' });
+    expect(closed.papers).toEqual(['player', 'follower']);
+    expect(step(cafe, closed, [pick]).newspaper).toMatchObject({ news, stage: 'open' });
+  });
+
+  it('asks again for news that could not be had', () => {
+    const closed = step(cafe, opened(), [{ type: 'news', news: null }, { type: 'closeNewspaper' }]);
+
+    expect(step(cafe, closed, [pick]).newspaper).toMatchObject({ news: null, stage: 'open' });
+  });
+
+  it('is put back on walking off, also while being unfolded', () => {
+    for (const before of [picked(), lowered()]) {
+      const after = step(cafe, before, [{ type: 'move', x: 1, y: 0 }]);
+
+      expect(after.newspaper).toBeNull();
+      expect(after.papers).toEqual([]);
+    }
   });
 
   it('keeps the player still while open, even one who was walking', () => {
-    const walking = step(cafe, inside(), [{ type: 'move', x: 1, y: 0 }, pick]);
+    const walking = step(cafe, inside(), [{ type: 'move', x: 1, y: 0 }, pick, ...wait]);
     const later = step(cafe, walking, [{ type: 'tick', dtMs: 500 }, { type: 'move', x: -1, y: 0 }, { type: 'tick', dtMs: 500 }]);
 
     expect(later.player).toEqual(walking.player);
+    expect(later.newspaper).toMatchObject({ stage: 'open' });
+  });
+
+  it('is not hurried by a second tap on the pile', () => {
+    expect(step(cafe, picked(), [pick]).newspaper).toMatchObject({ stage: 'unfolding' });
+  });
+
+  it('does not open over a chat started while it was being unfolded', () => {
+    const state = step(cafe, picked(), [{ type: 'tapFollower' }, ...wait]);
+
+    expect(state.newspaper).toMatchObject({ stage: 'lowered' });
   });
 
   it('is not to be had outdoors, or with the chat open', () => {

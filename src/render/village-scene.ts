@@ -104,6 +104,16 @@ const LYING_DROP = 4;
 /** The rows of a sitting sheet, two frames each, and how long each frame lasts. */
 const SIT_ROWS: Record<Facing, number> = { down: 0, left: 1, right: 2, up: 3 };
 const SIT_FRAME_MS = 1000;
+/** An open newspaper in someone's hands, standing or sitting, facing the viewer or to the left; two frames each. */
+const PAPERS = {
+  stand: { down: 'newspaper-read-stand-down-2f.png', left: 'newspaper-read-stand-left-2f.png' },
+  sit: { down: 'newspaper-read-sit-down-2f.png', left: 'newspaper-read-sit-left-2f.png' },
+};
+const PAPER_SHEETS = [...Object.values(PAPERS.stand), ...Object.values(PAPERS.sit)];
+/** The colour of the thumbs on the newspaper sheets. */
+const PAPER_THUMB = '#d6a07a';
+/** How long each frame of a newspaper lasts. */
+const PAPER_FRAME_MS = 2000;
 /** A pixel of the raised hand on the holding sheets, in the standing frame that faces the viewer. */
 const HAND = { x: 16, y: 31, frame: 1 };
 /** Moving this far, in room pixels, gets the player up from their mat. */
@@ -117,6 +127,8 @@ type Snowy = Phaser.GameObjects.Image | Phaser.Tilemaps.TilemapLayer;
 interface Character {
   /** Whom the props are chosen for. */
   id: string;
+  /** Hidden until a newspaper is being read. */
+  paper: Phaser.GameObjects.Sprite;
   /** Hidden until worn, by prop. */
   props: Map<Prop, Phaser.GameObjects.Sprite>;
   /** What is carried about, hidden while the hands are empty. */
@@ -336,6 +348,7 @@ export class VillageScene extends Phaser.Scene {
       if (poses) for (const name of [poses.holding, poses.sit, poses.sitHolding]) sheet(name, body.width, body.height);
     }
     sheet(SITTING_PHONE, player.width, player.height);
+    for (const name of PAPER_SHEETS) sheet(name, player.width, player.height);
     for (const item of HANDFULS) {
       for (const sitting of [false, true]) sheet(handfulImage(item, sitting), player.width, player.height);
     }
@@ -609,7 +622,7 @@ export class VillageScene extends Phaser.Scene {
    * The sheet of something held, with the thumb in the holder's skin, taken from the raised hand of their own figure
    * standing and facing the viewer. Made once for each skin.
    */
-  private inHandOf(image: ImageName, holding: ImageName | undefined): ImageName {
+  private inHandOf(image: ImageName, holding: ImageName | undefined, thumb?: string): ImageName {
     const hand = holding && this.textures.getPixel(HAND.x, HAND.y, holding, HAND.frame);
     if (!hand) return image;
     const skin = Phaser.Display.Color.RGBToString(hand.red, hand.green, hand.blue);
@@ -617,7 +630,7 @@ export class VillageScene extends Phaser.Scene {
     if (!this.textures.exists(key)) {
       const { width, height } = this.config.player;
       const source = this.textures.get(image).getSourceImage() as HTMLImageElement;
-      this.addRecoloured(key, source, width, height, (pixels) => skinPixels(pixels, skin));
+      this.addRecoloured(key, source, width, height, (pixels) => skinPixels(pixels, skin, thumb));
     }
     return key;
   }
@@ -635,6 +648,7 @@ export class VillageScene extends Phaser.Scene {
         this.inHandOf(image, poses?.holding),
       ]),
     );
+    for (const image of PAPER_SHEETS) held.set(image, this.inHandOf(image, poses?.holding, PAPER_THUMB));
     const props = new Map<Prop, Phaser.GameObjects.Sprite>();
     const dye = dyeFor(id, new Date());
     for (const prop of PROPS) {
@@ -648,11 +662,13 @@ export class VillageScene extends Phaser.Scene {
     const prints = footprints
       ? Array.from({ length: footprints.max }, () => this.add.sprite(0, 0, footprints.image).setDepth(PRINT_DEPTH).setVisible(false))
       : [];
-    return { id, props, hand, held, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
+    const paper = this.add.sprite(0, 0, PAPERS.stand.down).setVisible(false);
+    return { id, props, hand, held, paper, walker, seat, halfHeight: body.height / 2, trail: noTrail, prints, label, labelY };
   }
 
   /** standing is the middle of the feet; the figure is drawn up from there. Outdoors is in the village, not a room. */
   private placeCharacter(character: Character, position: Point, deltaMs: number, outdoors: boolean, holding: readonly Prop[] = [], chair?: Seat, carrying?: Handful): void {
+    const reads = this.state.papers.includes(character.id);
     const { id, props, hand, held: inHand, walker, seat, label, labelY } = character;
     const sitting = seat && chair;
     // Someone sitting is where their chair has them, drawn from the bottom of the figure.
@@ -661,8 +677,11 @@ export class VillageScene extends Phaser.Scene {
     const worn = [...propsFor(id, this.conditions, this.season, !outdoors), ...holding];
     // The phone and the umbrella take the hand that would carry anything else.
     const busy = worn.includes('phone') || worn.includes('umbrella');
-    const item = busy ? null : carrying ?? handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
+    // A newspaper takes both hands.
+    const item = busy || reads ? null : carrying ?? handfulFor(id, this.clockMs, this.handSeed, this.conditions.celsius, this.season);
     walker.holding = busy || item !== null;
+    // Turned towards the viewer, so that the page is seen.
+    if (reads && walker.facing === 'up') walker.turn('down');
     walker.moveTo(at, deltaMs);
     this.leaveFootprints(character, at, deltaMs, outdoors);
     const { sprite } = walker;
@@ -699,8 +718,26 @@ export class VillageScene extends Phaser.Scene {
         if (held && seatGrip) seat.held.setTexture(inHand.get(held)!, frame).setPosition(bottom.x + seatGrip.x, bottom.y + seatGrip.y).setDepth(chair.figure.depth + 0.01);
       }
     }
+    this.showPaper(character, reads, chair);
     // At the top edge the name slides down over the body instead of leaving the map.
     label.setPosition(at.x, Math.max(at.y + labelY, label.height));
+  }
+
+  /** The newspaper over the figure of someone reading one; behind it for one seen from behind. */
+  private showPaper({ paper, held: inHand, walker, seat }: Character, reads: boolean, chair?: Seat): void {
+    paper.setVisible(reads);
+    if (!reads) return;
+    const sitting = seat && chair;
+    const figure = sitting ? seat.figure : walker.sprite;
+    const facing = sitting ? chair.facing : walker.shownFacing;
+    const sheets = sitting ? PAPERS.sit : PAPERS.stand;
+    const sheet = facing === 'left' || facing === 'right' ? sheets.left : sheets.down;
+    paper
+      .setTexture(inHand.get(sheet)!, Math.floor(this.clockMs / PAPER_FRAME_MS) % 2)
+      .setOrigin(figure.originX, figure.originY)
+      .setFlipX(facing === 'right')
+      .setPosition(figure.x, figure.y)
+      .setDepth(figure.depth + (facing === 'up' ? -0.01 : 0.01 * (PROPS.length + 2)));
   }
 
   /** Prints on the snow, only outdoors and off the paths, once most of the snow has settled. */

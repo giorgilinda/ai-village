@@ -580,7 +580,7 @@ const base: VillageBase = {
     giveUpMs: 60000,
     near: 44,
     // Now and then a stroll ends in another director's house.
-    visit: { chance: 0.25, stay: { min: 8000, max: 20000 }, most: 2 },
+    visit: { chance: 0.25, stay: { min: 8000, max: 20000 }, most: 2, paperChance: 0.5 },
   },
   strings,
 };

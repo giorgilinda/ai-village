@@ -35,7 +35,13 @@ export interface WanderConfig {
    * stays there, and how many visitors a house takes at once. Without it, directors go only into their own house unless
    * called.
    */
-  visit?: { chance: number; stay: Range; most: number };
+  visit?: {
+    chance: number;
+    stay: Range;
+    most: number;
+    /** How likely a visitor to a house with newspapers is to read one there, from 0 to 1. */
+    paperChance?: number;
+  };
 }
 
 /**
@@ -62,6 +68,8 @@ export interface DirectorState extends Point {
   stroll: Point | null;
   /** The house they are dropping in on, and the place in its room they make for. */
   visit: Visit | null;
+  /** On this visit they read the newspaper, should the house have any and they a seat. */
+  paper?: boolean;
   /** The places they are walking through, next first. */
   route: readonly Point[];
   /** Milliseconds before the route may be worked out again. */
@@ -369,7 +377,9 @@ function arrived(wander: WanderConfig, director: DirectorState): DirectorState {
       // A visitor sits down, or stands there, and stays a while.
       if (director.visit) {
         const { at, facing } = director.visit.spot;
-        return { ...director, ...at, facing, doing: 'resting', ms: between(wander.visit!.stay, random()), legs: director.legs - 1, route: [], seed };
+        const ms = between(wander.visit!.stay, random());
+        const paper = random() < (wander.visit!.paperChance ?? 0);
+        return { ...director, ...at, facing, doing: 'resting', ms, paper, legs: director.legs - 1, route: [], seed };
       }
       return { ...director, doing: 'resting', ms: between(wander.rest, random()), legs: director.legs - 1, stroll: null, route: [], seed };
   }

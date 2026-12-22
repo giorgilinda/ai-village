@@ -155,6 +155,6 @@ export function dyePixels(pixels: Uint8ClampedArray, prop: Prop, dye: Dye): void
 const THUMB = '#e2b28c';
 
 /** Gives that thumb the holder's skin colour. */
-export function skinPixels(pixels: Uint8ClampedArray, skin: string): void {
-  swapColours(pixels, [[THUMB, skin]]);
+export function skinPixels(pixels: Uint8ClampedArray, skin: string, thumb = THUMB): void {
+  swapColours(pixels, [[thumb, skin]]);
 }
