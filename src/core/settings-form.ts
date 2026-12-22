@@ -102,8 +102,11 @@ export function writeField(settings: VillageSettings, field: string, value: stri
       return { ...settings, player: { ...settings.player, name: value } };
     case 'follower':
       return { ...settings, follower: { ...settings.follower, name: value } };
-    case 'weather':
-      return { ...settings, weather: { ...settings.weather, [a]: value } };
+    case 'weather': {
+      const { fromLocation: _, ...chosen } = settings.weather;
+      // A typed city is the player's choice.
+      return { ...settings, weather: { ...(a === 'city' ? chosen : settings.weather), [a]: value } };
+    }
     case 'language':
       return { ...settings, language: value as VillageSettings['language'] };
     case 'joystick':

@@ -8,8 +8,8 @@ export interface NewspaperPanelOptions {
   panel: HTMLElement;
   text: (key: string) => string;
   language: Language;
-  /** The chosen city as typed, for the masthead when there is no news to name it. */
-  city: string;
+  /** The village's city, for the masthead when there is no news to name it. */
+  city: () => string;
   /** The close button has been pressed. */
   close: () => void;
 }
@@ -60,7 +60,7 @@ export function createNewspaperPanel({ panel, text, language, city, close }: New
     written = news;
     const issue = news && news !== 'unavailable' ? news : null;
     setText(closeButton, text('chat.close'));
-    setText(masthead, text('newspaper.title').replace('{city}', issue?.city ?? city));
+    setText(masthead, text('newspaper.title').replace('{city}', issue?.city ?? city()));
     setText(dateline, new Date().toLocaleDateString(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
     setText(status, news === null ? text('newspaper.loading') : news === 'unavailable' ? NO_NEWSPAPER.text[language] : '');
     status.hidden = !status.textContent;

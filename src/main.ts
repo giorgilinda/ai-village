@@ -5,13 +5,14 @@ import { passageSource, READING_MINUTES } from './core/books';
 import { cinemaSource } from './core/cinemas';
 import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
+import { cityOfVillage } from './core/location';
 import { newsSource } from './core/news';
 import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
 import { SILENT_RADIO } from './core/radio-talk';
 import { createVillage } from './core/village';
 import { playlistIdFrom } from './core/youtube';
-import { CALM_CONDITIONS, fetchWeather, type Conditions, type Weather } from './core/weather';
+import { CALM_CONDITIONS, fetchWeather, type Conditions, type Coordinates, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
@@ -39,6 +40,8 @@ const settings = settingsStore(() => window.localStorage, defaultSettings);
 const saved = settings.load();
 const villageConfig = villageConfigFrom(saved, () => tried, () => radio?.news() ?? SILENT_RADIO);
 joystick.dataset.side = saved.joystick;
+/** The village's city as far as it is known. */
+let cityName = saved.weather.city;
 
 const initial = createVillage(villageConfig, languages.load(), Math.floor(Math.random() * 2 ** 32));
 const { language } = initial;
@@ -47,7 +50,7 @@ document.documentElement.lang = language;
 createSettingsPanel({
   panel: document.getElementById('settings')!,
   opener: document.getElementById('settings-open')!,
-  saved,
+  saved: () => ({ ...saved, weather: { ...saved.weather, city: cityName } }),
   language,
   text: (key) => villageConfig.strings[language][key] ?? key,
   apply: (next) => {
@@ -61,7 +64,6 @@ createSettingsPanel({
     window.location.reload();
   },
 });
-const weather = fetchWeather((url) => fetch(url).then((response) => response.json()), saved.weather);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const nextQuestion = quizSource((url) => fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).then((response) => response.json()), {
   now: Date.now,
@@ -75,21 +77,43 @@ const getJsonWithin = (ms: number) => (url: string): Promise<unknown> =>
     return response.json();
   });
 const getJson = getJsonWithin(REQUEST_TIMEOUT_MS);
-const films = filmSource(getJson, saved.weather.city);
-const filmDetails = detailsSource(getJson, saved.weather.city);
-const cinemas = cinemaSource(getJson, saved.weather.city, () => window.localStorage, wait);
+/** Where the player is, or null when the browser has no location or may not say. */
+const position = (): Promise<Coordinates | null> =>
+  new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    // A position of a few minutes ago is near enough for a city.
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude } }) => resolve({ latitude, longitude }),
+      () => resolve(null),
+      { maximumAge: 10 * 60_000 },
+    );
+  });
+// The player's city can take a while, so whatever needs it waits for it, and the village does not.
+const cityFound = cityOfVillage(saved.weather, { position, getJson, language, wait });
+void cityFound.then((name) => {
+  cityName = name;
+});
+const weather = cityFound.then((name) =>
+  fetchWeather((url) => fetch(url).then((response) => response.json()), { ...saved.weather, city: name }),
+);
+const sources = cityFound.then((name) => ({
+  films: filmSource(getJson, name),
+  filmDetails: detailsSource(getJson, name),
+  cinemas: cinemaSource(getJson, name, () => window.localStorage, wait),
+  news: newsSource(getJson, name),
+}));
+const films = () => sources.then((source) => source.films(language));
 const showCinemas = createCinemasPanel({
   panel: document.getElementById('cinemas')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   close: () => scene.send({ type: 'closeCinemas' }),
 });
 const passages = passageSource(getJson);
-const news = newsSource(getJson, saved.weather.city);
 const showNewspaper = createNewspaperPanel({
   panel: document.getElementById('newspaper')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
-  city: saved.weather.city,
+  city: () => cityName,
   close: () => scene.send({ type: 'closeNewspaper' }),
 });
 const showReading = createReadingPanel({
@@ -126,7 +150,7 @@ const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
-  city: saved.weather.city,
+  city: () => cityName,
   close: () => scene.send({ type: 'closeFilms' }),
   filter: (filters) => scene.send({ type: 'filterFilms', filters }),
   choose: (id) => scene.send({ type: 'chooseFilm', id }),
@@ -153,7 +177,7 @@ const radio = villageConfig.buildings.some(({ id }) => id === 'radio')
       panel: document.getElementById('radio')!,
       bar: document.getElementById('radio-bar')!,
       video: document.getElementById('youtube')!,
-      city: saved.weather.city,
+      city: cityFound,
       playlist: playlistIdFrom(saved.youtube),
       text: (key) => villageConfig.strings[language][key] ?? key,
     })
@@ -176,23 +200,23 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   openRadio: () => radio?.open(),
   lookUpRadio: () => radio?.lookUpStations(),
   nextQuestion,
-  fetchFilms: () => films(language),
+  fetchFilms: films,
   fetchPassage: passages,
   showReading,
-  fetchNews: () => news(language),
+  fetchNews: () => sources.then((source) => source.news(language)),
   showNewspaper,
   showBookChoice,
   showOrderChoice,
   showBookSearch,
-  fetchCinemas: cinemas,
+  fetchCinemas: () => sources.then((source) => source.cinemas()),
   showCinemas,
-  fetchDetails: (id) => filmDetails(id, language),
+  fetchDetails: (id) => sources.then((source) => source.filmDetails(id, language)),
   // Asked for only when there is somewhere to put the posters. A change of city restarts the village, which asks again.
-  nowShowing: villageConfig.buildings.some(({ posterFrames, interior }) => posterFrames ?? interior?.posterFrames) ? films(language) : Promise.resolve(null),
+  nowShowing: villageConfig.buildings.some(({ posterFrames, interior }) => posterFrames ?? interior?.posterFrames) ? films() : Promise.resolve(null),
   showFilms,
   showProjection,
   weather,
-  city: saved.weather.city,
+  city: () => cityName,
 });
 
 // Two buttons to try each weather and temperature, starting from the real ones.

@@ -1314,7 +1314,7 @@ export const defaultSettings: VillageSettings = {
       director: { name: 'Moka', sheet: 'cafe-director-walk.png', width: 32, height: 48, position: { x: 458, y: 179 }, stays: true, wayOut: { x: 240, y: 179 } },
     },
   ],
-  weather: { city: 'Rome', service: 'met-norway' },
+  weather: { city: 'Rome', service: 'met-norway', fromLocation: true },
   joystick: 'right',
   showNames: true,
   youtube: '',

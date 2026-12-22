@@ -8,8 +8,8 @@ import tmdbLogo from '../assets/tmdb-logo.svg';
 export interface FilmsPanelOptions {
   panel: HTMLElement;
   text: (key: string) => string;
-  /** The chosen city, where showtimes are searched for. */
-  city: string;
+  /** The village's city, where showtimes are searched for. */
+  city: () => string;
   /** For the way dates and scores are written. */
   language: Language;
   /** The close button has been pressed. */
@@ -228,7 +228,7 @@ export function createFilmsPanel({ panel, text, city, language, close, filter, c
     if (film) {
       writeOffer(chosen!);
       writeFacts(film, chosen!);
-      showtimes.href = showtimesUrl(film.title, city, language);
+      showtimes.href = showtimesUrl(film.title, city(), language);
       setText(showtimes, `${text('films.showtimes')} ↗`);
     }
     if (moved) panel.scrollTop = film ? 0 : scrolled;

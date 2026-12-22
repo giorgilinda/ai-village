@@ -2,7 +2,7 @@
 
 import type { Reply } from './chat';
 import type { KeyValueStorage } from './language';
-import { coordinatesFrom, findTown, type Coordinates, type GetJson } from './weather';
+import { metresBetween, coordinatesFrom, findTown, type Coordinates, type GetJson } from './weather';
 
 export interface Cinema {
   name: string;
@@ -85,12 +85,6 @@ function websiteFrom(listed: unknown): string | null {
   // A host has a dot and no spaces; without a scheme it is taken as https.
   const address = /^https?:\/\//i.test(written) ? written : /^[^\s/:]+\.[^\s:]+$/.test(written) ? `https://${written}` : null;
   return address && /^https?:\/\/[^\s/?#.]+\.[^\s/?#]+([/?#]\S*)?$/i.test(address) ? address : null;
-}
-
-/** Flat, which will do over these distances. */
-function metresBetween(a: Coordinates, b: Coordinates): number {
-  const east = (a.longitude - b.longitude) * Math.cos((a.latitude * Math.PI) / 180);
-  return Math.hypot(a.latitude - b.latitude, east) * DEGREE_M;
 }
 
 /** The cinemas among the places found that are near enough to the centre, once each and by name. */

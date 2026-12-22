@@ -135,6 +135,22 @@ describe('parseSettings', () => {
   });
 });
 
+describe('the city in the settings', () => {
+  const following: VillageSettings = { ...defaults, weather: { ...defaults.weather, fromLocation: true } };
+
+  it('is not the player’s choice until one has been saved, whatever was on screen then', () => {
+    const saved = { weather: { city: 'Milano', service: 'open-meteo', fromLocation: true } };
+
+    expect(parseSettings(saved, following).weather).toEqual({ city: 'Rome', service: 'open-meteo', fromLocation: true });
+  });
+
+  it('is kept as the player’s choice when saved as one, or before there was the choice', () => {
+    const saved = { weather: { city: 'Rome', service: 'met-norway' } };
+
+    expect(parseSettings(saved, following).weather).toEqual({ city: 'Rome', service: 'met-norway' });
+  });
+});
+
 describe('settingsStore', () => {
   it('loads the defaults when storage is empty, holds broken JSON, is missing or throws', () => {
     expect(settingsStore(() => storageWith(), defaults).load()).toEqual(defaults);

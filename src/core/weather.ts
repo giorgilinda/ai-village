@@ -76,6 +76,14 @@ export interface Coordinates {
   longitude: number;
 }
 
+const DEGREE_M = 111_000;
+
+/** Flat, which will do over the distances of a city, taken the short way round the world. */
+export function metresBetween(a: Coordinates, b: Coordinates): number {
+  const east = (((a.longitude - b.longitude + 540) % 360) - 180) * Math.cos((a.latitude * Math.PI) / 180);
+  return Math.hypot(a.latitude - b.latitude, east) * DEGREE_M;
+}
+
 /** Fetches a URL and gives back its JSON. Injected, so the core needs no browser. */
 export type GetJson = (url: string) => Promise<unknown>;
 

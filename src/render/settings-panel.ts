@@ -14,8 +14,8 @@ export interface SettingsPanelOptions {
   panel: HTMLElement;
   /** The button that opens the panel. */
   opener: HTMLElement;
-  /** The settings in use, to start editing from. */
-  saved: VillageSettings;
+  /** The settings in use, to start editing from; asked at each opening, as the city may arrive late. */
+  saved: () => VillageSettings;
   /** The language on screen, which the language field starts from. */
   language: Language;
   /** The text for a key, in the language on screen. */
@@ -32,7 +32,7 @@ export interface SettingsPanelOptions {
  */
 export function createSettingsPanel(options: SettingsPanelOptions): void {
   const { panel, opener, saved, language, text, apply, reset } = options;
-  let draft = saved;
+  let draft = saved();
   let errors: SettingsErrors = {};
   opener.setAttribute('aria-label', text('settings.open'));
 
@@ -159,7 +159,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): void {
   };
 
   onPress(opener, () => {
-    draft = { ...saved, language };
+    draft = { ...saved(), language };
     errors = {};
     draw();
     panel.hidden = false;

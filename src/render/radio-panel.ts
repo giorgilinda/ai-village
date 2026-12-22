@@ -14,7 +14,7 @@ export interface RadioPanelOptions {
   /** The YouTube playlist to offer as a second source; with none it is not offered. */
   playlist: string | null;
   /** Whose stations are offered. */
-  city: string;
+  city: Promise<string>;
   text: (key: string) => string;
 }
 
@@ -247,7 +247,7 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
     searching = true;
     // Some browsers play HLS by themselves, and some do not.
     const hls = audio.canPlayType('application/vnd.apple.mpegurl') !== '';
-    void findStations(getJson, city, state.on ? state.station : remembered.station, hls).then((offer) => {
+    void city.then((name) => findStations(getJson, name, state.on ? state.station : remembered.station, hls)).then((offer) => {
       stations = offer.stations;
       offered = offer.offered;
       found = offer.local;

@@ -35,6 +35,22 @@ function errorsOf(changed: VillageSettings) {
   return result.ok ? {} : result.errors;
 }
 
+describe('typing a city', () => {
+  const following: VillageSettings = { ...draft, weather: { ...draft.weather, fromLocation: true } };
+
+  it('makes it the player’s choice, which applying keeps', () => {
+    const result = checkSettings(writeField(following, 'weather.city', 'Oslo'));
+
+    expect(result.ok && result.settings.weather).toEqual({ city: 'Oslo', service: 'met-norway' });
+  });
+
+  it('is not done by changing something else', () => {
+    const result = checkSettings(writeField(following, 'weather.service', 'open-meteo'));
+
+    expect(result.ok && result.settings.weather.fromLocation).toBe(true);
+  });
+});
+
 describe('checkSettings', () => {
   it('accepts good settings unchanged', () => {
     expect(checkSettings(draft)).toEqual({ ok: true, settings: draft });

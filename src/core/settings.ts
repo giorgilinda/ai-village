@@ -76,7 +76,12 @@ export interface VillageSettings {
   follower: { name: string; sheet: ImageName };
   /** The houses there can be, shown or not. Which houses exist, and where, is for the defaults to say. */
   houses: HouseSettings[];
-  weather: { city: string; service: WeatherService };
+  weather: {
+    city: string;
+    service: WeatherService;
+    /** The city is not the player's choice: the village follows where they are, and this one is for when it cannot. */
+    fromLocation?: true;
+  };
   /** Which side of the screen the joystick sits on. */
   joystick: JoystickSide;
   /** Whether tapping a house or a character shows its name for a moment. */
@@ -158,6 +163,15 @@ function readHouses(raw: unknown, defaults: HouseSettings[]): HouseSettings[] {
   return defaults.map((house) => readHouse(stored.find(({ id }) => id === house.id), house));
 }
 
+/** A city saved while following the location is only what was on screen then, so it is not read. */
+function readWeather(raw: unknown, byDefault: VillageSettings['weather']): VillageSettings['weather'] {
+  if (!isRecord(raw)) return byDefault;
+  const service = WEATHER_SERVICES.find((candidate) => candidate === raw.service);
+  if (!service) return byDefault;
+  if (raw.fromLocation === true) return { ...byDefault, service };
+  return text(raw.city) ? { city: raw.city, service } : byDefault;
+}
+
 /** Stored settings over the defaults. Each setting that is missing or broken keeps its default. */
 export function parseSettings(raw: unknown, defaults: VillageSettings): VillageSettings {
   if (!isRecord(raw)) return defaults;
@@ -172,17 +186,12 @@ export function parseSettings(raw: unknown, defaults: VillageSettings): VillageS
     ? { name: raw.follower.name, sheet: raw.follower.sheet }
     : defaults.follower;
 
-  const service = isRecord(raw.weather) ? WEATHER_SERVICES.find((candidate) => candidate === (raw.weather as Raw).service) : undefined;
-  const weather = isRecord(raw.weather) && text(raw.weather.city) && service
-    ? { city: raw.weather.city, service }
-    : defaults.weather;
-
   return {
     language,
     player,
     follower,
     houses: readHouses(raw.houses, defaults.houses),
-    weather,
+    weather: readWeather(raw.weather, defaults.weather),
     joystick: JOYSTICK_SIDES.find((candidate) => candidate === raw.joystick) ?? defaults.joystick,
     showNames: typeof raw.showNames === 'boolean' ? raw.showNames : defaults.showNames,
     youtube: typeof raw.youtube === 'string' && playlistIdFrom(raw.youtube) ? raw.youtube : defaults.youtube,

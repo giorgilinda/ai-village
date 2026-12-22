@@ -227,8 +227,8 @@ export interface Overlays {
   showProjection: (projection: VillageState['projection']) => void;
   /** The weather of the chosen city; never rejects, and is calm when it cannot be known. */
   weather: Promise<Conditions>;
-  /** The chosen city, as the screen of a weather room names it. */
-  city: string;
+  /** The village's city, as the screen of a weather room names it. */
+  city: () => string;
 }
 
 /** Draws the core's state and forwards input to it. Holds no village rules of its own. */
@@ -549,7 +549,7 @@ export class VillageScene extends Phaser.Scene {
 
   /** The big screens tell the forecast in the language of the village. */
   private showScreens(): void {
-    const screen = screenFrom(this.conditions, this.overlays.city, this.state.language);
+    const screen = screenFrom(this.conditions, this.overlays.city(), this.state.language);
     for (const big of this.screens) big.show(screen);
   }
 

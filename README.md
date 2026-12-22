@@ -20,3 +20,8 @@ The library's passages come from Wikisource, or Project Gutenberg's mirror when 
 Wikipedia (Open Library and Google Books as backups) through `api/summaries.ts`, also with no key.
 
 The list of the city's cinemas comes from OpenStreetMap, which the page asks with no key.
+
+Until a city is set in the settings, the village uses the player's, if the browser allows its location. The page rounds
+the position and asks BigDataCloud's free client-side reverse geocoding for the city's name, with no key. Its
+[fair use policy](https://www.bigdatacloud.com/docs/article/fair-use-policy-for-free-client-side-reverse-geocoding-api)
+allows only the current position of the device that calls, so never call it from a server or a script.
