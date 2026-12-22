@@ -651,14 +651,15 @@ const townHallRoom: InteriorConfig = {
   entry: { x: 320, y: 358 },
   exit: { x: 288, y: 368, width: 64, height: 16 },
   walls: [
-    // The back wall, the side walls, the fireplace, and the pots of the plants.
-    { x: 0, y: 0, width: 640, height: 150 },
+    // The back wall down to the floor, the side walls, the hearth stone of the fireplace, and the pots of the plants:
+    // only the foot of each pot, which leaves a way between the table and the pot below it.
+    { x: 0, y: 0, width: 640, height: 166 },
     { x: 0, y: 0, width: 12, height: 384 },
     { x: 628, y: 0, width: 12, height: 384 },
-    { x: 288, y: 150, width: 64, height: 18 },
-    { x: 24, y: 158, width: 34, height: 36 },
-    { x: 582, y: 158, width: 34, height: 36 },
-    { x: 28, y: 330, width: 34, height: 32 },
+    { x: 290, y: 155, width: 60, height: 12 },
+    { x: 27, y: 177, width: 27, height: 16 },
+    { x: 587, y: 177, width: 27, height: 16 },
+    { x: 31, y: 345, width: 27, height: 16 },
   ],
   kit: meetingKit,
   // The two panes in the back wall, inside their frames.

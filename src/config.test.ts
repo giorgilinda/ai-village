@@ -6,7 +6,7 @@ import { DRINKS, ORDERS, SERVING_MS } from './core/drinks';
 import { HANDFULS, handfulImage, SITTING_PHONE } from './core/props';
 import { chimeName, BOWL } from './render/sounds';
 import { routeTo } from './core/route';
-import { areaRect, createVillage, isPaved, radioMakesWay, speakerDistance, step, tileAt, type VillageEvent, type VillageState } from './core/village';
+import { areaRect, createVillage, isPaved, radioMakesWay, speakerDistance, step, tileAt, type Point, type VillageConfig, type VillageEvent, type VillageState } from './core/village';
 
 const villageConfig = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
 
@@ -662,8 +662,8 @@ describe('the music quiz', () => {
 describe('the meeting table of the town hall', () => {
   const village = villageConfigFrom(defaultSettings, () => CALM_CONDITIONS);
   const hall = village.buildings.find(({ id }) => id === 'town-hall')!.interior!;
-  const inHall = (at: { x: number; y: number }): VillageState => {
-    const start = createVillage(village);
+  const inHall = (at: { x: number; y: number }, config = village): VillageState => {
+    const start = createVillage(config);
     return { ...start, place: 'town-hall', player: { ...start.player, ...at }, follower: { ...start.follower, ...hall.entry }, trail: [at] };
   };
   const ticks = (from: VillageState, seconds: number, events: VillageEvent[] = []): VillageState => {
@@ -672,6 +672,48 @@ describe('the meeting table of the town hall', () => {
     return state;
   };
   const callAll: VillageEvent[] = [{ type: 'tapFollower' }, { type: 'prompt', prompt: 'call-all' }];
+
+  /** The village with this many directors having a chair at the table. */
+  const seating = (count: number): VillageConfig => {
+    const director = village.directors.find(({ resident }) => !resident)!;
+    const residents = village.directors.filter(({ resident }) => resident);
+    return { ...village, directors: [...residents, ...Array.from({ length: count }, (_, index) => ({ ...director, id: `director-${index}` }))] };
+  };
+
+  /** Walks the player with the joystick to each point in turn, across and then up or down, checking that they get there. */
+  const walkThrough = (config: VillageConfig, [start, ...rest]: Point[]) => {
+    let state = inHall(start!, config);
+    // A tick this long moves the player two pixels, so that each point is met exactly.
+    const dtMs = 2000 / config.player.speed;
+    for (const to of rest) {
+      for (let tick = 0; tick < 400; tick++) {
+        const dx = to.x - state.player.x;
+        const dy = to.y - state.player.y;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) break;
+        const move = Math.abs(dx) >= 1 ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) };
+        state = step(config, state, [{ type: 'move', ...move }, { type: 'tick', dtMs }]);
+      }
+      expect(state.place).toBe('town-hall');
+      expect({ x: Math.round(state.player.x), y: Math.round(state.player.y) }).toEqual(to);
+    }
+  };
+
+  /** A way round the table, by where the middle of the feet is on each side of it. */
+  const lap = (west: number, east: number, north: number, south: number): Point[] => [
+    { x: west, y: north },
+    { x: east, y: north },
+    { x: east, y: south },
+    { x: west, y: south },
+    { x: west, y: north },
+  ];
+
+  // Two ways round, well apart, so that the joystick has room to stray between them.
+  it.each([0, 6, 14])('lets the player walk all the way round the table with %i directors', (count) => {
+    for (const way of [lap(30, 610, 204, 336), lap(46, 594, 214, 326)]) {
+      walkThrough(seating(count), way);
+      walkThrough(seating(count), [...way].reverse());
+    }
+  });
 
   it('sits the called directors at their seats, facing the table, and keeps them there', () => {
     const state = ticks(inHall(hall.entry), 90, callAll);
