@@ -66,6 +66,9 @@ const strings: VillageConfig['strings'] = {
     'reading.next': 'Altro libro ›',
     'reading.loading': 'Cerco un altro testo…',
     'reading.failed': 'Per ora non riesco ad avere un altro testo.',
+    'newspaper.title': 'La Gazzetta di {city}',
+    'newspaper.loading': 'Il giornale sta arrivando…',
+    'newspaper.credit': 'Titoli da Google News',
     'bookChoice.title': 'Per quanto vuoi leggere?',
     'bookChoice.passages': 'Un passo di un libro',
     'bookChoice.summaries': 'Riassunti di libri',
@@ -237,6 +240,9 @@ const strings: VillageConfig['strings'] = {
     'reading.next': 'Next book ›',
     'reading.loading': 'Finding another text…',
     'reading.failed': 'I cannot get another text just now.',
+    'newspaper.title': 'The {city} Gazette',
+    'newspaper.loading': 'The newspaper is on its way…',
+    'newspaper.credit': 'Headlines from Google News',
     'bookChoice.title': 'How long do you want to read?',
     'bookChoice.passages': 'A passage of a book',
     'bookChoice.summaries': 'Summaries of books',
@@ -977,6 +983,8 @@ const cafeRoom: InteriorConfig = {
   // The window with the awning.
   windows: [{ x: 35, y: 25, width: 135, height: 58 }],
   visitSeats: cafeSeats,
+  // The rack on the wall.
+  newspapers: { x: 186, y: 116, width: 52, height: 40 },
   furniture: [
     { image: 'cafe-counter.png', x: 440, y: 212 },
     // The newspapers, in the rack on the wall.

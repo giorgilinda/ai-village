@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Passage } from './books';
 import { mockReplies } from './chat';
 import { languageStore, type KeyValueStorage } from './language';
+import type { News } from './news';
 import type { TableKit } from './interior';
 import type { Seat } from './interior';
 import { areaRect, createVillage, isPaved, lawnAt, step, tileArea, tileAt, type DirectorConfig, type VillageConfig, type VillageEvent } from './village';
@@ -1177,5 +1178,48 @@ describe('lawnAt', () => {
     expect(lawnAt(lawn, { x: 35, y: 45 })).toBe(false);
     expect(lawnAt(lawn, { x: 85, y: 85 })).toBe(false);
     expect(lawnAt(lawn, { x: 650, y: 650 })).toBe(false);
+  });
+});
+
+describe('the newspaper', () => {
+  // The hall at pixels 600-700 x 600-700, whose room has a pile of newspapers.
+  const cafe: VillageConfig = {
+    ...config,
+    buildings: [{ ...building('hall', 60, 60), interior: { image: 'room.png', size: { width: 400, height: 300 }, door: { x: 30, width: 40 }, entry: { x: 200, y: 250 }, exit: { x: 180, y: 275, width: 40, height: 25 }, walls: [{ x: 0, y: 0, width: 400, height: 100 }], newspapers: { x: 0, y: 0, width: 60, height: 40 } } }],
+    player: { ...config.player, spawn: { x: 650, y: 800 } },
+  };
+  const inside = () => step(cafe, createVillage(cafe), up(2));
+  const pick: VillageEvent = { type: 'pickNewspaper' };
+  const opened = () => step(cafe, inside(), [pick]);
+
+  it('is opened from the pile, with its news still wanted', () => {
+    expect(inside().newspaper).toBeNull();
+    expect(opened().newspaper).toEqual({ news: null });
+  });
+
+  const news: News = { city: 'Roma', headlines: [{ title: 'A Roma nevica', source: 'Il Post', link: 'https://x.example/', published: '2026-12-22T09:00:00.000Z' }] };
+
+  it('shows the news that arrive, or that there are none', () => {
+    expect(step(cafe, opened(), [{ type: 'news', news }]).newspaper).toEqual({ news });
+    expect(step(cafe, opened(), [{ type: 'news', news: null }]).newspaper).toEqual({ news: 'unavailable' });
+  });
+
+  it('is closed, and news that arrive afterwards do not open it again', () => {
+    const closed = step(cafe, opened(), [{ type: 'closeNewspaper' }]);
+
+    expect(closed.newspaper).toBeNull();
+    expect(step(cafe, closed, [{ type: 'news', news }]).newspaper).toBeNull();
+  });
+
+  it('keeps the player still while open, even one who was walking', () => {
+    const walking = step(cafe, inside(), [{ type: 'move', x: 1, y: 0 }, pick]);
+    const later = step(cafe, walking, [{ type: 'tick', dtMs: 500 }, { type: 'move', x: -1, y: 0 }, { type: 'tick', dtMs: 500 }]);
+
+    expect(later.player).toEqual(walking.player);
+  });
+
+  it('is not to be had outdoors, or with the chat open', () => {
+    expect(step(cafe, createVillage(cafe), [pick]).newspaper).toBeNull();
+    expect(step(cafe, inside(), [{ type: 'tapFollower' }, pick]).newspaper).toBeNull();
   });
 });

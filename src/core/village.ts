@@ -3,6 +3,7 @@
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
 import { NO_BOOKS, OPENING_SEARCH } from './book-search';
+import type { News } from './news';
 import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage, type ReadingKind } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
@@ -347,6 +348,11 @@ export type VillageEvent =
   /** The length chosen, in minutes, of the book being picked. */
   | { type: 'readBook'; minutes: number; kind?: ReadingKind }
   | { type: 'closeBookChoice' }
+  /** The pile of newspapers of the room tapped, to read one. */
+  | { type: 'pickNewspaper' }
+  | { type: 'closeNewspaper' }
+  /** The news that were wanted, or null when the newspaper is not available. */
+  | { type: 'news'; news: News | null }
   /** The city's cinemas that were wanted, or null when they could not be had. */
   | { type: 'cinemas'; cinemas: readonly Cinema[] | null }
   | { type: 'closeCinemas' }
@@ -441,6 +447,8 @@ export interface VillageState {
     /** How long the player has been at this stage. */
     ms: number;
   } | null;
+  /** The newspaper open over the village: its news, null while they are still wanted. */
+  newspaper: { news: News | 'unavailable' | null } | null;
   /** The list of the city's cinemas: who was asked for it, and the cinemas, null while they are still wanted. */
   cinemas: { with: string; list: readonly Cinema[] | null } | null;
   /** Chosen at the list, and gone by when a recommendation is asked for. Kept while the list is shut. */
@@ -477,6 +485,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     reading: null,
     choosingBook: false,
     bookSearch: null,
+    newspaper: null,
     cinemas: null,
     filmFilters: {},
     projection: null,
@@ -512,7 +521,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       const movement = limitToUnit(event);
       const steering = movement.x !== 0 || movement.y !== 0;
       // Walking gives up what was being got ready, but not a passage already open, which has to be closed.
-      if (state.reading?.stage === 'open') return state;
+      if (state.reading?.stage === 'open' || state.newspaper) return state;
       return { ...state, movement, reading: steering ? null : state.reading };
     }
     case 'tick':
@@ -555,6 +564,12 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       return withPickedBook(config, state, event.minutes, event.kind);
     case 'closeBookChoice':
       return { ...state, choosingBook: false };
+    case 'pickNewspaper':
+      return roomOf(config, state.place)?.newspapers && !state.chatOpen && !state.reading ? { ...state, movement: { x: 0, y: 0 }, newspaper: { news: null } } : state;
+    case 'closeNewspaper':
+      return { ...state, newspaper: null };
+    case 'news':
+      return state.newspaper ? { ...state, newspaper: { news: event.news ?? 'unavailable' } } : state;
     case 'nextBook':
     case 'previousBook':
     case 'bookLanguage':

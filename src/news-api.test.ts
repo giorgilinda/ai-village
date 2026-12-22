@@ -35,15 +35,15 @@ describe('the news function', () => {
   });
 
   it.each([
-    ['it', 'it', 'IT', 'IT:it'],
-    ['en', 'en-GB', 'GB', 'GB:en'],
-  ])('asks for the last week’s news of the city in %s', async (language, hl, gl, ceid) => {
+    ['it', 'it', 'IT', 'IT:it', 'mostra OR museo OR festa OR concerto OR teatro OR biblioteca OR scuola OR parco'],
+    ['en', 'en-GB', 'GB', 'GB:en', 'exhibition OR museum OR festival OR concert OR theatre OR library OR school OR park'],
+  ])('asks for the last week’s gentle news of the city in %s', async (language, hl, gl, ceid, topics) => {
     const asked = google(feed());
     await ask(`city=Reggio%20Emilia&language=${language}`);
 
     const url = new URL(asked[0]!);
     expect(url.origin + url.pathname).toBe('https://news.google.com/rss/search');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ q: '"Reggio Emilia" when:7d', hl, gl, ceid });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: `"Reggio Emilia" (${topics}) when:7d`, hl, gl, ceid });
   });
 
   it('gives the few Google ranks first, the newest first, none twice', async () => {
@@ -52,6 +52,48 @@ describe('the news function', () => {
     const { headlines } = await (await ask('city=Roma&language=it')).json();
 
     expect(headlines.map(({ title }: { title: string }) => title)).toEqual(['Notizia 5', 'Notizia 4', 'Notizia 3', 'Notizia 2', 'Notizia 1', 'Notizia 0']);
+  });
+
+  it.each([
+    'Uomo ucciso al parco',
+    'Trovata morta in casa',
+    'Violenze davanti alla scuola',
+    'Festa finisce a coltellate',
+    'Mostra sul sesso al museo',
+    'Bomba carta vicino al teatro',
+    'La guerra in una mostra',
+    'Incidente davanti alla biblioteca',
+    'Teenager stabbed near school',
+    'Two dead after concert crash',
+    'Sex offender seen in park',
+    'Gunman shot at festival',
+    'Mostra erotica al museo',
+    'Rissa alla festa di paese',
+    'Ha perso la vita nel parco',
+    'Travolto davanti al teatro',
+    'Furto in biblioteca',
+    'Bullismo a scuola',
+    'Body found in park',
+    'Fight breaks out at concert',
+    'Cannabis seized at school',
+    'Theft from the museum',
+  ])('leaves out a headline not for children: %s', async (title) => {
+    google(feed(item(title, 'Il Post', 'Tue, 22 Dec 2026 09:00:00 GMT'), item('Apre la nuova biblioteca', 'Il Post', 'Mon, 21 Dec 2026 09:00:00 GMT')));
+    const { headlines } = await (await ask('city=Roma&language=it')).json();
+
+    expect(headlines.map((headline: { title: string }) => headline.title)).toEqual(['Apre la nuova biblioteca']);
+  });
+
+  it.each(['Warm welcome for the Sussex museum', 'Explore the armchair exhibition', 'Il sipario sulla mostra delle armonie', 'Diego Sessa dirige il concerto', 'Sanguineti, una mostra', 'A stable home for the library', 'Scampi festival in the park', 'Il maestro Bombino in concerto', 'Robbie Williams in concert'])('keeps a headline that only looks like one: %s', async (title) => {
+    google(feed(item(title, 'Il Post', 'Tue, 22 Dec 2026 09:00:00 GMT')));
+
+    expect((await (await ask('city=Roma&language=it')).json()).headlines).toHaveLength(1);
+  });
+
+  it('does not take the city’s own name for one of those words', async () => {
+    google(feed(item('Killarney library reopens', 'Il Post', 'Tue, 22 Dec 2026 09:00:00 GMT')));
+
+    expect((await (await ask('city=Killarney&language=en')).json()).headlines).toHaveLength(1);
   });
 
   it('cuts the outlet’s name only from the end of a title', async () => {

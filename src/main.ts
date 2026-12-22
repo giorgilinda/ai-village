@@ -5,6 +5,7 @@ import { passageSource, READING_MINUTES } from './core/books';
 import { cinemaSource } from './core/cinemas';
 import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
+import { newsSource } from './core/news';
 import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
 import { SILENT_RADIO } from './core/radio-talk';
@@ -15,6 +16,7 @@ import { createChatPanel } from './render/chat-panel';
 import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
+import { createNewspaperPanel } from './render/newspaper-panel';
 import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
 import { createBookChoice } from './render/book-choice';
@@ -81,6 +83,14 @@ const showCinemas = createCinemasPanel({
   close: () => scene.send({ type: 'closeCinemas' }),
 });
 const passages = passageSource(getJson);
+const news = newsSource(getJson, saved.weather.city);
+const showNewspaper = createNewspaperPanel({
+  panel: document.getElementById('newspaper')!,
+  text: (key) => villageConfig.strings[language][key] ?? key,
+  language,
+  city: saved.weather.city,
+  close: () => scene.send({ type: 'closeNewspaper' }),
+});
 const showReading = createReadingPanel({
   panel: document.getElementById('reading')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
@@ -162,6 +172,8 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   fetchFilms: () => films(language),
   fetchPassage: passages,
   showReading,
+  fetchNews: () => news(language),
+  showNewspaper,
   showBookChoice,
   showBookSearch,
   fetchCinemas: cinemas,

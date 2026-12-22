@@ -198,6 +198,8 @@ export interface InteriorConfig {
   visitSeats?: Seat[];
   /** The places, shelves or furniture, where the player taps to pick a book to read, as areas of the room. */
   bookSpots?: BookSpot[];
+  /** The pile of newspapers, as an area of the room: the player taps it to read one. */
+  newspapers?: Rect;
   /**
    * Where a director who drops in may stand. They may also take their own chair at a meeting table; a room with no
    * table, seats or spots is not visited.

@@ -54,6 +54,7 @@ import { assetUrl } from './asset-url';
 import type { ShowChat } from './chat-panel';
 import type { Cinema } from '../core/cinemas';
 import type { Passage, ReadingKind } from '../core/books';
+import type { News } from '../core/news';
 import type { Film, FilmDetails } from '../core/films';
 import type { Question } from '../core/quiz';
 import { drawGround } from './ground';
@@ -183,6 +184,10 @@ export interface Overlays {
   fetchPassage: (language: Language, minutes: number, kind: ReadingKind, book?: string) => Promise<Passage | null>;
   /** The passage to read, if it is open. */
   showReading: (reading: VillageState['reading']) => void;
+  /** The news of the chosen city are wanted; answers with null when the newspaper is not available. */
+  fetchNews: () => Promise<News | null>;
+  /** The newspaper to show, if it is open. */
+  showNewspaper: (newspaper: VillageState['newspaper']) => void;
   /** The search for books, if it is open. */
   showBookSearch: (search: VillageState['bookSearch']) => void;
   /** Whether the lengths to read a picked book for are on offer. */
@@ -210,6 +215,7 @@ export class VillageScene extends Phaser.Scene {
   private fetchingQuestion = false;
   private fetchingFilms = false;
   private fetchingCinemas = false;
+  private fetchingNews = false;
   /** The length of the passage being fetched, if one is on its way. */
   private fetchingPassage: number | null = null;
   /** The film whose details have been asked for and not yet answered. */
@@ -967,6 +973,11 @@ export class VillageScene extends Phaser.Scene {
       for (const { x, y, width, height, opens } of interior.bookSpots ?? []) {
         this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickBook', ...(opens ? { opens } : {}) }));
       }
+      const { newspapers } = interior;
+      if (newspapers) {
+        const { x, y, width, height } = newspapers;
+        this.add.zone(origin + x, y, width, height).setOrigin(0).setInteractive().on('pointerdown', () => this.send({ type: 'pickNewspaper' }));
+      }
       const { screen, furniture, loops } = interior;
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
       for (const { image, x, y, depth } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(depth ?? y);
@@ -1218,6 +1229,15 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchNews(): void {
+    if (this.fetchingNews || !this.state.newspaper || this.state.newspaper.news) return;
+    this.fetchingNews = true;
+    void this.overlays.fetchNews().then((news) => {
+      this.fetchingNews = false;
+      this.send({ type: 'news', news });
+    });
+  }
+
   private fetchCinemas(): void {
     if (this.fetchingCinemas || !this.state.cinemas || this.state.cinemas.list) return;
     this.fetchingCinemas = true;
@@ -1294,6 +1314,8 @@ export class VillageScene extends Phaser.Scene {
     this.overlays.showBookChoice(this.state.choosingBook);
     this.overlays.showBookSearch(this.state.bookSearch);
     this.fetchPassage();
+    this.overlays.showNewspaper(this.state.newspaper);
+    this.fetchNews();
     this.overlays.showCinemas(this.state.cinemas);
     this.fetchCinemas();
     if (!this.roomsReady) this.overlays.waiting(place !== null);

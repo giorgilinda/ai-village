@@ -295,6 +295,104 @@
       #reading article section footer p {
         margin: 0 0 4px;
       }
+      /* The newspaper: an old printed page, in black and white. */
+      #newspaper {
+        position: fixed;
+        z-index: 2;
+        inset: 0;
+        box-sizing: border-box;
+        padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+        overflow-y: auto;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+        background: #3a3a3a;
+        color: #111;
+        font: 16px/1.45 Georgia, 'Times New Roman', serif;
+      }
+      #newspaper[hidden],
+      #newspaper [hidden] {
+        display: none;
+      }
+      #newspaper > button {
+        position: sticky;
+        top: 0;
+        display: block;
+        min-height: 44px;
+        margin: 0 0 8px auto;
+        padding: 8px 14px;
+        border: 1px solid #111;
+        background: #ececec;
+        font: inherit;
+        color: inherit;
+      }
+      #newspaper article {
+        max-width: 56rem;
+        margin-inline: auto;
+        padding: 16px;
+        background: #ececec;
+      }
+      #newspaper header {
+        text-align: center;
+        border-bottom: 4px double #111;
+      }
+      #newspaper h1 {
+        margin: 0;
+        font-size: clamp(28px, 8vw, 56px);
+        line-height: 1.1;
+        font-variant: small-caps;
+        overflow-wrap: anywhere;
+      }
+      #newspaper header p {
+        margin: 8px 0 0;
+        padding-block: 4px;
+        border-top: 1px solid #111;
+        font-size: 14px;
+        font-style: italic;
+      }
+      /* One column on a phone, more as there is room. */
+      #newspaper article > div {
+        columns: 15rem;
+        column-gap: 28px;
+        column-rule: 1px solid #111;
+        margin-top: 12px;
+      }
+      /* The first story runs across the page. */
+      #newspaper article > div section:first-child {
+        column-span: all;
+        margin-bottom: 12px;
+        text-align: center;
+      }
+      #newspaper article > div section:first-child h2 {
+        font-size: clamp(24px, 5vw, 36px);
+      }
+      #newspaper article section {
+        break-inside: avoid;
+        padding-bottom: 12px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #111;
+      }
+      #newspaper h2 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        line-height: 1.25;
+      }
+      #newspaper h2 a {
+        color: inherit;
+        text-decoration: none;
+      }
+      #newspaper h2 a:hover {
+        text-decoration: underline;
+      }
+      #newspaper section p {
+        margin: 0;
+        font-size: 13px;
+        font-style: italic;
+      }
+      #newspaper footer {
+        margin-top: 12px;
+        font-size: 13px;
+        text-align: center;
+      }
       /* The lengths to read a picked book for: a small card over the room. */
       #book-choice {
         position: fixed;
@@ -1082,6 +1180,7 @@
     <div id="projection" hidden></div>
     <section id="films" role="dialog" aria-labelledby="films-title" hidden></section>
     <section id="reading" role="dialog" aria-labelledby="reading-title" hidden></section>
+    <section id="newspaper" role="dialog" aria-labelledby="newspaper-title" hidden></section>
     <section id="book-search" role="dialog" aria-labelledby="book-search-title" hidden></section>
     <section id="book-choice" role="dialog" aria-labelledby="book-choice-title" hidden></section>
     <section id="cinemas" role="dialog" aria-labelledby="cinemas-title" hidden></section>
