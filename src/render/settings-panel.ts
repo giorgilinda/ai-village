@@ -205,24 +205,25 @@ export function createSettingsPanel(options: SettingsPanelOptions): void {
 
     const form = document.createElement('div');
     form.append(
-      textRow(text('settings.player'), 'player.name', MAX_NAME_LENGTH),
-      textRow(text('settings.follower'), 'follower.name', MAX_NAME_LENGTH),
-      cityRow(),
-      choiceRow(text('settings.service'), 'weather.service', named(WEATHER_SERVICES, (value) => `service.${value}`)),
+      heading('settings.display'),
       choiceRow(text('settings.language'), 'language', LANGUAGES.map((value) => [value, value.toUpperCase()] as const)),
       choiceRow(text('settings.joystick'), 'joystick', named(JOYSTICK_SIDES, (value) => `settings.${value}`)),
+      heading('settings.you'),
+      textRow(text('settings.player'), 'player.name', MAX_NAME_LENGTH),
       tickRow(text('settings.showNames'), 'showNames', false),
-      textRow(text('settings.youtube'), 'youtube', 200),
+      heading('settings.weather'),
+      cityRow(),
+      choiceRow(text('settings.service'), 'weather.service', named(WEATHER_SERVICES, (value) => `service.${value}`)),
+      heading('settings.houses'),
     );
 
-    // Nothing to choose while the town hall is the only house.
-    if (draft.houses.some((house) => !house.alwaysShown)) {
-      form.append(heading('settings.houses'));
-      for (const { id, nameKey, alwaysShown, director } of draft.houses) {
-        form.append(tickRow(`${text('settings.show')}: ${text(nameKey)}`, `house.${id}.shown`, alwaysShown === true));
-        // The town hall has none: its director is the chief of staff, named above.
-        if (director) form.append(textRow(`${text(nameKey)}: ${text('settings.director')}`, `house.${id}.director`, MAX_NAME_LENGTH));
-      }
+    for (const { id, nameKey, alwaysShown, director, decor } of draft.houses) {
+      form.append(tickRow(`${text('settings.show')}: ${text(nameKey)}`, `house.${id}.shown`, alwaysShown === true));
+      // The town hall has none: its director is the chief of staff, the mayor.
+      if (alwaysShown) form.append(textRow(text('settings.follower'), 'follower.name', MAX_NAME_LENGTH));
+      if (director) form.append(textRow(`${text(nameKey)}: ${text('settings.director')}`, `house.${id}.director`, MAX_NAME_LENGTH));
+      // The playlist is the radio's, so it sits with the radio house.
+      if (decor?.radio) form.append(textRow(text('settings.youtube'), 'youtube', 200));
     }
 
     const actions = document.createElement('footer');
