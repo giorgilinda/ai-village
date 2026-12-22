@@ -189,7 +189,6 @@ export function createRadioPanel({ panel, bar, video, playlist, city, text }: Ra
       button.disabled = !state.on;
     }
     barPrevious.hidden = barNext.hidden = state.source !== 'youtube';
-    bar.classList.toggle('songs', state.source === 'youtube');
     setText(shuffle, `🔀 ${text('radio.shuffle')}`);
     shuffle.setAttribute('aria-pressed', String(state.shuffle));
     setText(stationCaption, text('radio.station'));

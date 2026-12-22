@@ -19,6 +19,7 @@ import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
 import { createMoveInput } from './render/move-input';
 import { createNewspaperPanel } from './render/newspaper-panel';
+import { onPress } from './render/on-press';
 import { createOrderChoice } from './render/order-choice';
 import { createProjection } from './render/projection';
 import { createRadioPanel } from './render/radio-panel';
@@ -221,6 +222,14 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   city: () => cityShown,
 });
 
+// The testing aids stay folded away until asked for.
+const testing = document.getElementById('testing')!;
+const testingOpen = document.getElementById('testing-open')!;
+onPress(testingOpen, () => {
+  testing.hidden = !testing.hidden;
+  testingOpen.setAttribute('aria-expanded', String(!testing.hidden));
+});
+
 // Two buttons to try each weather and temperature, starting from the real ones.
 const WEATHER_ICONS: Record<Weather, string> = { sun: '☀️', rain: '🌧️', snow: '❄️' };
 const WEATHER_ORDER: Weather[] = ['sun', 'rain', 'snow'];
@@ -228,8 +237,8 @@ const WEATHER_ORDER: Weather[] = ['sun', 'rain', 'snow'];
 const TEMPERATURE_STEP = 2;
 const TEMPERATURE_START = 10;
 const weatherTry = document.getElementById('weather-try')!;
-const [colder, warmer] = document.querySelectorAll<HTMLButtonElement>('#temperature-try button');
-const temperatureShown = document.querySelector('#temperature-try output')!;
+const [colder, warmer] = document.querySelectorAll<HTMLButtonElement>('#testing [data-step]');
+const temperatureShown = document.querySelector('#testing output')!;
 let tried: Conditions = CALM_CONDITIONS;
 const showLabels = (): void => {
   weatherTry.textContent = WEATHER_ICONS[tried.weather];

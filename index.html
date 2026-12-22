@@ -47,57 +47,63 @@
         /* The height left under the buttons along the top, which the chat must not cover. */
         --below-toggle: calc(100dvh - 60px - env(safe-area-inset-top));
       }
-      #settings-open {
+      /* The controls along the top, together: a bar, and under it the testing aids when asked for. Only they take taps. */
+      #hud {
         position: fixed;
         top: calc(8px + env(safe-area-inset-top));
         left: calc(8px + env(safe-area-inset-left));
-        width: 44px;
-        height: 44px;
-        border: 0;
-        border-radius: 50%;
-        background: #fff;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-        font-size: 22px;
-      }
-      #weather-try,
-      #night-try {
-        position: fixed;
-        top: calc(60px + env(safe-area-inset-top));
-        left: calc(8px + env(safe-area-inset-left));
-        width: 44px;
-        height: 44px;
-        border: 0;
-        border-radius: 50%;
-        background: #fff;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-        font-size: 22px;
-      }
-      #night-try {
-        top: calc(164px + env(safe-area-inset-top));
-      }
-      /* A testing aid: less, the temperature and more. */
-      #temperature-try {
-        position: fixed;
-        top: calc(112px + env(safe-area-inset-top));
-        left: calc(8px + env(safe-area-inset-left));
         display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+        pointer-events: none;
+      }
+      #hud > * {
+        display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        height: 44px;
         border-radius: 22px;
         background: #fff;
         box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-        font-size: 14px;
+        pointer-events: auto;
       }
-      #temperature-try button {
-        width: 36px;
+      #hud > [hidden] {
+        display: none;
+      }
+      #hud button {
+        width: 44px;
         height: 44px;
+        padding: 0;
         border: 0;
         background: none;
+        font-size: 22px;
+        color: #222;
+      }
+      #hud #radio-bar button {
         font-size: 20px;
       }
-      #temperature-try output {
+      /* The spa's choices have the right side. */
+      body:has(#spa:not([hidden])):not(:has(#chat:not([hidden]))) #hud {
+        max-width: calc(100vw - 174px - env(safe-area-inset-left) - env(safe-area-inset-right));
+      }
+      /* So has the radio's card, while it is open: the controls wrap to stay clear of it. */
+      body:has(#radio:not([hidden])):not(:has(#chat:not([hidden]))) #hud {
+        max-width: calc(100vw - 244px - env(safe-area-inset-left) - env(safe-area-inset-right));
+      }
+      /* The temperature stays on one row when the rest wraps. */
+      #testing div {
+        display: flex;
+        align-items: center;
+      }
+      #testing output {
         min-width: 32px;
         text-align: center;
+        font-size: 14px;
+      }
+      #hud #testing [data-step] {
+        width: 36px;
+        font-size: 20px;
       }
       /* Over the chat, the joystick and everything else. */
       #settings {
@@ -845,7 +851,7 @@
         }
       }
       /* Nothing over the film. */
-      body:has(#projection:not([hidden])) :is(#joystick, #settings-open, #weather-try, #night-try, #temperature-try, #spa, #radio, #radio-bar) {
+      body:has(#projection:not([hidden])) :is(#joystick, #hud, #spa, #radio) {
         display: none;
       }
       /* Each cinema is one link, its name and where the link goes. */
@@ -1113,58 +1119,26 @@
       #radio p:empty {
         display: none;
       }
-      /* While walking about: play and volume, along the top beside the settings button, far from the joystick. */
+      /* While walking about: play and volume, in the bar along the top, far from the joystick. */
       #radio-bar {
-        position: fixed;
-        top: calc(8px + env(safe-area-inset-top));
-        left: calc(60px + env(safe-area-inset-left));
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
+        justify-content: center;
         gap: 6px;
-        height: 44px;
-        padding-right: 10px;
-        border-radius: 22px;
-        background: #fff;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
       }
-      #radio-bar[hidden] {
-        display: none;
-      }
-      #radio-bar button {
-        width: 44px;
-        height: 44px;
-        border: 0;
-        background: none;
-        font-size: 20px;
-        color: #222;
-      }
-      #radio-bar input {
-        width: 80px;
-        height: 44px;
-        margin: 0;
-        touch-action: none;
-      }
+      #radio-bar[hidden],
       #radio-bar button[hidden] {
         display: none;
       }
       #radio-bar button:disabled {
         opacity: 0.35;
       }
-      /* With the playlist's buttons, too wide for one row beside the spa's choices: the volume goes under them. */
-      @media (max-width: 500px) {
-        #radio-bar.songs {
-          flex-wrap: wrap;
-          justify-content: center;
-          gap: 0;
-          width: 132px;
-          height: auto;
-          padding: 0;
-          border-radius: 22px;
-        }
-        #radio-bar.songs input {
-          width: 108px;
-          height: 36px;
-        }
+      #radio-bar input {
+        width: 80px;
+        height: 44px;
+        margin: 0 10px 0 0;
+        touch-action: none;
       }
       /* YouTube's player, for its sound only: it is in the page to play, unseen and untouched. */
       #youtube {
@@ -1237,13 +1211,22 @@
   <body>
     <div id="loading" role="status"><span>AI Village</span><div><div></div></div></div>
     <div id="game"></div>
-    <button type="button" id="settings-open">⚙</button>
-    <button type="button" id="weather-try"></button>
-    <button type="button" id="night-try" aria-label="Day or night"></button>
-    <div id="temperature-try">
-      <button type="button" aria-label="Colder">−</button>
-      <output></output>
-      <button type="button" aria-label="Warmer">+</button>
+    <div id="hud">
+      <div>
+        <button type="button" id="settings-open">⚙</button>
+        <button type="button" id="testing-open" aria-label="Testing controls" aria-controls="testing" aria-expanded="false">🌦️</button>
+        <div id="radio-bar" role="group" aria-label="Radio" hidden></div>
+      </div>
+      <!-- Testing aids: the weather, day or night, and the temperature. -->
+      <div id="testing" hidden>
+        <button type="button" id="weather-try"></button>
+        <button type="button" id="night-try" aria-label="Day or night"></button>
+        <div>
+          <button type="button" data-step="colder" aria-label="Colder">−</button>
+          <output></output>
+          <button type="button" data-step="warmer" aria-label="Warmer">+</button>
+        </div>
+      </div>
     </div>
     <section id="chat" role="dialog" aria-labelledby="chat-name" hidden>
       <header><strong id="chat-name"></strong><button type="button"></button></header>
@@ -1261,7 +1244,6 @@
     <section id="cinemas" role="dialog" aria-labelledby="cinemas-title" hidden></section>
     <section id="spa" aria-label="Spa" hidden></section>
     <section id="radio" role="dialog" aria-labelledby="radio-title" hidden></section>
-    <div id="radio-bar" role="group" aria-label="Radio" hidden></div>
     <div id="youtube" aria-hidden="true" inert></div>
     <section id="settings" role="dialog" aria-labelledby="settings-title" hidden></section>
     <div id="joystick"><div></div></div>
