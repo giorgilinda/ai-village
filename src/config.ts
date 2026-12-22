@@ -23,6 +23,8 @@ const strings: VillageConfig['strings'] = {
     'building.library': 'Biblioteca',
     'building.cafe': 'Caffè',
     'prompt.cafe-hello': 'Ciao!',
+    'prompt.cafe-headlines': 'Che notizie ci sono?',
+    'prompt.cafe-newspaper': 'Mi dai il giornale?',
     'prompt.cafe-order': 'Vorrei ordinare',
     'order.title': 'Cosa prendi?',
     'order.hot': 'Caldo',
@@ -210,6 +212,8 @@ const strings: VillageConfig['strings'] = {
     'building.library': 'Library',
     'building.cafe': 'Café',
     'prompt.cafe-hello': 'Hello!',
+    'prompt.cafe-headlines': 'What’s in the news?',
+    'prompt.cafe-newspaper': 'May I have the newspaper?',
     'prompt.cafe-order': 'I would like to order',
     'order.title': 'What will you have?',
     'order.hot': 'Warm',
@@ -1305,8 +1309,8 @@ export const defaultSettings: VillageSettings = {
         lights: [overlay('cafe-house-chimney-steam-6f.png', 20, 40, 6, 135, -32), overlay('cafe-house-cup-steam-4f.png', 12, 14, 5, 165, 127)],
       },
       shown: true,
-      // Behind the counter, which hides the legs. A moka is the pot coffee is made in at home.
-      director: { name: 'Moka', sheet: 'cafe-director-walk.png', width: 32, height: 48, position: { x: 458, y: 179 }, stays: true },
+      // Behind the counter, which hides the legs, and past its left end when called. A moka is the pot coffee is made in at home.
+      director: { name: 'Moka', sheet: 'cafe-director-walk.png', width: 32, height: 48, position: { x: 458, y: 179 }, stays: true, wayOut: { x: 240, y: 179 } },
     },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
@@ -1351,6 +1355,8 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
   const cafe: ChatConfig = {
     prompts: promptsFor(CAFE_QUESTIONS),
     replies: cafeReplies(),
+    headlinesPrompt: 'cafe-headlines',
+    paperPrompt: 'cafe-newspaper',
     orderPrompt: 'cafe-order',
   };
   return applySettings({ ...base, chats: { weather, spa, radio, cinema, library, cafe } }, settings);

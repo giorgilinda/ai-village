@@ -42,6 +42,8 @@ export interface DirectorSettings extends Size {
   seated?: Seated;
   /** See DirectorConfig. */
   stays?: true;
+  /** See DirectorConfig. */
+  wayOut?: Point;
 }
 
 /**

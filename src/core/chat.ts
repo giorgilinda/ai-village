@@ -29,6 +29,10 @@ export interface ChatConfig {
   readPrompts?: Record<string, ReadRequest>;
   /** The id of the prompt that opens the search for books, for a director who has the card catalogue. */
   searchPrompt?: string;
+  /** The id of the prompt that asks for the day's headlines, for a director who tells them. */
+  headlinesPrompt?: string;
+  /** The id of the prompt that asks for the newspaper, for a director who hands it out. */
+  paperPrompt?: string;
   /** The id of the prompt that asks to order, for a director who serves from a menu. */
   orderPrompt?: string;
   /** The id of the prompt that asks for the city's cinemas, for a director who can list them. */

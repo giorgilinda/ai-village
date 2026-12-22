@@ -373,7 +373,7 @@ describe('the cinema house', () => {
       for (const house of visited.keys()) expect(inside.filter(({ place }) => place === house).length).toBeLessThanOrEqual(2);
     }
     const roaming = ['weather', 'spa', 'radio', 'cinema', 'library'];
-    // The café's director never leaves the counter, so they visit nobody, and everybody may visit their house.
+    // The café's director leaves the counter only when called, so they visit nobody, and everybody may visit their house.
     for (const [house, who] of visited) expect([...who].sort()).toEqual(roaming.filter((id) => id !== house).sort());
   }, 30_000);
 
@@ -936,19 +936,108 @@ describe('the café house', () => {
     expect(start.y).toBeLessThan(counter.y);
   }, 30_000);
 
-  it('greets in both languages, is not one Matt can call, and keeps no chair at the town hall', () => {
+  it('greets in both languages, and offers the headlines, the newspaper and the menu', () => {
     expect(moka).toMatchObject({ name: 'Moka', place: 'cafe', sheet: 'cafe-director-walk.png' });
-    const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
-    expect(start.chat!.prompts.map(({ text }) => text)).not.toContain('Call Moka');
-    const called = step(villageConfig, start, [{ type: 'prompt', prompt: 'call-all' }, { type: 'tick', dtMs: 5000 }]);
-    expect(called.directors.find(({ id }) => id === 'cafe')!.doing).toBe('resting');
     for (const language of ['it', 'en'] as const) {
       expect(villageConfig.strings[language]['building.cafe']).toBeTruthy();
-      expect(moka.chat.prompts.map(({ id }) => id)).toEqual(['cafe-hello', 'cafe-order']);
-      expect(villageConfig.strings[language][moka.chat.prompts[0]!.textKey]).toBeTruthy();
+      expect(moka.chat.prompts.map(({ id }) => id)).toEqual(['cafe-hello', 'cafe-headlines', 'cafe-newspaper', 'cafe-order']);
+      for (const { textKey } of moka.chat.prompts) expect(villageConfig.strings[language][textKey], textKey).toBeTruthy();
       expect(moka.chat.replies('cafe-hello').text[language]).toBeTruthy();
     }
   });
+
+  const tick = (state: VillageState, ms: number): VillageState => {
+    for (let done = 0; done < ms; done += 100) state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
+    return state;
+  };
+  const ask = (state: VillageState, prompt: string): VillageState => step(villageConfig, state, [{ type: 'tapDirector', id: 'cafe' }, { type: 'prompt', prompt }]);
+  const theirs = (state: VillageState) => state.directors.find(({ id }) => id === 'cafe')!;
+  const said = (state: VillageState) => state.chat!.messages.at(-1)!.text;
+  const news = {
+    city: 'Roma',
+    headlines: [1, 2, 3, 4].map((n) => ({ title: `Mostra ${n}`, source: `Testata ${n}`, link: `https://example.com/${n}`, published: '2026-12-22T09:00:00.000Z' })),
+  };
+
+  it('tells a few of the day’s headlines, with their outlets and the credit', () => {
+    let state = ask(inside(room.entry), 'cafe-headlines');
+    expect(state.headlinesAskedOf).toBe('cafe');
+    expect(said(state)).toBeTruthy();
+    state = step(villageConfig, state, [{ type: 'headlines', news }]);
+    expect(state.headlinesAskedOf).toBeNull();
+    expect(said(state)).toContain('Roma');
+    expect(said(state)).toContain('Mostra 1 (Testata 1)');
+    expect(said(state)).toContain('Mostra 3 (Testata 3)');
+    expect(said(state)).not.toContain('Mostra 4');
+    expect(state.chat!.credit).toEqual([{ text: 'Headlines from Google News', url: 'https://news.google.com/' }]);
+    // The newspaper is not taken for it.
+    expect(state.newspaper).toBeNull();
+  });
+
+  it('says so when the headlines cannot be had', () => {
+    const state = step(villageConfig, ask(inside(room.entry), 'cafe-headlines'), [{ type: 'headlines', news: null }]);
+    expect(said(state)).toBe('The newspaper is not available.');
+  });
+
+  it('gives the newspaper, which opens for the player', () => {
+    let state = ask(inside(room.entry), 'cafe-newspaper');
+    expect(state.chat).toBeNull();
+    state = step(villageConfig, tick(state, 2000), [{ type: 'news', news }]);
+    expect(state.newspaper).toMatchObject({ stage: 'open', news });
+  });
+
+  it('says the newspaper is not available, when asked for one that cannot be had', () => {
+    const state = step(villageConfig, tick(ask(inside(room.entry), 'cafe-newspaper'), 2000), [{ type: 'news', news: null }]);
+    expect(state.newspaper).toBeNull();
+    expect(state.talkingTo).toBe('cafe');
+    expect(said(state)).toBe('The newspaper is not available.');
+  });
+
+  it('asks the player to the café for the newspaper or an order, when called away from it', () => {
+    for (const prompt of ['cafe-newspaper', 'cafe-order']) {
+      const state = ask(outOfTheWay(1), prompt);
+      expect(state.chat, prompt).not.toBeNull();
+      expect(said(state), prompt).toContain('café');
+      expect(state.newspaper).toBeNull();
+      expect(state.choosingOrder).toBe(false);
+    }
+  });
+
+  const callMoka = (state: VillageState): VillageState =>
+    tick(step(villageConfig, state, [{ type: 'tapFollower' }, { type: 'prompt', prompt: 'call:cafe' }]), villageConfig.wander!.phoneMs);
+
+  it('comes from behind the counter when called, and goes back to it', () => {
+    // In the square, well away from the café.
+    let state = callMoka(createVillage(villageConfig, 'en', 3));
+    for (let ms = 0; ms < 60_000 && theirs(state).doing !== 'waiting'; ms += 100) state = tick(state, 100);
+    expect(theirs(state)).toMatchObject({ doing: 'waiting', place: null });
+
+    state = tick({ ...state, player: { ...state.player, x: 80, y: 80 } }, 120_000);
+    expect(theirs(state)).toMatchObject({ place: 'cafe', ...moka.position, facing: 'down', doing: 'resting' });
+  }, 30_000);
+
+  it('walks round the end of the counter, never through it', () => {
+    let state = callMoka(inside(room.entry));
+    const counter = room.walls.find(({ y, width }) => y === 166 && width === 360)!;
+    let leftmost = moka.position.x;
+    for (let ms = 0; ms < 5_000; ms += 100) {
+      state = tick(state, 100);
+      const { x, y } = theirs(state);
+      leftmost = Math.min(leftmost, x);
+      // Along the back of the counter, and in front of it: it is only got past by its end.
+      if (x > counter.x) expect(y === moka.position.y || y - body.height / 2 >= counter.y + counter.height, `${x},${y}`).toBe(true);
+    }
+    expect(leftmost).toBeLessThan(counter.x);
+    expect(theirs(state).doing).toBe('waiting');
+  });
+
+  it('takes a seat at the meeting table when called to the town hall', () => {
+    const hall = villageConfig.buildings.find(({ id }) => id === 'town-hall')!.interior!;
+    const start = createVillage(villageConfig, 'en', 3);
+    let state: VillageState = { ...start, place: 'town-hall', player: { ...start.player, ...hall.entry }, follower: { ...start.follower, ...hall.entry }, trail: [hall.entry] };
+    state = tick(callMoka(state), 30_000);
+    expect(theirs(state)).toMatchObject({ place: 'town-hall', doing: 'seated' });
+    expect(state.sitting.cafe).toBeDefined();
+  }, 30_000);
 
   it('writes every drink on its menu, and names all it serves in both languages', () => {
     expect(room.menu!.names).toHaveLength(DRINKS.length);

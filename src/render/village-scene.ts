@@ -243,6 +243,7 @@ export class VillageScene extends Phaser.Scene {
   private fetchingFilms = false;
   private fetchingCinemas = false;
   private fetchingNews = false;
+  private fetchingHeadlines = false;
   /** The length of the passage being fetched, if one is on its way. */
   private fetchingPassage: number | null = null;
   /** The film whose details have been asked for and not yet answered. */
@@ -1350,6 +1351,15 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  private fetchHeadlines(): void {
+    if (this.fetchingHeadlines || !this.state.headlinesAskedOf) return;
+    this.fetchingHeadlines = true;
+    void this.overlays.fetchNews().then((news) => {
+      this.fetchingHeadlines = false;
+      this.send({ type: 'headlines', news });
+    });
+  }
+
   private fetchCinemas(): void {
     if (this.fetchingCinemas || !this.state.cinemas || this.state.cinemas.list) return;
     this.fetchingCinemas = true;
@@ -1430,6 +1440,7 @@ export class VillageScene extends Phaser.Scene {
     this.fetchPassage();
     this.overlays.showNewspaper(this.state.newspaper);
     this.fetchNews();
+    this.fetchHeadlines();
     this.overlays.showCinemas(this.state.cinemas);
     this.fetchCinemas();
     if (!this.roomsReady) this.overlays.waiting(place !== null);

@@ -3,14 +3,15 @@
 import { ask, chatView, fill, type ChatConfig, type ChatEntry, type ChatView, type Reply } from './chat';
 import { CINEMAS_FOUND, LOOKING_FOR_CINEMAS, NO_CINEMAS, NONE_IN_TOWN, type Cinema } from './cinemas';
 import { NO_BOOKS, OPENING_SEARCH } from './book-search';
-import type { News } from './news';
+import { NO_NEWSPAPER, type News } from './news';
 import { orderAlong, ORDERS, SERVING_MS, type Order } from './drinks';
-import { OPENING_MENU } from './cafe-talk';
+import { COME_FOR_THE_PAPER, COME_TO_ORDER, HERE_IS_THE_PAPER, LOOKING_FOR_HEADLINES, OPENING_MENU, telling } from './cafe-talk';
 import { LOOKING_FOR_PASSAGE, NO_PASSAGE, PASSAGE_FOUND, READING_MINUTES, type Passage, type ReadingKind } from './books';
 import { FILMS_FOUND, LOOKING_FOR_FILMS, NO_FILMS, NONE_MATCHING, matchingFilms, suggesting, type Film, type FilmDetails, type FilmFilters } from './films';
 import { asked, LOOKING_FOR_QUESTION, NO_QUESTION, QUIZ_CREDIT, verdict, type Question } from './quiz';
 import {
   CALL_ALL,
+  atPost,
   call,
   calledBy,
   callPrompts,
@@ -208,8 +209,10 @@ export interface Seated {
 
 /** A director, who stands at a place or goes about the village. */
 export interface DirectorConfig extends Size {
-  /** One who never leaves the spot they are put at: they do not wander or visit, and cannot be called. */
+  /** One who keeps to the spot they are put at: they do not wander or visit, and leave it only when called. */
   stays?: true;
+  /** For one whose spot is shut in, as behind a counter: where they step out to, in a straight line, and back in from. */
+  wayOut?: Point;
   /** What the player can ask them, and where the replies come from. */
   chat: ChatConfig;
   /** As the player's sheet. */
@@ -362,6 +365,8 @@ export type VillageEvent =
   | { type: 'closeNewspaper' }
   /** The news that were wanted, or null when the newspaper is not available. */
   | { type: 'news'; news: News | null }
+  /** The headlines that were asked for in a chat, or null when the newspaper is not available. */
+  | { type: 'headlines'; news: News | null }
   /** The city's cinemas that were wanted, or null when they could not be had. */
   | { type: 'cinemas'; cinemas: readonly Cinema[] | null }
   | { type: 'closeCinemas' }
@@ -479,7 +484,9 @@ export interface VillageState {
    * The player's copy of the newspaper: its news, null while they are still wanted. It is being unfolded in their
    * hands, then open over the village, and once closed still held, until they walk off. `ms` is the time unfolding.
    */
-  newspaper: { news: News | 'unavailable' | null; stage: 'unfolding' | 'open' | 'lowered'; ms: number } | null;
+  newspaper: { news: News | 'unavailable' | null; stage: 'unfolding' | 'open' | 'lowered'; ms: number; askedOf?: string } | null;
+  /** The director who was asked for the day's headlines, until they are had. */
+  headlinesAskedOf: string | null;
   /** Who has a newspaper in their hands: by director id, 'player' or 'follower'. */
   papers: readonly string[];
   /** The list of the city's cinemas: who was asked for it, and the cinemas, null while they are still wanted. */
@@ -523,6 +530,7 @@ export function createVillage(config: VillageConfig, language = config.defaultLa
     orders: 0,
     served: {},
     newspaper: null,
+    headlinesAskedOf: null,
     papers: [],
     cinemas: null,
     filmFilters: {},
@@ -585,7 +593,7 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
       if (!state.chatOpen) return state;
       return state.talkingTo === FOLLOWER && calledBy(config, event.prompt).length > 0
         ? withCall(config, state, event.prompt)
-        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withSearchPrompt(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withOrderPrompt(config, state, event.prompt) ?? withReply(config, state, event.prompt);
+        : withQuiz(config, state, event.prompt) ?? withListing(config, state, event.prompt) ?? withReading(config, state, event.prompt) ?? withSearchPrompt(config, state, event.prompt) ?? withCinemaListing(config, state, event.prompt) ?? withHeadlinesPrompt(config, state, event.prompt) ?? withPaperPrompt(config, state, event.prompt) ?? withOrderPrompt(config, state, event.prompt) ?? withReply(config, state, event.prompt);
     case 'question':
       return withQuestion(state, event.question);
     case 'films':
@@ -617,7 +625,9 @@ function apply(config: VillageConfig, state: VillageState, event: VillageEvent):
     case 'closeNewspaper':
       return { ...state, newspaper: lower(state.newspaper) };
     case 'news':
-      return state.newspaper ? { ...state, newspaper: { ...state.newspaper, news: event.news ?? 'unavailable' } } : state;
+      return withNews(state, event.news);
+    case 'headlines':
+      return state.headlinesAskedOf ? { ...state, headlinesAskedOf: null, histories: addToTalk(state, state.headlinesAskedOf, { from: 'follower', reply: telling(event.news) }) } : state;
     case 'nextBook':
     case 'previousBook':
     case 'bookLanguage':
@@ -659,9 +669,43 @@ function withNewspaper(config: VillageConfig, state: VillageState): VillageState
   const { place, chatOpen, reading, newspaper: held } = state;
   if (!roomOf(config, place)?.newspapers || chatOpen || reading || held?.stage === 'unfolding') return state;
   const newspaper: VillageState['newspaper'] = held
-    ? { ...held, stage: 'open', news: held.news === 'unavailable' ? null : held.news }
+    ? { news: held.news === 'unavailable' ? null : held.news, stage: 'open', ms: held.ms }
     : { news: null, stage: 'unfolding', ms: 0 };
   return { ...state, movement: { x: 0, y: 0 }, newspaper, choosingOrder: false };
+}
+
+/**
+ * The state with the news that were wanted on the page. A copy asked of a director that cannot be had is not handed
+ * over: they say so instead.
+ */
+function withNews(state: VillageState, news: News | null): VillageState {
+  const { newspaper } = state;
+  if (!newspaper) return state;
+  const { askedOf, stage } = newspaper;
+  if (news || !askedOf || stage === 'lowered') return { ...state, newspaper: { ...newspaper, news: news ?? 'unavailable' } };
+  return { ...state, newspaper: null, chatOpen: true, talkingTo: askedOf, histories: addToTalk(state, askedOf, { from: 'follower', reply: NO_NEWSPAPER }) };
+}
+
+/** The history with what the player asked by a prompt, and what was answered. */
+function answered(config: VillageConfig, state: VillageState, prompt: string, reply: Reply): VillageState['histories'] {
+  const textKey = chatOf(config, state.talkingTo).prompts.find(({ id }) => id === prompt)!.textKey;
+  return addToTalk(state, state.talkingTo, { from: 'player', textKey }, { from: 'follower', reply });
+}
+
+/** The state after asking for the day's headlines; null for any other prompt. */
+function withHeadlinesPrompt(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  if (prompt !== chatOf(config, state.talkingTo).headlinesPrompt) return null;
+  if (state.headlinesAskedOf) return state;
+  return { ...state, headlinesAskedOf: state.talkingTo, histories: answered(config, state, prompt, LOOKING_FOR_HEADLINES) };
+}
+
+/** The state after asking for the newspaper: where there are copies, the chat closes to hand one over; null for any other prompt. */
+function withPaperPrompt(config: VillageConfig, state: VillageState, prompt: string): VillageState | null {
+  const who = state.talkingTo;
+  if (prompt !== chatOf(config, who).paperPrompt) return null;
+  if (!roomOf(config, state.place)?.newspapers) return { ...state, histories: answered(config, state, prompt, COME_FOR_THE_PAPER) };
+  const next = withNewspaper(config, { ...state, chatOpen: false, histories: answered(config, state, prompt, HERE_IS_THE_PAPER) });
+  return next.newspaper ? { ...next, newspaper: { ...next.newspaper, askedOf: who } } : next;
 }
 
 /** The state with the menu open, after it was tapped or asked for. */
@@ -676,9 +720,8 @@ function withOrderPrompt(config: VillageConfig, state: VillageState, prompt: str
   const who = state.talkingTo;
   const chat = chatOf(config, who);
   if (prompt !== chat.orderPrompt) return null;
-  const textKey = chat.prompts.find(({ id }) => id === prompt)!.textKey;
-  const asked = { ...state, chatOpen: false, histories: addToTalk(state, who, { from: 'player', textKey }, { from: 'follower', reply: OPENING_MENU }) };
-  return withMenu(config, asked);
+  if (!roomOf(config, state.place)?.menu) return { ...state, histories: answered(config, state, prompt, COME_TO_ORDER) };
+  return withMenu(config, { ...state, chatOpen: false, histories: answered(config, state, prompt, OPENING_MENU) });
 }
 
 function withOrder(state: VillageState, item: Order): VillageState {
@@ -766,7 +809,7 @@ function tick(config: VillageConfig, state: VillageState, dtMs: number): Village
   return { ...moved, directors: moveDirectors(config, moved.directors, watchOf(config, moved), dtMs) };
 }
 
-/** What cannot be walked through in a place, and how big it is. Directors who stay put are solid; the others give way. */
+/** What cannot be walked through in a place, and how big it is. Directors who never go about are solid; the others give way. */
 function groundOf(
   config: VillageConfig,
   directors: readonly DirectorState[],
@@ -852,9 +895,9 @@ function tableIn(config: VillageConfig, place: string | null): Meeting | undefin
   return kit && meeting(kit, tableDirectors(config).length);
 }
 
-/** The directors who have a chair at a meeting table: those of the houses who ever leave their post. */
+/** The directors who have a chair at a meeting table: those of the houses. */
 export function tableDirectors(config: VillageConfig): DirectorConfig[] {
-  return config.directors.filter(({ resident, stays }) => !resident && !stays);
+  return config.directors.filter(({ resident }) => !resident);
 }
 
 function seatOf(config: VillageConfig, place: string, director: string): Seat | undefined {
@@ -1146,7 +1189,7 @@ function talkingToName(state: VillageState): string {
 
 /**
  * A director faces the player while they talk, along the longer distance between them. Otherwise one who goes
- * about keeps the way they last walked, and one who stays put faces the front.
+ * about keeps the way they last walked, and one who stays put, or is back at their post, faces the front.
  */
 function facingOf(config: VillageConfig, state: VillageState, director: DirectorState): Facing {
   // One sitting at the table does not turn in their chair.
@@ -1155,7 +1198,7 @@ function facingOf(config: VillageConfig, state: VillageState, director: Director
     // A visitor who has turned to talk turns back.
     const { doing, visit, place } = director;
     if (doing === 'resting' && visit && place === visit.building) return visit.spot.facing;
-    return roams(config, director) ? director.facing : 'down';
+    return roams(config, director) && !(configOf(config, director.id).stays && atPost(config, director)) ? director.facing : 'down';
   }
   return facingToward(director, state.player);
 }
@@ -1200,14 +1243,17 @@ function openChat(config: VillageConfig, state: VillageState): ChatView {
     language: state.language,
     extra: state.talkingTo === FOLLOWER ? callPrompts(config, word) : [],
   });
+  const hasAsked = (prompt: string | undefined): boolean => history.some((entry) => entry.from === 'player' && entry.textKey === `prompt.${prompt}`);
+  if (hasAsked(chat.headlinesPrompt)) {
+    return { ...view, credit: [{ text: word('newspaper.credit'), url: 'https://news.google.com/' }] };
+  }
   if (!chat.quizPrompt) return view;
   const quiz = state.quiz?.with === state.talkingTo ? state.quiz : null;
   // While a question is open, the buttons are its answers; while it is wanted, it cannot be asked for again.
   const prompts = quiz?.question
     ? quiz.question.choices.map((choice, index) => ({ id: `${ANSWER}${index}`, text: choice[state.language] }))
     : view.prompts.filter(({ id }) => !quiz || id !== chat.quizPrompt);
-  const credited = history.some((entry) => entry.from === 'player' && entry.textKey === `prompt.${chat.quizPrompt}`);
-  return { ...view, prompts, ...(credited ? { credit: QUIZ_CREDIT } : {}) };
+  return { ...view, prompts, ...(hasAsked(chat.quizPrompt) ? { credit: QUIZ_CREDIT } : {}) };
 }
 
 /** The ids of the answer buttons start with this, followed by the choice's index. */

@@ -118,9 +118,14 @@ export interface Watch {
 export const CALL = 'call:';
 export const CALL_ALL = 'call-all';
 
-/** Whether a director goes about on their own: they have a house to go home to, do not stay at their post, and the village lets them. */
-export function roams(config: VillageConfig, director: Pick<DirectorState, 'id' | 'home'>): boolean {
-  return config.wander !== undefined && director.home !== null && !configOf(config, director.id).stays;
+/** Whether a director ever goes about: they have a house to go home to, and the village lets them. */
+export function roams(config: VillageConfig, director: Pick<DirectorState, 'home'>): boolean {
+  return config.wander !== undefined && director.home !== null;
+}
+
+/** Whether a director is where they were put, in their own place. */
+export function atPost(config: VillageConfig, director: DirectorState): boolean {
+  return director.place === director.home && distance(director, configOf(config, director.id).position) <= THERE;
 }
 
 export function startDirectors(config: VillageConfig, seed: number): DirectorState[] {
@@ -146,9 +151,9 @@ export function startDirectors(config: VillageConfig, seed: number): DirectorSta
   });
 }
 
-/** The directors who can be called, by id: those who go about on their own. */
+/** The directors who can be called, by id: those who have a house. */
 export function callable(config: VillageConfig): string[] {
-  return config.wander ? config.directors.filter(({ place, stays }) => place !== undefined && !stays).map(({ id }) => id) : [];
+  return config.wander ? config.directors.filter(({ place }) => place !== undefined).map(({ id }) => id) : [];
 }
 
 /** The prompts that call directors, for the chat with the chief of staff. */
@@ -206,12 +211,14 @@ function strollAgain(wander: WanderConfig, director: DirectorState): DirectorSta
   };
 }
 
-/** Moves the directors who go about on their own. */
+/** Moves the directors who go about. */
 export function moveDirectors(config: VillageConfig, directors: readonly DirectorState[], watch: Watch, dtMs: number): DirectorState[] {
   const { wander } = config;
   if (!wander) return [...directors];
   return directors.map((director) => {
     if (!roams(config, director)) return director;
+    // One who stays at their post has nothing to do there until they are called.
+    if (configOf(config, director.id).stays && director.doing === 'resting' && atPost(config, director)) return director;
     const moved = act(config, wander, director, watch, dtMs);
     return givesWay(config, moved, watch);
   });
@@ -222,7 +229,7 @@ function act(config: VillageConfig, wander: WanderConfig, director: DirectorStat
   const one = { ...director, replanMs };
   switch (one.doing) {
     case 'resting':
-      return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : rested(wander, one, watch.places);
+      return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : rested(config, wander, one, watch.places);
     case 'waiting':
       return one.ms - dtMs > 0 ? { ...one, ms: one.ms - dtMs } : strollAgain(wander, one);
     case 'coming':
@@ -258,9 +265,11 @@ function anotherPlace(config: VillageConfig, director: DirectorState, visit: Vis
 }
 
 /** What follows a rest: another stroll or a visit, or the way home, or a first stroll from home. */
-function rested(wander: WanderConfig, director: DirectorState, places: Places): DirectorState {
+function rested(config: VillageConfig, wander: WanderConfig, director: DirectorState, places: Places): DirectorState {
   const random = randoms(director.seed);
   const seed = nextSeed(random);
+  // One who stays at their post only ever goes back to it.
+  if (configOf(config, director.id).stays) return { ...director, doing: 'homing', visit: null, route: [], seed };
   if (director.legs === 0 && director.place !== director.home) return { ...director, doing: 'homing', visit: null, route: [], seed };
   const legs = director.legs > 0 ? director.legs : Math.round(between(wander.outings, random()));
   return { ...director, doing: 'strolling', legs, stroll: null, visit: visitFor(wander, director, places, random), route: [], seed };
@@ -440,8 +449,26 @@ function walk(
   return { director: walked, arrived: distance(walked, to) <= Math.max(within, THERE), blocked };
 }
 
-/** The way for a director to a place in the room or village they are in, round the player; none when there is none. */
+/**
+ * The way for a director to a place in the room or village they are in; none when there is none. One whose post is shut
+ * in, as behind a counter, goes straight between it and their way out, and from there as anyone does.
+ */
 function wayTo(config: VillageConfig, director: DirectorState, to: Point, watch: Watch): Point[] | null {
+  const { position: post, wayOut } = configOf(config, director.id);
+  if (!wayOut || director.place !== director.home) return wayRound(config, director, to, watch);
+  const shutIn = ({ x, y }: Point) => Math.abs(y - post.y) <= THERE && x >= Math.min(post.x, wayOut.x) && x <= Math.max(post.x, wayOut.x);
+  if (shutIn(director)) {
+    if (shutIn(to)) return [to];
+    const onward = wayRound(config, { ...director, ...wayOut }, to, watch);
+    return onward && [wayOut, ...onward];
+  }
+  if (!shutIn(to)) return wayRound(config, director, to, watch);
+  const back = wayRound(config, director, wayOut, watch);
+  return back && [...back, to];
+}
+
+/** The way over open floor, round the player. */
+function wayRound(config: VillageConfig, director: DirectorState, to: Point, watch: Watch): Point[] | null {
   const { places } = watch;
   const { walls, size } = places.ground(director.place);
   const through = (solid: readonly Rect[]) => routeTo(bodyOf(config, director), director, to, solid, size, places.tile);
