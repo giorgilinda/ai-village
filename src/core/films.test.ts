@@ -16,7 +16,7 @@ describe('the films showing', () => {
     ];
     expect(await filmSource(answers({ films }, asked), 'Lyon')('it')).toEqual(films);
     expect(asked[0]).toContain('name=Lyon');
-    expect(asked[1]).toBe('/api/films?country=FR&language=it');
+    expect(asked.at(-1)).toBe('/api/films?country=FR&language=it');
   });
 
   it.each([{ films: [] }, {}, null, { films: [{ poster: null }] }])('are not to be had from the answer %j', async (answer) => {
@@ -45,7 +45,7 @@ describe('the details of a film', () => {
   it('are asked for by the film, in the country of the chosen city and the chosen language', async () => {
     const asked: string[] = [];
     expect(await detailsSource(answers(details, asked), 'Lyon')(42, 'it')).toEqual(details);
-    expect(asked[1]).toBe('/api/films?film=42&country=FR&language=it');
+    expect(asked.at(-1)).toBe('/api/films?film=42&country=FR&language=it');
   });
 
   it('are not to be had from a strange answer, or when a request fails', async () => {

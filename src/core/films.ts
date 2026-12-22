@@ -2,7 +2,7 @@
 // what the cinema director says about them.
 
 import type { Reply } from './chat';
-import { geocodingUrl, type GetJson } from './weather';
+import { findTown, type GetJson } from './weather';
 import type { Language, Rect, Size } from './village';
 
 export interface Film {
@@ -98,8 +98,7 @@ const onlyStrings = (values: unknown): string[] => (Array.isArray(values) ? valu
 
 /** The country of a city, as two letters, or none if the city is not known. */
 async function countryOf(getJson: GetJson, city: string): Promise<string | null> {
-  const geocoding = (await getJson(geocodingUrl(city))) as { results?: { country_code?: unknown }[] };
-  const country = geocoding.results?.[0]?.country_code;
+  const country = (await findTown(getJson, city))?.country_code;
   return typeof country === 'string' ? country : null;
 }
 

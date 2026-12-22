@@ -52,7 +52,7 @@ describe('the stations around the city', () => {
       return answers([raw('a')])(url);
     };
     expect((await findStations(getJson, 'Rome', null, true)).stations).toEqual([station('a')]);
-    expect(asked).toHaveLength(3);
+    expect(asked.filter((url) => !url.includes('geocoding'))).toHaveLength(2);
   });
 });
 

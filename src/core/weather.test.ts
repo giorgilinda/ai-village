@@ -101,7 +101,7 @@ describe('skyFrom', () => {
 
 describe('addresses', () => {
   it('escapes the city', () => {
-    expect(geocodingUrl('São Paulo & co')).toContain('name=S%C3%A3o%20Paulo%20%26%20co');
+    expect(geocodingUrl('São Paulo & co', 'it')).toContain('name=S%C3%A3o%20Paulo%20%26%20co');
   });
 
   it('asks each service in its own way, with no key', () => {
@@ -112,15 +112,14 @@ describe('addresses', () => {
 });
 
 describe('coordinatesFrom', () => {
-  it('takes the first result', () => {
-    expect(coordinatesFrom(rome)).toEqual({ latitude: 41.89, longitude: 12.48 });
+  it('takes the place’s latitude and longitude', () => {
+    expect(coordinatesFrom(rome.results[0])).toEqual({ latitude: 41.89, longitude: 12.48 });
   });
 
   it('finds nothing for an unknown city or odd data', () => {
+    expect(coordinatesFrom(undefined)).toBeUndefined();
     expect(coordinatesFrom({})).toBeUndefined();
-    expect(coordinatesFrom({ results: [] })).toBeUndefined();
-    expect(coordinatesFrom({ results: [{ latitude: '1' }] })).toBeUndefined();
-    expect(coordinatesFrom(null)).toBeUndefined();
+    expect(coordinatesFrom({ latitude: '1' })).toBeUndefined();
   });
 });
 
@@ -284,5 +283,18 @@ describe('sunFrom', () => {
     const sun = sunFrom('met-norway', {}, here, Date.UTC(2026, 11, 17, 21))!;
     expect(sun.sunset - sun.sunrise).toBeGreaterThan(7 * 3_600_000);
     expect(sun.sunset - sun.sunrise).toBeLessThan(10 * 3_600_000);
+  });
+});
+
+describe('the town meant by the city setting', () => {
+  it('is the biggest of that name in either language, not a country or a hamlet', async () => {
+    const found = {
+      it: [{ name: 'Roma', feature_code: 'PPLC', population: 2000000, latitude: 41.89, longitude: 12.51 }],
+      en: [{ name: 'Romania', feature_code: 'PCLI', population: 19000000, latitude: 46, longitude: 25 }, { name: 'Roma', feature_code: 'PPLA2', population: 3000, latitude: 47.8, longitude: 26.6 }],
+    };
+    const asked: string[] = [];
+    await fetchWeather(async (url) => (asked.push(url), url.includes('geocoding') ? { results: found[new URL(url).searchParams.get('language') as 'it' | 'en'] } : {}), { city: 'Roma', service: 'met-norway' });
+
+    expect(asked.at(-1)).toContain('lat=41.8900&lon=12.5100');
   });
 });

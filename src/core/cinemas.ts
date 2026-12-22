@@ -2,7 +2,7 @@
 
 import type { Reply } from './chat';
 import type { KeyValueStorage } from './language';
-import { coordinatesFrom, geocodingUrl, type Coordinates, type GetJson } from './weather';
+import { coordinatesFrom, findTown, type Coordinates, type GetJson } from './weather';
 
 export interface Cinema {
   name: string;
@@ -123,7 +123,7 @@ export function cinemasFrom(places: readonly unknown[], city: string, centre: Co
  */
 async function lookUp(getJson: GetJson, city: string, wait: Wait): Promise<Cinema[] | null> {
   try {
-    const centre = coordinatesFrom(await getJson(geocodingUrl(city)));
+    const centre = coordinatesFrom(await findTown(getJson, city));
     if (!centre) return null;
     const places: unknown[] = [];
     for (const [index, quarter] of quarters(boxAround(centre)).entries()) {

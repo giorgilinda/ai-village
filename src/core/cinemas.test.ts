@@ -29,7 +29,7 @@ describe('the cinemas of the chosen city', () => {
     const waits: number[] = [];
     expect(await cinemaSource(answering(found, asked), 'Lyon', () => null, async (ms) => void waits.push(ms))()).toEqual([lumiere]);
     expect(asked[0]).toContain('name=Lyon');
-    const urls = asked.slice(1).map((url) => new URL(url));
+    const urls = asked.filter((url) => !url.includes('geocoding')).map((url) => new URL(url));
     expect(urls.map((url) => url.searchParams.get('viewbox'))).toEqual([
       '4.72089,45.65991,4.85000,45.75000',
       '4.85000,45.65991,4.97911,45.75000',

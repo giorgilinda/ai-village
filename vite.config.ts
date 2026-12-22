@@ -3,10 +3,11 @@ import { losslessCompressPng } from '@napi-rs/image';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { GET as books } from './api/books.ts';
 import { GET as films } from './api/films.ts';
+import { GET as news } from './api/news.ts';
 import { GET as search } from './api/search.ts';
 import { GET as summaries } from './api/summaries.ts';
 
-const FUNCTIONS = { '/api/films': films, '/api/books': books, '/api/summaries': summaries, '/api/search': search };
+const FUNCTIONS = { '/api/films': films, '/api/books': books, '/api/summaries': summaries, '/api/search': search, '/api/news': news };
 
 /** In development the server functions, which Vercel runs when deployed, are answered by the dev server. */
 const localFunctions = (): Plugin => ({

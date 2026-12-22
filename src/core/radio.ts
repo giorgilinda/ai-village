@@ -2,7 +2,7 @@
 // itself is the renderer's.
 
 import type { KeyValueStorage } from './language';
-import { coordinatesFrom, geocodingUrl, type GetJson } from './weather';
+import { coordinatesFrom, findTown, type GetJson } from './weather';
 
 export interface Station {
   name: string;
@@ -66,7 +66,7 @@ export function stationsFrom(answer: unknown, hls: boolean): Station[] {
 
 async function lookUp(getJson: GetJson, city: string, hls: boolean): Promise<Station[]> {
   try {
-    const coordinates = coordinatesFrom(await getJson(geocodingUrl(city)));
+    const coordinates = coordinatesFrom(await findTown(getJson, city));
     if (!coordinates) return [];
     for (const server of SERVERS) {
       try {

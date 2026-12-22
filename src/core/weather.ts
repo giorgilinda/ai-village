@@ -1,5 +1,6 @@
 import type { VillageSettings } from './settings';
 import { polarDayAt, sunAt } from './sun';
+import { LANGUAGES, type Language } from './village';
 
 /** What the village shows. Cloud and fog count as sun: the village stays calm. */
 export type Weather = 'sun' | 'rain' | 'snow';
@@ -90,9 +91,34 @@ function dig(value: unknown, ...path: (string | number)[]): unknown {
 /** Where MET Norway keeps the first entry of its series, which is now. */
 const MET_NOW = ['properties', 'timeseries', 0, 'data'];
 
-/** Free and keyless; it turns a city name into coordinates for both services. */
-export function geocodingUrl(city: string): string {
-  return `https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`;
+/** Free and keyless; it turns a city name into places, the name being looked up in that language. */
+export function geocodingUrl(city: string, language: Language): string {
+  return `https://geocoding-api.open-meteo.com/v1/search?count=10&name=${encodeURIComponent(city)}&language=${language}`;
+}
+
+/** A place as the geocoder gives it. */
+export interface Place {
+  id?: unknown;
+  name?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
+  country_code?: unknown;
+  feature_code?: unknown;
+  population?: unknown;
+}
+
+const isTown = ({ feature_code }: Place): boolean => String(feature_code).startsWith('PPL');
+
+/**
+ * The place meant by the city in the settings. Its name is looked up in every language the village speaks, as the
+ * geocoder finds Romania for Roma in English; the biggest town found is taken to be the one meant, and without any
+ * town, the first place found.
+ */
+export async function findTown(getJson: GetJson, city: string): Promise<Place | undefined> {
+  const answers = await Promise.all(LANGUAGES.map((language) => getJson(geocodingUrl(city, language))));
+  const places = answers.flatMap((answer) => (answer as { results?: Place[] } | null)?.results ?? []);
+  const towns = places.filter(isTown).sort((a, b) => (Number(b.population) || 0) - (Number(a.population) || 0));
+  return towns[0] ?? places[0];
 }
 
 export function forecastUrl(service: VillageSettings['weather']['service'], { latitude, longitude }: Coordinates): string {
@@ -102,9 +128,8 @@ export function forecastUrl(service: VillageSettings['weather']['service'], { la
     : `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=weather_code,is_day,temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset&forecast_days=${DAYS_AHEAD}&timezone=auto`;
 }
 
-export function coordinatesFrom(geocoding: unknown): Coordinates | undefined {
-  const latitude = dig(geocoding, 'results', 0, 'latitude');
-  const longitude = dig(geocoding, 'results', 0, 'longitude');
+export function coordinatesFrom(place: Place | undefined): Coordinates | undefined {
+  const { latitude, longitude } = place ?? {};
   return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
 }
 
@@ -252,7 +277,7 @@ export function daysFrom(service: VillageSettings['weather']['service'], forecas
 /** The city's weather now. Anything that goes wrong gives the calm default, so the village keeps working. */
 export async function fetchWeather(getJson: GetJson, { city, service }: VillageSettings['weather'], now: () => number = Date.now): Promise<Conditions> {
   try {
-    const coordinates = coordinatesFrom(await getJson(geocodingUrl(city)));
+    const coordinates = coordinatesFrom(await findTown(getJson, city));
     if (!coordinates) return CALM_CONDITIONS;
     const forecast = await getJson(forecastUrl(service, coordinates));
     const read = (reading: Reading) => readingFrom(service, forecast, reading);
