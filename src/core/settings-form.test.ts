@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkSettings, readField, writeField } from './settings-form';
+import { checkSettings, keepCity, pickPlace, readField, writeField } from './settings-form';
 import type { VillageSettings } from './settings';
 
 const draft: VillageSettings = {
@@ -38,10 +38,30 @@ function errorsOf(changed: VillageSettings) {
 describe('typing a city', () => {
   const following: VillageSettings = { ...draft, weather: { ...draft.weather, fromLocation: true } };
 
-  it('makes it the player’s choice, which applying keeps', () => {
-    const result = checkSettings(writeField(following, 'weather.city', 'Oslo'));
+  const oslo = { id: 3, name: 'Oslo', countryCode: 'NO', latitude: 59.9, longitude: 10.7 };
 
-    expect(result.ok && result.settings.weather).toEqual({ city: 'Oslo', service: 'met-norway' });
+  it('is refused until a place is picked', () => {
+    expect(errorsOf(writeField(following, 'weather.city', 'Oslo'))).toEqual({ 'weather.city': 'notPicked' });
+  });
+
+  it('is settled by picking a place, which applying keeps whole', () => {
+    const result = checkSettings(pickPlace(writeField(following, 'weather.city', 'Os'), oslo));
+
+    expect(result.ok && result.settings.weather).toEqual({ city: 'Oslo', place: oslo, service: 'met-norway' });
+  });
+
+  it('drops the place picked before', () => {
+    expect(writeField(pickPlace(draft, oslo), 'weather.city', 'Os').weather.place).toBeUndefined();
+  });
+
+  it('leaves a city saved as free text to be applied as it is', () => {
+    expect(checkSettings(writeField(draft, 'weather.service', 'open-meteo')).ok).toBe(true);
+  });
+
+  it('is undone when the search fails, the city staying what it was', () => {
+    const changed = writeField(writeField(following, 'weather.service', 'open-meteo'), 'weather.city', 'Os');
+
+    expect(keepCity(changed, following).weather).toEqual({ ...following.weather, service: 'open-meteo' });
   });
 
   it('is not done by changing something else', () => {
@@ -140,7 +160,7 @@ describe('readField and writeField', () => {
     expect(changed.houses[0]).toEqual(draft.houses[0]);
     expect(changed.houses[1]).toMatchObject({ shown: false, director: { name: 'Dj', sheet: 'sky.png' } });
     expect(writeField(draft, 'house.hall.director', 'Dj')).toEqual(draft);
-    expect(writeField(draft, 'weather.city', 'Oslo').weather).toEqual({ city: 'Oslo', service: 'met-norway' });
+    expect(writeField(draft, 'weather.city', 'Oslo').weather).toEqual({ city: 'Oslo', service: 'met-norway', unpicked: true });
   });
 
   it('keeps a value that is not a choice, for checkSettings to refuse', () => {

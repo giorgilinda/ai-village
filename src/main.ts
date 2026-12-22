@@ -7,12 +7,13 @@ import { detailsSource, filmSource } from './core/films';
 import { languageStore } from './core/language';
 import { cityOfVillage } from './core/location';
 import { newsSource } from './core/news';
+import { searchPlaces } from './core/places';
 import { quizSource } from './core/quiz';
 import { settingsStore } from './core/settings';
 import { SILENT_RADIO } from './core/radio-talk';
 import { createVillage } from './core/village';
 import { playlistIdFrom } from './core/youtube';
-import { CALM_CONDITIONS, fetchWeather, type Conditions, type Coordinates, type Weather } from './core/weather';
+import { CALM_CONDITIONS, cityName, fetchWeather, type Conditions, type Coordinates, type Weather } from './core/weather';
 import { createChatPanel } from './render/chat-panel';
 import { createCinemasPanel } from './render/cinemas-panel';
 import { createFilmsPanel } from './render/films-panel';
@@ -41,7 +42,7 @@ const saved = settings.load();
 const villageConfig = villageConfigFrom(saved, () => tried, () => radio?.news() ?? SILENT_RADIO);
 joystick.dataset.side = saved.joystick;
 /** The village's city as far as it is known. */
-let cityName = saved.weather.city;
+let cityShown = saved.weather.city;
 
 const initial = createVillage(villageConfig, languages.load(), Math.floor(Math.random() * 2 ** 32));
 const { language } = initial;
@@ -50,9 +51,10 @@ document.documentElement.lang = language;
 createSettingsPanel({
   panel: document.getElementById('settings')!,
   opener: document.getElementById('settings-open')!,
-  saved: () => ({ ...saved, weather: { ...saved.weather, city: cityName } }),
+  saved: () => ({ ...saved, weather: { ...saved.weather, city: cityShown } }),
   language,
   text: (key) => villageConfig.strings[language][key] ?? key,
+  search: (name) => searchPlaces(getJson, name, language),
   apply: (next) => {
     settings.save(next);
     languages.save(next.language);
@@ -90,17 +92,17 @@ const position = (): Promise<Coordinates | null> =>
   });
 // The player's city can take a while, so whatever needs it waits for it, and the village does not.
 const cityFound = cityOfVillage(saved.weather, { position, getJson, language, wait });
-void cityFound.then((name) => {
-  cityName = name;
+void cityFound.then((city) => {
+  cityShown = cityName(city);
 });
-const weather = cityFound.then((name) =>
-  fetchWeather((url) => fetch(url).then((response) => response.json()), { ...saved.weather, city: name }),
+const weather = cityFound.then((city) =>
+  fetchWeather((url) => fetch(url).then((response) => response.json()), { ...saved.weather, city }),
 );
-const sources = cityFound.then((name) => ({
-  films: filmSource(getJson, name),
-  filmDetails: detailsSource(getJson, name),
-  cinemas: cinemaSource(getJson, name, () => window.localStorage, wait),
-  news: newsSource(getJson, name),
+const sources = cityFound.then((city) => ({
+  films: filmSource(getJson, city),
+  filmDetails: detailsSource(getJson, city),
+  cinemas: cinemaSource(getJson, city, () => window.localStorage, wait),
+  news: newsSource(getJson, city),
 }));
 const films = () => sources.then((source) => source.films(language));
 const showCinemas = createCinemasPanel({
@@ -113,7 +115,7 @@ const showNewspaper = createNewspaperPanel({
   panel: document.getElementById('newspaper')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
-  city: () => cityName,
+  city: () => cityShown,
   close: () => scene.send({ type: 'closeNewspaper' }),
 });
 const showReading = createReadingPanel({
@@ -150,7 +152,7 @@ const showFilms = createFilmsPanel({
   panel: document.getElementById('films')!,
   text: (key) => villageConfig.strings[language][key] ?? key,
   language,
-  city: () => cityName,
+  city: () => cityShown,
   close: () => scene.send({ type: 'closeFilms' }),
   filter: (filters) => scene.send({ type: 'filterFilms', filters }),
   choose: (id) => scene.send({ type: 'chooseFilm', id }),
@@ -216,7 +218,7 @@ const scene: VillageScene = new VillageScene(villageConfig, initial, readMove, {
   showFilms,
   showProjection,
   weather,
-  city: () => cityName,
+  city: () => cityShown,
 });
 
 // Two buttons to try each weather and temperature, starting from the real ones.

@@ -113,9 +113,35 @@ export interface Place {
   country_code?: unknown;
   feature_code?: unknown;
   population?: unknown;
+  country?: unknown;
+  /** The region and, within it, the district. */
+  admin1?: unknown;
+  admin2?: unknown;
 }
 
-const isTown = ({ feature_code }: Place): boolean => String(feature_code).startsWith('PPL');
+/** A place the player picked in the settings, kept whole so that it is never looked for by name again. */
+export interface PickedPlace {
+  /** The geocoder's, by which it gives the name in another language. */
+  id: number;
+  name: string;
+  /** Two letters. */
+  countryCode: string;
+  latitude: number;
+  longitude: number;
+  region?: string;
+  district?: string;
+  country?: string;
+}
+
+/** The village's city: a picked place, or else only a name, as the player's location and old settings give it. */
+export type City = string | PickedPlace;
+
+export const cityName = (city: City): string => (typeof city === 'string' ? city : city.name);
+
+export const isTown = ({ feature_code }: Place): boolean => String(feature_code).startsWith('PPL');
+
+/** Orders places of one name, as the biggest is the one most often meant. */
+export const biggestFirst = (a: Place, b: Place): number => (Number(b.population) || 0) - (Number(a.population) || 0);
 
 /**
  * The place meant by the city in the settings. Its name is looked up in every language the village speaks, as the
@@ -125,8 +151,15 @@ const isTown = ({ feature_code }: Place): boolean => String(feature_code).starts
 export async function findTown(getJson: GetJson, city: string): Promise<Place | undefined> {
   const answers = await Promise.all(LANGUAGES.map((language) => getJson(geocodingUrl(city, language))));
   const places = answers.flatMap((answer) => (answer as { results?: Place[] } | null)?.results ?? []);
-  const towns = places.filter(isTown).sort((a, b) => (Number(b.population) || 0) - (Number(a.population) || 0));
+  const towns = places.filter(isTown).sort(biggestFirst);
   return towns[0] ?? places[0];
+}
+
+/** Where the city is: a picked place says so itself, and a name is looked up. */
+export async function townOf(getJson: GetJson, city: City): Promise<Place | undefined> {
+  if (typeof city === 'string') return findTown(getJson, city);
+  const { id, name, latitude, longitude, countryCode } = city;
+  return { id, name, latitude, longitude, country_code: countryCode };
 }
 
 export function forecastUrl(service: VillageSettings['weather']['service'], { latitude, longitude }: Coordinates): string {
@@ -283,9 +316,9 @@ export function daysFrom(service: VillageSettings['weather']['service'], forecas
 }
 
 /** The city's weather now. Anything that goes wrong gives the calm default, so the village keeps working. */
-export async function fetchWeather(getJson: GetJson, { city, service }: VillageSettings['weather'], now: () => number = Date.now): Promise<Conditions> {
+export async function fetchWeather(getJson: GetJson, { city, service }: { city: City; service: VillageSettings['weather']['service'] }, now: () => number = Date.now): Promise<Conditions> {
   try {
-    const coordinates = coordinatesFrom(await findTown(getJson, city));
+    const coordinates = coordinatesFrom(await townOf(getJson, city));
     if (!coordinates) return CALM_CONDITIONS;
     const forecast = await getJson(forecastUrl(service, coordinates));
     const read = (reading: Reading) => readingFrom(service, forecast, reading);

@@ -4,6 +4,8 @@
 import type { ChatConfig } from './chat';
 import type { InteriorConfig } from './interior';
 import type { PerchSpot } from './perching';
+import { readPlace } from './places';
+import type { PickedPlace } from './weather';
 import type { KeyValueStorage } from './language';
 import { playlistIdFrom } from './youtube';
 import {
@@ -77,7 +79,12 @@ export interface VillageSettings {
   /** The houses there can be, shown or not. Which houses exist, and where, is for the defaults to say. */
   houses: HouseSettings[];
   weather: {
+    /** The city's name. */
     city: string;
+    /** The place picked for it; a city saved as free text, or following the location, has none. */
+    place?: PickedPlace;
+    /** Typed in the form and not yet picked from the places found; never saved. */
+    unpicked?: true;
     service: WeatherService;
     /** The city is not the player's choice: the village follows where they are, and this one is for when it cannot. */
     fromLocation?: true;
@@ -169,6 +176,8 @@ function readWeather(raw: unknown, byDefault: VillageSettings['weather']): Villa
   const service = WEATHER_SERVICES.find((candidate) => candidate === raw.service);
   if (!service) return byDefault;
   if (raw.fromLocation === true) return { ...byDefault, service };
+  const place = readPlace(raw.place);
+  if (place) return { city: place.name, place, service };
   return text(raw.city) ? { city: raw.city, service } : byDefault;
 }
 

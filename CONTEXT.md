@@ -8,7 +8,7 @@ A small free-to-use village the player walks around, with a chief of staff and h
 The owner of the village, and the character they walk around as.
 
 **City**:
-The one city the village is about: its weather, day and night, films, cinemas, newspaper and radio stations. It is the one the player typed in the settings and applied; with none, the city the player is in, when the browser may read the location; otherwise Rome. The village does not wait for it: what needs the city does, for at most 15 seconds. Only a typed city is remembered, so the others keep following the player. To name the place, the position, rounded to about 10 km, is sent to BigDataCloud. “The chosen city” below means this one.
+The one city the village is about: its weather, day and night, films, cinemas, newspaper and radio stations. It is the one the player picked in the settings and applied, among the places the search finds for what they type, told apart by region and country (a picked place is kept with its country and coordinates and is not looked up by name again; a city saved as free text before the search is still looked up by name); with none, the city the player is in, when the browser may read the location; otherwise Rome. The village does not wait for it: what needs the city does, for at most 15 seconds. The location’s city and Rome are never remembered, so without a picked (or earlier saved) city the village keeps following the player. To name the place, the position, rounded to about 10 km, is sent to BigDataCloud. “The chosen city” below means this one.
 
 **Feet**:
 The bottom third of a character's figure, which is the only part that bumps into houses, trees, walls and other characters. The head can go over them. A character's position is the middle of its feet.

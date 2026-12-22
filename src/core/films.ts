@@ -2,7 +2,7 @@
 // what the cinema director says about them.
 
 import type { Reply } from './chat';
-import { findTown, type GetJson } from './weather';
+import { townOf, type City, type GetJson } from './weather';
 import type { Language, Rect, Size } from './village';
 
 export interface Film {
@@ -97,13 +97,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const onlyStrings = (values: unknown): string[] => (Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
 
 /** The country of a city, as two letters, or none if the city is not known. */
-async function countryOf(getJson: GetJson, city: string): Promise<string | null> {
-  const country = (await findTown(getJson, city))?.country_code;
+async function countryOf(getJson: GetJson, city: City): Promise<string | null> {
+  const country = (await townOf(getJson, city))?.country_code;
   return typeof country === 'string' ? country : null;
 }
 
 /** Gives the films at each call, the most popular first, or null when none can be had; it never rejects. */
-export function filmSource(getJson: GetJson, city: string): (language: Language) => Promise<Film[] | null> {
+export function filmSource(getJson: GetJson, city: City): (language: Language) => Promise<Film[] | null> {
   return async (language) => {
     try {
       const country = await countryOf(getJson, city);
@@ -136,7 +136,7 @@ export function filmSource(getJson: GetJson, city: string): (language: Language)
 }
 
 /** Gives a film's details at each call, or null when they cannot be had; it never rejects. */
-export function detailsSource(getJson: GetJson, city: string): (film: number, language: Language) => Promise<FilmDetails | null> {
+export function detailsSource(getJson: GetJson, city: City): (film: number, language: Language) => Promise<FilmDetails | null> {
   return async (film, language) => {
     try {
       const country = await countryOf(getJson, city);

@@ -2,7 +2,7 @@
 // itself is the renderer's.
 
 import type { KeyValueStorage } from './language';
-import { coordinatesFrom, findTown, type GetJson } from './weather';
+import { coordinatesFrom, townOf, type City, type GetJson } from './weather';
 
 export interface Station {
   name: string;
@@ -64,9 +64,9 @@ export function stationsFrom(answer: unknown, hls: boolean): Station[] {
   return found;
 }
 
-async function lookUp(getJson: GetJson, city: string, hls: boolean): Promise<Station[]> {
+async function lookUp(getJson: GetJson, city: City, hls: boolean): Promise<Station[]> {
   try {
-    const coordinates = coordinatesFrom(await findTown(getJson, city));
+    const coordinates = coordinatesFrom(await townOf(getJson, city));
     if (!coordinates) return [];
     for (const server of SERVERS) {
       try {
@@ -90,7 +90,7 @@ export interface Offer {
 }
 
 /** The stations to choose from. The last one listened to is always among them; this never rejects. */
-export async function findStations(getJson: GetJson, city: string, last: Station | null, hls: boolean): Promise<Offer> {
+export async function findStations(getJson: GetJson, city: City, last: Station | null, hls: boolean): Promise<Offer> {
   const found = await lookUp(getJson, city, hls);
   const offered = found.length > 0 ? found : [...BACKUP_STATIONS];
   return { stations: last && !offered.some(({ url }) => url === last.url) ? [last, ...offered] : offered, offered, local: found.length > 0 };

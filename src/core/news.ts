@@ -2,7 +2,7 @@
 
 import type { Reply } from './chat';
 import type { Language } from './village';
-import { findTown, type GetJson, type Place } from './weather';
+import { cityName, townOf, type City, type GetJson, type Place } from './weather';
 
 export interface Headline {
   title: string;
@@ -42,16 +42,16 @@ function headlinesFrom(answer: unknown): Headline[] {
 }
 
 /** Gives the city's news at each call, or null when the newspaper is not available; it never rejects. */
-export function newsSource(getJson: GetJson, city: string): (language: Language) => Promise<News | null> {
-  /** The city as the language calls it, as Rome is Roma in Italian, or as typed when that cannot be had. */
+export function newsSource(getJson: GetJson, city: City): (language: Language) => Promise<News | null> {
+  /** The city as the language calls it, as Rome is Roma in Italian, or as it is when that cannot be had. */
   const nameIn = async (language: Language): Promise<string> => {
     try {
-      const town = await findTown(getJson, city);
-      if (!town) return city;
+      const town = await townOf(getJson, city);
+      if (!town) return cityName(city);
       const named = (await getJson(`https://geocoding-api.open-meteo.com/v1/get?id=${Number(town.id)}&language=${language}`)) as Place | null;
-      return isText(named?.name) ? named.name : city;
+      return isText(named?.name) ? named.name : cityName(city);
     } catch {
-      return city;
+      return cityName(city);
     }
   };
   return async (language) => {

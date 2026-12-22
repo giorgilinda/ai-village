@@ -1,7 +1,7 @@
-// The city the village is in: the one the player chose, else where the player is, else the default.
+// The city the village is in: the one the player picked, else where the player is, else the default.
 
 import type { VillageSettings } from './settings';
-import { coordinatesFrom, findTown, metresBetween, type Coordinates, type GetJson } from './weather';
+import { coordinatesFrom, findTown, metresBetween, type City, type Coordinates, type GetJson } from './weather';
 import type { Language } from './village';
 
 /** How long to wait for the player's city, the answer to the browser's question included, before doing without. */
@@ -37,8 +37,8 @@ async function localCity({ position, getJson, language }: LocationServices): Pro
 }
 
 /** Never rejects. The position is asked for only when the player has chosen no city. */
-export async function cityOfVillage(weather: VillageSettings['weather'], services: LocationServices): Promise<string> {
-  if (!weather.fromLocation) return weather.city;
+export async function cityOfVillage(weather: VillageSettings['weather'], services: LocationServices): Promise<City> {
+  if (!weather.fromLocation) return weather.place ?? weather.city;
   const local = await Promise.race([
     localCity(services).catch(() => null),
     services.wait(LOCATION_TIMEOUT_MS).then(() => null),

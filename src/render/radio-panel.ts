@@ -1,3 +1,4 @@
+import type { City } from '../core/weather';
 import { findStations, loudnessAt, playable, radioStep, radioStore, sounding, startRadio, type RadioEvent, type Source, type Station } from '../core/radio';
 import type { RadioNews } from '../core/radio-talk';
 import { make } from './make';
@@ -14,7 +15,7 @@ export interface RadioPanelOptions {
   /** The YouTube playlist to offer as a second source; with none it is not offered. */
   playlist: string | null;
   /** Whose stations are offered. */
-  city: Promise<string>;
+  city: Promise<City>;
   text: (key: string) => string;
 }
 

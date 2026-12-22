@@ -151,6 +151,22 @@ describe('the city in the settings', () => {
   });
 });
 
+describe('a picked place in the settings', () => {
+  const lyon = { id: 7, name: 'Lyon', region: 'Auvergne-Rhône-Alpes', country: 'France', countryCode: 'FR', latitude: 45.75, longitude: 4.85 };
+
+  it('is read back whole, and names the city', () => {
+    const saved = { weather: { city: 'typed', place: lyon, service: 'met-norway' } };
+
+    expect(parseSettings(saved, defaults).weather).toEqual({ city: 'Lyon', place: lyon, service: 'met-norway' });
+  });
+
+  it('is left out when broken, the city’s name being kept', () => {
+    const saved = { weather: { city: 'Lyon', place: { ...lyon, latitude: 'north' }, service: 'met-norway' } };
+
+    expect(parseSettings(saved, defaults).weather).toEqual({ city: 'Lyon', service: 'met-norway' });
+  });
+});
+
 describe('settingsStore', () => {
   it('loads the defaults when storage is empty, holds broken JSON, is missing or throws', () => {
     expect(settingsStore(() => storageWith(), defaults).load()).toEqual(defaults);

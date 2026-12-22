@@ -2,12 +2,13 @@
 
 import { JOYSTICK_SIDES, WEATHER_SERVICES, type VillageSettings } from './settings';
 import { LANGUAGES } from './village';
+import type { PickedPlace } from './weather';
 import { playlistIdFrom } from './youtube';
 
 export const MAX_NAME_LENGTH = 20;
 export const MAX_CITY_LENGTH = 60;
 
-export type FieldError = 'empty' | 'tooLong' | 'unknown' | 'notPlaylist';
+export type FieldError = 'empty' | 'tooLong' | 'unknown' | 'notPlaylist' | 'notPicked';
 
 /**
  * By field: 'player.name', 'follower.name', 'weather.city', 'weather.service', 'language', 'joystick',
@@ -34,7 +35,8 @@ export function checkSettings(draft: VillageSettings): Checked {
   const followerName = draft.follower.name.trim();
   refuse('follower.name', lengthError(followerName, MAX_NAME_LENGTH));
   const city = draft.weather.city.trim();
-  refuse('weather.city', lengthError(city, MAX_CITY_LENGTH));
+  // A picked name is the geocoder's, and is not held to the length of a typed one.
+  if (!draft.weather.place) refuse('weather.city', lengthError(city, MAX_CITY_LENGTH) ?? (draft.weather.unpicked ? 'notPicked' : undefined));
   if (!WEATHER_SERVICES.includes(draft.weather.service)) errors['weather.service'] = 'unknown';
   if (!LANGUAGES.includes(draft.language)) errors.language = 'unknown';
   if (!JOYSTICK_SIDES.includes(draft.joystick)) errors.joystick = 'unknown';
@@ -62,6 +64,16 @@ export function checkSettings(draft: VillageSettings): Checked {
       youtube,
     },
   };
+}
+
+/** The settings with a place found by the search as the city, the player's choice. */
+export function pickPlace(settings: VillageSettings, place: PickedPlace): VillageSettings {
+  return { ...settings, weather: { city: place.name, place, service: settings.weather.service } };
+}
+
+/** The settings with the city as it was, for when the search for another cannot be made. */
+export function keepCity(settings: VillageSettings, before: VillageSettings): VillageSettings {
+  return { ...settings, weather: { ...before.weather, service: settings.weather.service } };
 }
 
 /** A field's current value as the text of its input; a house is shown as 'true' or 'false'. */
@@ -103,9 +115,9 @@ export function writeField(settings: VillageSettings, field: string, value: stri
     case 'follower':
       return { ...settings, follower: { ...settings.follower, name: value } };
     case 'weather': {
-      const { fromLocation: _, ...chosen } = settings.weather;
-      // A typed city is the player's choice.
-      return { ...settings, weather: { ...(a === 'city' ? chosen : settings.weather), [a]: value } };
+      if (a !== 'city') return { ...settings, weather: { ...settings.weather, [a]: value } };
+      // A typed city is only a search until a place is picked.
+      return { ...settings, weather: { city: value, service: settings.weather.service, unpicked: true } };
     }
     case 'language':
       return { ...settings, language: value as VillageSettings['language'] };

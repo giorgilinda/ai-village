@@ -2,7 +2,7 @@
 
 import type { Reply } from './chat';
 import type { KeyValueStorage } from './language';
-import { metresBetween, coordinatesFrom, findTown, type Coordinates, type GetJson } from './weather';
+import { cityName, coordinatesFrom, metresBetween, townOf, type City, type Coordinates, type GetJson } from './weather';
 
 export interface Cinema {
   name: string;
@@ -115,9 +115,9 @@ export function cinemasFrom(places: readonly unknown[], city: string, centre: Co
  * The city's cinemas, or null when they cannot be asked for. A search gives only some of what is in its box, often far
  * fewer than were asked for and without saying so, and more in a smaller one: so each quarter is searched.
  */
-async function lookUp(getJson: GetJson, city: string, wait: Wait): Promise<Cinema[] | null> {
+async function lookUp(getJson: GetJson, city: City, wait: Wait): Promise<Cinema[] | null> {
   try {
-    const centre = coordinatesFrom(await findTown(getJson, city));
+    const centre = coordinatesFrom(await townOf(getJson, city));
     if (!centre) return null;
     const places: unknown[] = [];
     for (const [index, quarter] of quarters(boxAround(centre)).entries()) {
@@ -126,7 +126,7 @@ async function lookUp(getJson: GetJson, city: string, wait: Wait): Promise<Cinem
       if (!Array.isArray(answer)) return null;
       places.push(...answer);
     }
-    return cinemasFrom(places, city, centre);
+    return cinemasFrom(places, cityName(city), centre);
   } catch {
     return null;
   }
@@ -134,6 +134,9 @@ async function lookUp(getJson: GetJson, city: string, wait: Wait): Promise<Cinem
 
 const isCinema = (value: unknown): value is Cinema =>
   isRecord(value) && typeof value.name === 'string' && typeof value.website === 'string' && /^https?:\/\//i.test(value.website) && typeof value.search === 'boolean';
+
+/** What a list is remembered under: two picked places of one name are two cities. */
+const keyOf = (city: City): string => (typeof city === 'string' ? city : `${city.name} ${city.id}`);
 
 /** The last list had for this city. Storage may be missing, or throw on any use. */
 function remembered(storage: () => KeyValueStorage | null, city: string): Cinema[] | null {
@@ -151,12 +154,12 @@ function remembered(storage: () => KeyValueStorage | null, city: string): Cinema
  * Gives the city's cinemas at each call: asked for anew, or else the last list had for that city. Empty when the map has
  * none there, and null when it cannot be asked and nothing is remembered; it never rejects.
  */
-export function cinemaSource(getJson: GetJson, city: string, storage: () => KeyValueStorage | null, wait: Wait): () => Promise<Cinema[] | null> {
+export function cinemaSource(getJson: GetJson, city: City, storage: () => KeyValueStorage | null, wait: Wait): () => Promise<Cinema[] | null> {
   return async () => {
     const cinemas = await lookUp(getJson, city, wait);
-    if (!cinemas?.length) return remembered(storage, city) ?? cinemas;
+    if (!cinemas?.length) return remembered(storage, keyOf(city)) ?? cinemas;
     try {
-      storage()?.setItem(KEY, JSON.stringify({ city, cinemas }));
+      storage()?.setItem(KEY, JSON.stringify({ city: keyOf(city), cinemas }));
     } catch {
       // Not remembered; the list is had all the same.
     }
