@@ -40,6 +40,8 @@ export interface DirectorSettings extends Size {
   sheet: ImageName;
   position: Point;
   seated?: Seated;
+  /** See DirectorConfig. */
+  stays?: true;
 }
 
 /**

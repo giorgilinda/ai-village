@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {
   areaRect,
+  tableDirectors,
   isPaved,
   OPENING_MS,
   lawnAt,
@@ -945,7 +946,7 @@ export class VillageScene extends Phaser.Scene {
 
   /** Each room, with its table laid for the directors of the houses if it has one, and its fire and instruments. */
   private drawRooms(): void {
-    const seated = this.config.directors.filter(({ resident }) => !resident).length;
+    const seated = tableDirectors(this.config).length;
     for (const { id, interior } of this.config.buildings) {
       if (!interior) continue;
       const origin = this.roomOrigin(id);
@@ -968,7 +969,7 @@ export class VillageScene extends Phaser.Scene {
       }
       const { screen, furniture, loops } = interior;
       if (screen) this.add.image(origin + screen.at.x, screen.at.y, screen.image).setOrigin(0).setDepth(-0.5);
-      for (const { image, x, y } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(y);
+      for (const { image, x, y, depth } of furniture ?? []) this.add.image(origin + x, y, image).setOrigin(0.5, 1).setDepth(depth ?? y);
       for (const { animation, at, blend } of loops ?? []) {
         const sprite = this.loop(animation, origin + at.x, at.y, 0, 0).setDepth(-0.5);
         if (blend) sprite.setBlendMode(Phaser.BlendModes.ADD);

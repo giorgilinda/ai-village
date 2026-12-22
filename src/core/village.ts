@@ -203,6 +203,8 @@ export interface Seated {
 
 /** A director, who stands at a place or goes about the village. */
 export interface DirectorConfig extends Size {
+  /** One who never leaves the spot they are put at: they do not wander or visit, and cannot be called. */
+  stays?: true;
   /** What the player can ask them, and where the replies come from. */
   chat: ChatConfig;
   /** As the player's sheet. */
@@ -709,11 +711,16 @@ function roomOf(config: VillageConfig, place: string | null): InteriorConfig | u
 /** The meeting table of a room, if it has one, with a seat for each director of the houses, not the residents. */
 function tableIn(config: VillageConfig, place: string | null): Meeting | undefined {
   const kit = roomOf(config, place)?.kit;
-  return kit && meeting(kit, config.directors.filter(({ resident }) => !resident).length);
+  return kit && meeting(kit, tableDirectors(config).length);
+}
+
+/** The directors who have a chair at a meeting table: those of the houses who ever leave their post. */
+export function tableDirectors(config: VillageConfig): DirectorConfig[] {
+  return config.directors.filter(({ resident, stays }) => !resident && !stays);
 }
 
 function seatOf(config: VillageConfig, place: string, director: string): Seat | undefined {
-  const index = config.directors.filter(({ resident }) => !resident).findIndex(({ id }) => id === director);
+  const index = tableDirectors(config).findIndex(({ id }) => id === director);
   return index < 0 ? undefined : tableIn(config, place)?.seats[index];
 }
 

@@ -25,7 +25,7 @@ describe('the village configuration', () => {
   });
 
   it('keeps the village as it was with the default settings', () => {
-    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio', 'cinema', 'library']);
+    expect(villageConfig.buildings.map(({ id }) => id)).toEqual(['town-hall', 'weather', 'spa', 'radio', 'cinema', 'library', 'cafe']);
     expect(villageConfig.follower).toMatchObject({ name: 'Matt', sheet: 'follower-walk.png' });
     expect(villageConfig.player.sheet).toBe('player-walk.png');
     expect(villageConfig.defaultLanguage).toBe('it');
@@ -372,6 +372,7 @@ describe('the cinema house', () => {
       for (const house of visited.keys()) expect(inside.filter(({ place }) => place === house).length).toBeLessThanOrEqual(2);
     }
     const roaming = ['weather', 'spa', 'radio', 'cinema', 'library'];
+    // The café's director never leaves the counter, so they visit nobody, and everybody may visit their house.
     for (const [house, who] of visited) expect([...who].sort()).toEqual(roaming.filter((id) => id !== house).sort());
   }, 30_000);
 
@@ -861,5 +862,100 @@ describe('the library house', () => {
     const hidden = village({ ...house, shown: false });
     expect(hidden.directors.some(({ id }) => id === 'library')).toBe(false);
     expect(hidden.buildings.some(({ id }) => id === 'library')).toBe(false);
+  });
+});
+
+describe('the café house', () => {
+  const cafe = villageConfig.buildings.find(({ id }) => id === 'cafe')!;
+  const room = cafe.interior!;
+  const moka = villageConfig.directors.find(({ id }) => id === 'cafe')!;
+  const body = { width: 32, height: villageConfig.feet };
+  const solid = ({ x, y }: { x: number; y: number }) =>
+    room.walls.some((wall) => x + body.width / 2 > wall.x && x - body.width / 2 < wall.x + wall.width && y + body.height / 2 > wall.y && y - body.height / 2 < wall.y + wall.height);
+  const inside = (at: { x: number; y: number }): VillageState => {
+    const start = createVillage(villageConfig, 'en', 1);
+    return { ...start, place: 'cafe', player: { ...start.player, ...at }, follower: { ...start.follower, ...room.entry }, trail: [at] };
+  };
+
+  it('has the pictures it names', () => {
+    const files = Object.keys(import.meta.glob('./assets/*', { query: '?url' })).map((path) => path.replace('./assets/', ''));
+    const poses = villageConfig.poses![moka.sheet]!;
+    const pictures = [cafe.image, villageConfig.map.snow!.buildings.cafe!, room.image, moka.sheet, poses.holding, poses.sit, poses.sitHolding];
+    pictures.push(...[...cafe.decor!.lights!, ...room.loops!].map(({ animation }) => animation.image), ...room.furniture!.map(({ image }) => image));
+    for (const name of pictures) expect(files, name).toContain(name);
+  });
+
+  it('stands clear of everything else, with a path from its door that joins the long one', () => {
+    const house = areaRect(villageConfig, cafe.area);
+    const at = tileAt(villageConfig, { x: house.x + room.door.x + room.door.width / 2, y: house.y + house.height + 4 });
+    expect(isPaved(villageConfig, at)).toBe(true);
+    for (let column = 14; column <= at.column; column += 1) expect(isPaved(villageConfig, { column, row: 54 })).toBe(true);
+    const { puddles, snow } = villageConfig.map;
+    for (const spot of [...puddles!.at, ...snow!.piles.at]) {
+      expect(spot.x > house.x && spot.x < house.x + house.width && spot.y > house.y && spot.y < house.y + house.height).toBe(false);
+    }
+  });
+
+  it('can be entered from its door and left again', () => {
+    const { x, y, height } = areaRect(villageConfig, cafe.area);
+    let state = createVillage(villageConfig, 'en', 1);
+    state = { ...state, player: { ...state.player, x: x + room.door.x + room.door.width / 2, y: y + height + villageConfig.feet / 2 } };
+    state = step(villageConfig, state, [{ type: 'move', x: 0, y: -1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.place).toBe('cafe');
+    expect(solid(room.entry)).toBe(false);
+
+    for (let ms = 0; ms < 500; ms += 50) state = step(villageConfig, state, [{ type: 'move', x: 0, y: 1 }, { type: 'tick', dtMs: 50 }]);
+    expect(state.place).toBeNull();
+  });
+
+  it('has a way from the door to every seat, where the player sits', () => {
+    expect(room.visitSeats!.length).toBeGreaterThanOrEqual(10);
+    for (const seat of room.visitSeats!) {
+      const where = `${seat.at.x},${seat.at.y}`;
+      expect(solid(seat.at), where).toBe(false);
+      expect(routeTo(body, room.entry, seat.at, room.walls, room.size, villageConfig.map.tile), where).not.toBeNull();
+      expect(step(villageConfig, inside(seat.at), [{ type: 'tick', dtMs: 50 }]).sitting.player, where).toEqual(seat);
+    }
+  });
+
+  it('sits the chief of staff in another seat while the player sits', () => {
+    const sat = step(villageConfig, inside(room.visitSeats![0]!.at), [{ type: 'tick', dtMs: 50 }]);
+    expect(sat.sitting.follower).toBeDefined();
+    expect(sat.sitting.follower!.figure).not.toEqual(sat.sitting.player!.figure);
+  });
+
+  it('has its director stay behind the counter', () => {
+    let state = outOfTheWay(3);
+    const start = state.directors.find(({ id }) => id === 'cafe')!;
+    for (let ms = 0; ms < 600_000; ms += 100) {
+      state = step(villageConfig, state, [{ type: 'tick', dtMs: 100 }]);
+      expect(state.directors.find(({ id }) => id === 'cafe')).toMatchObject({ place: 'cafe', x: start.x, y: start.y });
+    }
+    const counter = room.furniture!.find(({ image }) => image === 'cafe-counter.png')!;
+    expect(start.y).toBeLessThan(counter.y);
+  }, 30_000);
+
+  it('greets in both languages, is not one Matt can call, and keeps no chair at the town hall', () => {
+    expect(moka).toMatchObject({ name: 'Moka', place: 'cafe', sheet: 'cafe-director-walk.png' });
+    const start = step(villageConfig, createVillage(villageConfig, 'en', 1), [{ type: 'tapFollower' }]);
+    expect(start.chat!.prompts.map(({ text }) => text)).not.toContain('Call Moka');
+    const called = step(villageConfig, start, [{ type: 'prompt', prompt: 'call-all' }, { type: 'tick', dtMs: 5000 }]);
+    expect(called.directors.find(({ id }) => id === 'cafe')!.doing).toBe('resting');
+    for (const language of ['it', 'en'] as const) {
+      expect(villageConfig.strings[language]['building.cafe']).toBeTruthy();
+      expect(moka.chat.prompts.map(({ id }) => id)).toEqual(['cafe-hello']);
+      expect(villageConfig.strings[language][moka.chat.prompts[0]!.textKey]).toBeTruthy();
+      expect(moka.chat.replies('cafe-hello').text[language]).toBeTruthy();
+    }
+  });
+
+  it('can be renamed, and goes when the house is hidden', () => {
+    const house = defaultSettings.houses.find(({ id }) => id === 'cafe')!;
+    const village = (changed: typeof house) =>
+      villageConfigFrom({ ...defaultSettings, houses: defaultSettings.houses.map((one) => (one.id === 'cafe' ? changed : one)) }, () => CALM_CONDITIONS);
+    expect(village({ ...house, director: { ...house.director!, name: 'Bea' } }).directors.find(({ id }) => id === 'cafe')!.name).toBe('Bea');
+    const hidden = village({ ...house, shown: false });
+    expect(hidden.buildings.map(({ id }) => id)).not.toContain('cafe');
+    expect(hidden.directors.map(({ id }) => id)).not.toContain('cafe');
   });
 });

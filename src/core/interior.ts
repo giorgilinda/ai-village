@@ -224,7 +224,11 @@ export interface InteriorConfig {
    * Things standing on the floor, each at the middle of its bottom edge, which hide whoever is behind them. What is
    * solid of them is among the walls.
    */
-  furniture?: (Point & { image: ImageName })[];
+  furniture?: (Point & {
+    image: ImageName;
+    /** Where it is sorted, when not at its bottom edge: the back and the front of one chair, say. */
+    depth?: number;
+  })[];
   /** A clock's minute hand, a picture turned about `pivot` (a point of its own) and set at `at`, the middle of the clock. */
   clockHand?: { image: ImageName; at: Point; pivot: Point };
   /** What else in the room is always moving. */

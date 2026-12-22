@@ -1,5 +1,5 @@
-/** The built address of each image in src/assets; the preview is only a reference for the look. */
-const urls = import.meta.glob<string>(['../assets/*.png', '!../assets/preview-layout.png'], {
+/** The built address of each image in src/assets; the previews are only a reference for the look. */
+const urls = import.meta.glob<string>(['../assets/*.png', '!../assets/preview-layout.png', '!../assets/cafe-room-v2-preview.png'], {
   eager: true,
   query: '?url',
   import: 'default',

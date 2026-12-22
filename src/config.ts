@@ -3,6 +3,7 @@ import { CINEMA_QUESTIONS, cinemaReplies } from './core/cinema-talk';
 import { applySettings, type VillageBase, type VillageSettings } from './core/settings';
 import type { Instruments, ScreenLayout } from './core/instruments';
 import type { InteriorConfig, Seat, TableKit } from './core/interior';
+import { CAFE_QUESTIONS, cafeReplies } from './core/cafe-talk';
 import { LIBRARY_QUESTIONS, LIBRARY_READINGS, libraryReplies } from './core/library-talk';
 import type { VillageConfig, Facing } from './core/village';
 import type { SpaConfig } from './core/spa';
@@ -20,6 +21,8 @@ const strings: VillageConfig['strings'] = {
     'building.radio': 'Casa della radio',
     'building.cinema': 'Cinema',
     'building.library': 'Biblioteca',
+    'building.cafe': 'Caffè',
+    'prompt.cafe-hello': 'Ciao!',
     'prompt.library-hello': 'Ciao!',
     'prompt.library-search': 'Cerca un libro',
     'search.title': 'Cerca un libro',
@@ -189,6 +192,8 @@ const strings: VillageConfig['strings'] = {
     'building.radio': 'Radio house',
     'building.cinema': 'Cinema',
     'building.library': 'Library',
+    'building.cafe': 'Café',
+    'prompt.cafe-hello': 'Hello!',
     'prompt.library-hello': 'Hello!',
     'prompt.library-search': 'Find a book',
     'search.title': 'Find a book',
@@ -374,6 +379,9 @@ const base: VillageBase = {
       // From the library's door to the long path.
       { column: 7, row: 53, columns: 2, rows: 3 },
       { column: 9, row: 54, columns: 5, rows: 2 },
+      // From the café's door to the long path.
+      { column: 22, row: 53, columns: 2, rows: 3 },
+      { column: 16, row: 54, columns: 6, rows: 2 },
       { column: 14, row: 24, columns: 2, rows: 36 },
       // The last stretch, as wide as the gate's opening.
       { column: 14, row: 55, columns: 3, rows: 5 },
@@ -417,7 +425,7 @@ const base: VillageBase = {
       ground: 'tileset-snow.png',
       trees: 'tree-snow.png',
       fountain: 'fountain-frozen.png',
-      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png', cinema: 'cinema-house-snow-base.png', library: 'library-house-snow-base.png' },
+      buildings: { 'town-hall': 'town-hall-snow.png', weather: 'weather-house-snow-clean.png', spa: 'yoga-house-snow.png', radio: 'radio-house-snow-base.png', cinema: 'cinema-house-snow-base.png', library: 'library-house-snow-base.png', cafe: 'cafe-house-snow.png' },
       // On the lawns beside the square, out of the paths.
       snowmen: {
         image: 'snowmen.png',
@@ -435,7 +443,7 @@ const base: VillageBase = {
           { x: 150, y: 1000, frame: 2 },
           { x: 860, y: 1100, frame: 0 },
           { x: 200, y: 1400, frame: 1 },
-          { x: 760, y: 1500, frame: 2 },
+          { x: 760, y: 1470, frame: 2 },
           { x: 70, y: 1000, frame: 0 },
         ],
       },
@@ -452,7 +460,7 @@ const base: VillageBase = {
         { x: 200, y: 1400, size: 2, look: 1 },
         { x: 820, y: 1000, size: 1, look: 3 },
         { x: 700, y: 1420, size: 2, look: 0 },
-        { x: 760, y: 1500, size: 0, look: 2 },
+        { x: 760, y: 1470, size: 0, look: 2 },
       ],
     },
     // Three birds, each crossing the sky now and then, at a height, speed and direction of its own.
@@ -534,6 +542,7 @@ const base: VillageBase = {
       ['radio-director-walk.png', 'radio'],
       ['cinema-director-walk.png', 'cinema'],
       ['library-director-walk.png', 'library'],
+      ['cafe-director-walk.png', 'cafe'],
     ].map(([walk, who]) => [walk, { holding: `pose-${who}-walk.png`, sit: `sit-${who}.png`, sitHolding: `pose-${who}-sit.png` }]),
   ),
   // Just inside the gate, on the path. Not tied to a house, so the settings cannot hide him.
@@ -912,6 +921,87 @@ const libraryRoom: InteriorConfig = {
   ].map(({ x, y }) => ({ ...overlay('library-room-lamp-glow-2f.png', 44, 34, 2, x - 22, y - 17), blend: 'add' as const })),
 };
 
+/** A seat facing this way, its sitting figure's bottom edge at x and y, walked to from `walkTo` pixels above. */
+const cafeSeat = (facing: Facing, x: number, y: number, { walkTo = 4, depth = y + 0.1 } = {}): Seat => ({ at: { x, y: y - walkTo }, facing, figure: { x, y, depth } });
+
+/** The café's chairs, each at the middle of its bottom edge, by the way whoever sits in them looks. */
+const cafeChairs = {
+  down: [{ x: 110, y: 306 }, { x: 246, y: 274 }, { x: 520, y: 298 }],
+  left: [{ x: 144, y: 324 }, { x: 280, y: 294 }, { x: 594, y: 256 }],
+  right: [{ x: 212, y: 294 }, { x: 526, y: 256 }],
+  up: [{ x: 110, y: 340 }, { x: 520, y: 326 }],
+};
+
+/** The café's tables and sofas, each at the middle of its bottom edge. */
+const cafeTables = [
+  { image: 'cafe-table-round.png', x: 110, y: 330 },
+  { image: 'cafe-table-round.png', x: 246, y: 300 },
+  { image: 'cafe-table-round.png', x: 560, y: 262 },
+  { image: 'cafe-table-small.png', x: 520, y: 318 },
+  { image: 'cafe-table-small.png', x: 110, y: 238 },
+];
+const cafeWallSofa = { image: 'cafe-sofa-right-2.png', x: 64, y: 330 };
+const cafeWindowSofa = { image: 'cafe-sofa-down-2.png', x: 110, y: 196 };
+
+const cafeSeats: Seat[] = [
+  ...(['down', 'left', 'right'] as const).flatMap((facing) => cafeChairs[facing].map(({ x, y }) => cafeSeat(facing, x, y))),
+  // Between the back of the chair and its front.
+  ...cafeChairs.up.map(({ x, y }) => cafeSeat('up', x, y, { walkTo: 2 })),
+  // Two on the sofa by the left wall, one behind the other, and two side by side on the one under the window.
+  ...[cafeWallSofa.y - 50, cafeWallSofa.y - 13].map((y) => cafeSeat('right', cafeWallSofa.x + 4, y, { depth: cafeWallSofa.y + 0.1 })),
+  ...[-17, 17].map((across) => cafeSeat('down', cafeWindowSofa.x + across, cafeWindowSofa.y - 3, { depth: cafeWindowSofa.y + 0.1 })),
+];
+
+/** In the room's own pixels, as on the room's preview that came with the art. The way out is the doormat at the bottom. */
+const cafeRoom: InteriorConfig = {
+  image: 'interior-cafe-house-v2.png',
+  size: { width: 640, height: 384 },
+  // The door in the front of the building.
+  door: { x: 112, width: 36 },
+  entry: { x: 320, y: 336 },
+  exit: { x: 288, y: 360, width: 64, height: 24 },
+  walls: [
+    // The back wall and the side walls, the counter, the tables, the sofas clear of their seats, and the plants.
+    { x: 0, y: 0, width: 640, height: 166 },
+    { x: 0, y: 0, width: 12, height: 384 },
+    { x: 628, y: 0, width: 12, height: 384 },
+    { x: 260, y: 166, width: 360, height: 46 },
+    // Narrower than the table tops, for the chairs beside them to be got at.
+    ...cafeTables.map(({ x, y }) => ({ x: x - 16, y: y - 16, width: 32, height: 14 })),
+    // The backs of the sofas, by the side wall and under the window.
+    { x: 38, y: 240, width: 14, height: 90 },
+    { x: 68, y: 166, width: 84, height: 14 },
+    { x: 12, y: 322, width: 30, height: 48 },
+    { x: 598, y: 322, width: 30, height: 48 },
+  ],
+  // The window with the awning.
+  windows: [{ x: 35, y: 25, width: 135, height: 58 }],
+  visitSeats: cafeSeats,
+  furniture: [
+    { image: 'cafe-counter.png', x: 440, y: 212 },
+    // The newspapers, in the rack on the wall.
+    { image: 'cafe-newspaper-pile-3.png', x: 212, y: 152 },
+    ...cafeChairs.down.map((at) => ({ image: 'cafe-chair-down.png', ...at })),
+    ...cafeChairs.left.map((at) => ({ image: 'cafe-chair-left.png', ...at })),
+    ...cafeChairs.right.map((at) => ({ image: 'cafe-chair-right.png', ...at })),
+    ...cafeChairs.up.flatMap((at) => [
+      { image: 'cafe-chair-up-back.png', ...at },
+      { image: 'cafe-chair-up-front.png', ...at, depth: at.y + 0.2 },
+    ]),
+    ...cafeTables,
+    cafeWallSofa,
+    cafeWindowSofa,
+  ],
+  loops: [
+    overlay('cafe-room-string-lights-4f.png', 640, 34, 3, 0, 0),
+    // Around the two wall lamps.
+    ...[255, 503].map((x) => ({ ...overlay('cafe-room-sconce-glow-2f.png', 36, 30, 2, x - 18, 42), blend: 'add' as const })),
+    // Over the espresso machine, and the cups on the shelf.
+    overlay('cafe-room-espresso-steam-4f.png', 16, 20, 6, 322, 105),
+    ...[448, 520].map((x) => overlay('cafe-room-cup-steam-4f.png', 10, 12, 5, x, 92)),
+  ],
+};
+
 /** What the owner can change, and what it is until they do. */
 export const defaultSettings: VillageSettings = {
   language: 'it',
@@ -1115,6 +1205,34 @@ export const defaultSettings: VillageSettings = {
       // In front of the desk. Clio is the muse of history.
       director: { name: 'Clio', sheet: 'library-director-walk.png', width: 32, height: 48, position: { x: 320, y: 236 } },
     },
+    {
+      id: 'cafe',
+      // Below the cinema, on the east side, facing the library across the long path. The picture is 16 pixels shorter
+      // than the area and stands on its bottom edge.
+      area: { column: 19, row: 47, columns: 6, rows: 6 },
+      image: 'cafe-house.png',
+      nameKey: 'building.cafe',
+      interior: cafeRoom,
+      // The shop window, and the glass of the door.
+      litWindows: [
+        { x: 27, y: 97, width: 61, height: 51 },
+        { x: 116, y: 105, width: 30, height: 29 },
+      ],
+      // On the roof's top edge, left of the chimney, and under the eaves.
+      perches: [
+        { x: 50, y: 29 },
+        { x: 110, y: 29 },
+        { x: 12, y: 61, hang: true },
+        { x: 180, y: 61, hang: true },
+      ],
+      decor: {
+        // The smoke from the chimney, and the steam from the cup on the table outside.
+        lights: [overlay('cafe-house-chimney-steam-6f.png', 20, 40, 6, 135, -32), overlay('cafe-house-cup-steam-4f.png', 12, 14, 5, 165, 127)],
+      },
+      shown: true,
+      // Behind the counter, which hides the legs. A moka is the pot coffee is made in at home.
+      director: { name: 'Moka', sheet: 'cafe-director-walk.png', width: 32, height: 48, position: { x: 458, y: 179 }, stays: true },
+    },
   ],
   weather: { city: 'Rome', service: 'met-norway' },
   joystick: 'right',
@@ -1155,5 +1273,9 @@ export function villageConfigFrom(settings: VillageSettings, conditions: () => C
     readPrompts: LIBRARY_READINGS,
     searchPrompt: 'library-search',
   };
-  return applySettings({ ...base, chats: { weather, spa, radio, cinema, library } }, settings);
+  const cafe: ChatConfig = {
+    prompts: promptsFor(CAFE_QUESTIONS),
+    replies: cafeReplies(),
+  };
+  return applySettings({ ...base, chats: { weather, spa, radio, cinema, library, cafe } }, settings);
 }

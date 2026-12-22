@@ -105,9 +105,9 @@ export interface Watch {
 export const CALL = 'call:';
 export const CALL_ALL = 'call-all';
 
-/** Whether a director goes about on their own: they have a house to go home to, and the village lets them. */
-export function roams(config: VillageConfig, director: Pick<DirectorState, 'home'>): boolean {
-  return config.wander !== undefined && director.home !== null;
+/** Whether a director goes about on their own: they have a house to go home to, do not stay at their post, and the village lets them. */
+export function roams(config: VillageConfig, director: Pick<DirectorState, 'id' | 'home'>): boolean {
+  return config.wander !== undefined && director.home !== null && !configOf(config, director.id).stays;
 }
 
 export function startDirectors(config: VillageConfig, seed: number): DirectorState[] {
@@ -135,7 +135,7 @@ export function startDirectors(config: VillageConfig, seed: number): DirectorSta
 
 /** The directors who can be called, by id: those who go about on their own. */
 export function callable(config: VillageConfig): string[] {
-  return config.wander ? config.directors.filter(({ place }) => place !== undefined).map(({ id }) => id) : [];
+  return config.wander ? config.directors.filter(({ place, stays }) => place !== undefined && !stays).map(({ id }) => id) : [];
 }
 
 /** The prompts that call directors, for the chat with the chief of staff. */
@@ -198,7 +198,7 @@ export function moveDirectors(config: VillageConfig, directors: readonly Directo
   const { wander } = config;
   if (!wander) return [...directors];
   return directors.map((director) => {
-    if (director.home === null) return director;
+    if (!roams(config, director)) return director;
     const moved = act(config, wander, director, watch, dtMs);
     return givesWay(config, moved, watch);
   });
